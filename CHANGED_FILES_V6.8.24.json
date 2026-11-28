@@ -1,0 +1,47 @@
+{
+  "version": "6.8.24",
+  "baseVersion": "6.8.23",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.24.md",
+      "bytes": 646,
+      "sha256": "704fd02ae20f877aca7cd8bd98408bca49be9591d7096ea1d6ca1c4a1aedb4df"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "382033a81bb5f6557b75f10a6b21537ffdc64297f140a99dd1d007c6c18c96c6"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "4d9e4351fc031322cabe89060fcac8aa4a3f475c6b76b61c9423968367412698"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 79942,
+      "sha256": "4ef11f9abede166a4ab574d739e260fd4bfbb1916db0589dea866bd2b57f5bb9"
+    },
+    {
+      "path": "apps/web/src/components/OnlineRoomYouTube.tsx",
+      "bytes": 11086,
+      "sha256": "931c2faba54944fa7e32c12ba10f6f73a8bce8f148d60a761aaf7b496e421bd2"
+    },
+    {
+      "path": "apps/web/src/components/activityIsland.css",
+      "bytes": 6999,
+      "sha256": "edf7cc0b1dc6f6cf1c904e27a84cdfe3f884d7ade30472681b62a3d98942b8aa"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "9a743edb6a422a6edf977fce28134f42d5cc48d4665236390fdf690027701413"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "c2d794cfabdada52fd2f00c76e6c9d580f6917258459f1bf5f796f1d0592f496"
+    }
+  ]
+}

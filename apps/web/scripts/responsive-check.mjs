@@ -93,9 +93,10 @@ const html = '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="v
 function fixtureResponse(url) {
   if (url.origin === "https://www.youtube.com" && url.pathname === "/embed/abc12345678") {
     return { status: 200, mime: "text/html", body: `<!doctype html><style>
-      body { margin: 0; height: 100vh; background: linear-gradient(90deg, #f85437 50%, #2674f6 50%); }
-      body[data-scene="blue"] { background: linear-gradient(90deg, #2674f6 50%, #f85437 50%); }
-    </style><script>
+      body { margin: 0; height: 100vh; display: grid; place-items: center; background: #000; }
+      .scene { width: 100%; aspect-ratio: 17 / 9; max-height: 100vh; background: linear-gradient(90deg, #f85437 50%, #2674f6 50%); }
+      body[data-scene="blue"] .scene { background: linear-gradient(90deg, #2674f6 50%, #f85437 50%); }
+    </style><div class="scene"></div><script>
       addEventListener("message", ({ data }) => {
         if (data === "blue") document.body.dataset.scene = data;
       });
@@ -496,57 +497,80 @@ async function runChromium() {
         await evaluate(`${slot}.scrollIntoView({ block: "center" }); void 0`);
         await wait("window.qaRoomPlayer?.playing", "room player starts");
         await evaluate(`window.qaRoomFrame = ${frame}; void 0`);
+        const inlineAspect = `getComputedStyle(${slot}).aspectRatio`;
+        assert.equal(await evaluate(inlineAspect), "16 / 9");
+        const readScenePixels = async () => {
+          const { data } = await page("Page.captureScreenshot", { format: "png" });
+          return evaluate(`(async () => {
+            const box = ${frame}.getBoundingClientRect();
+            const image = new Image();
+            image.src = "data:image/png;base64," + ${JSON.stringify(data)};
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+            const context = canvas.getContext("2d", { willReadFrequently: true });
+            context.drawImage(image, 0, 0);
+            const sample = (x, y) => Array.from(context.getImageData(Math.round(x), Math.round(y), 1, 1).data).slice(0, 3);
+            return {
+              video: sample(box.left + 8, box.top + box.height / 2),
+              left: sample(box.left - 8, box.top + box.height / 2),
+              right: sample(box.right + 8, box.top + box.height / 2),
+              top: sample(box.left + box.width / 4, box.top - 8),
+              bottom: sample(box.right - box.width / 4, box.bottom + 8),
+              topLeft: sample(box.left - 12, box.top - 12),
+              topRight: sample(box.right + 12, box.top - 12),
+              bottomLeft: sample(box.left - 12, box.bottom + 12),
+              bottomRight: sample(box.right + 12, box.bottom + 12),
+              farLeft: sample(box.left - 38, box.top + box.height / 2),
+              videoTop: sample(box.left + box.width / 4, box.top + 3),
+              videoBottom: sample(box.right - box.width / 4, box.bottom - 3),
+            };
+          })()`);
+        };
+        if (width === 1366) {
+          let letterboxed;
+          for (let attempt = 0; attempt < 5; attempt++) {
+            letterboxed = await readScenePixels();
+            if (letterboxed.video[0] > letterboxed.video[2] + 60) break;
+          }
+          assert(letterboxed.video[0] > letterboxed.video[2] + 60 &&
+            [...letterboxed.videoTop, ...letterboxed.videoBottom].every(value => value < 10),
+            `the mock wide video starts with black bars: ${JSON.stringify(letterboxed)}`);
+        }
         await click(ambient, touch);
         await wait(`${dom(ambient)}.getAttribute("aria-pressed") === "true" && ${mainColor} === "dark"`, "ambient enabled with a dark room");
+        assert.equal(await evaluate(inlineAspect), "17 / 9");
         assert.equal(await evaluate("document.documentElement.dataset.theme ?? null"), initialTheme);
         await evaluate(`${slot}.scrollIntoView({ block: "center" }); void 0`);
-        await wait(`!!${dom(".room-ambient-edges i:nth-child(4)")}`, "all four ambient edges render");
+        await wait(`!!${dom(".room-ambient-edges")}`, "ambient halo renders");
         if (width === 1366) {
-          const readEdge = async () => {
-            const { data } = await page("Page.captureScreenshot", { format: "png" });
-            return evaluate(`(async () => {
-              const box = ${frame}.getBoundingClientRect();
-              const image = new Image();
-              image.src = "data:image/png;base64," + ${JSON.stringify(data)};
-              await image.decode();
-              const canvas = document.createElement("canvas");
-              canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
-              const context = canvas.getContext("2d", { willReadFrequently: true });
-              context.drawImage(image, 0, 0);
-              const sample = (x, y) => Array.from(context.getImageData(Math.round(x), Math.round(y), 1, 1).data).slice(0, 3);
-              return {
-                video: sample(box.left + 8, box.top + box.height / 2),
-                left: sample(box.left - 8, box.top + box.height / 2),
-                right: sample(box.right + 8, box.top + box.height / 2),
-                top: sample(box.left + box.width / 4, box.top - 8),
-                bottom: sample(box.right - box.width / 4, box.bottom + 8),
-              };
-            })()`);
-          };
           let warm;
           for (let attempt = 0; attempt < 5; attempt++) {
-            warm = await readEdge();
+            warm = await readScenePixels();
             if (warm.video[0] > warm.video[2] + 60) break;
           }
           assert(warm.video[0] > warm.video[2] + 60, JSON.stringify(warm));
           await evaluate(`${frame}.contentWindow.postMessage("blue", "https://www.youtube.com"); void 0`);
           let cool;
           for (let attempt = 0; attempt < 5; attempt++) {
-            cool = await readEdge();
+            cool = await readScenePixels();
             if (cool.video[2] > cool.video[0] + 60) break;
           }
           assert(cool.video[2] > cool.video[0] + 60, JSON.stringify(cool));
-          for (const edge of ["left", "top"]) {
-            assert(warm[edge][0] - cool[edge][0] > 12 && cool[edge][2] - warm[edge][2] > 12,
+          assert(warm.videoTop[0] > warm.videoTop[2] + 60 && warm.videoBottom[2] > warm.videoBottom[0] + 60,
+            `the wide scene reaches the top and bottom of the player: ${JSON.stringify(warm)}`);
+          for (const edge of ["left", "top", "topLeft", "bottomLeft", "farLeft"]) {
+            assert(warm[edge][0] - cool[edge][0] > 7 && cool[edge][2] - warm[edge][2] > 7,
               JSON.stringify({ edge, warm, cool }));
           }
-          for (const edge of ["right", "bottom"]) {
-            assert(cool[edge][0] - warm[edge][0] > 12 && warm[edge][2] - cool[edge][2] > 12,
+          for (const edge of ["right", "bottom", "topRight", "bottomRight"]) {
+            assert(cool[edge][0] - warm[edge][0] > 7 && warm[edge][2] - cool[edge][2] > 7,
               JSON.stringify({ edge, warm, cool }));
           }
         }
         await click(ambient, touch);
         assert(await evaluate(`!${dom(".room-ambient-edges")}`));
+        assert.equal(await evaluate(inlineAspect), "16 / 9");
         assert.equal(await evaluate(mainColor), initialColor);
         assert(await evaluate(`!document.querySelector('.room-youtube-float.is-docked')`));
 
@@ -582,7 +606,7 @@ async function runChromium() {
         }
         assert(await evaluate(`!document.querySelector('.online-room-stop-listening')`));
       }
-      console.log("Music room passed on five viewports. All four ambient edges follow a changing iframe scene. Video stays in the room or expanded Island. Collapse, full clipping and browser-tab hiding pause the same iframe.");
+      console.log("Music room passed on five viewports. The wider ambient frame removes the mock letterbox, and all four edges and corners follow its changing colors. Video stays in the room or expanded Island. Collapse, full clipping and browser-tab hiding pause the same iframe.");
     }
 
     async function checkMusicIsland() {

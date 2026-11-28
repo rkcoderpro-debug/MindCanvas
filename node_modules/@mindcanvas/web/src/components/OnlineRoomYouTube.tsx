@@ -177,9 +177,7 @@ export default function OnlineRoomYouTube({ playback, serverNow, onEnded, onTitl
       hidden={!videoInView} inert={!videoInView}
       style={rect ? { left: rect.x, top: rect.y, width: rect.width, height: rect.height, clipPath: rect.clip } : undefined}>
       <div ref={wrapper} className="room-youtube-frame"/>
-      {showAmbient && <div className="room-ambient-edges" aria-hidden="true">
-        <i/><i/><i/><i/>
-      </div>}
+      {showAmbient && <div className="room-ambient-edges" aria-hidden="true"/>}
     </div>, document.body)}
     {controlSlot && ((videoInView && blocked) || error) && createPortal(<div className="room-youtube-controls">
       {error ? <>
