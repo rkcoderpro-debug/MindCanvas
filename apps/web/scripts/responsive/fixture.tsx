@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { PDFDocument } from "pdf-lib";
+import { sampleDocx, samplePdf } from "./document-fixtures.mjs";
 import type { User } from "@supabase/supabase-js";
 import { CircleHelp, Crown, Focus, Gift, RefreshCw, Search } from "lucide-react";
 import NotificationBell from "../../src/components/NotificationBell";
@@ -130,25 +130,11 @@ function TopbarFixture() {
   </div>;
 }
 
-async function samplePdf() {
-  const pdf = await PDFDocument.create();
-  for (let page = 1; page <= 2; page++) pdf.addPage([595, 842]).drawText("MindCanvas QA page " + page, { x: 36, y: 760 });
-  return pdf.saveAsBase64({ dataUri: true });
-}
-
 const scrollSampleHtml = '<!doctype html><meta charset="utf-8"><title>Long document</title>' +
   Array.from({ length: 55 }, (_, index) => '<p>Reading line ' + (index + 1) + '</p>').join("");
 
 async function seedDocuments() {
   if (localStorage.getItem("mindcanvas:responsive-documents")) return;
-  const { default: JSZip } = await import("jszip");
-  const zip = new JSZip();
-  zip.file("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
-  zip.file("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  const pages = [1, 2, 3].map(page => (page === 1 ? "" : '<w:p><w:r><w:br w:type="page"/></w:r></w:p>') +
-    Array.from({ length: 18 }, (_, row) => '<w:p><w:r><w:t>Sample page ' + page + ', line ' + row + '</w:t></w:r></w:p>').join("")).join("");
-  zip.file("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + pages +
-    '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>');
   const xlsx = await import("xlsx");
   const book = xlsx.utils.book_new();
   for (const sheet of ["Sheet One", "Sheet Two"]) {
@@ -160,7 +146,7 @@ async function seedDocuments() {
   const docs = [
     { kind: "pdf", mimeType: "application/pdf", dataUrl: await samplePdf() },
     { kind: "html", mimeType: "text/html", dataUrl: "data:text/html;charset=utf-8," + encodeURIComponent(scrollSampleHtml) },
-    { kind: "docx", mimeType: wordMime, dataUrl: "data:" + wordMime + ";base64," + await zip.generateAsync({ type: "base64" }) },
+    { kind: "docx", mimeType: wordMime, dataUrl: "data:" + wordMime + ";base64," + await sampleDocx() },
     { kind: "xlsx", mimeType: sheetMime, dataUrl: "data:" + sheetMime + ";base64," + xlsx.write(book, { type: "base64", bookType: "xlsx" }) },
   ] as const;
   for (const doc of docs) await saveDocument(null, { ...doc, name: longName + "." + doc.kind, size: doc.dataUrl.length, folderId: null });

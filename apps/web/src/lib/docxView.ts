@@ -5,7 +5,7 @@ const PAGE_TOKEN = "__MINDCANVAS_WORD_PAGE__";
 const TOTAL_TOKEN = "__MINDCANVAS_WORD_PAGES__";
 const WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-export const DOCX_FRAME_HTML = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>html,body{margin:0;padding:0;background:#e5e7eb}body{padding:16px;box-sizing:border-box}section.mc-docx{margin:0 auto 24px;background:white;box-shadow:0 2px 9px #0002}section.mc-docx:last-child{margin-bottom:0}</style></head><body></body></html>`;
+export const DOCX_FRAME_HTML = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>html,body{margin:0;padding:0;touch-action:pan-x pan-y}body{padding:16px;box-sizing:border-box}section.mc-docx{margin:0 auto 24px;background:white;box-shadow:0 2px 9px #0002}section.mc-docx:last-child{margin-bottom:0}</style></head><body></body></html>`;
 
 /** Work on a rendering copy. Cached PAGE fields must follow the displayed
  * page, while the user's original DOCX remains unchanged. */

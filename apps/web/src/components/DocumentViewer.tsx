@@ -514,9 +514,10 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
       return;
     }
     try {
-      // Native WebKit fullscreen can dismiss itself on a downward swipe.
-      if (isIOSDevice() || !element.requestFullscreen) { setFullscreenMode("fallback"); return; }
+      const mobileReader = reader && window.matchMedia("(pointer: coarse), (max-width: 620px)").matches;
+      if (mobileReader || isIOSDevice() || !element.requestFullscreen) { setFullscreenMode("fallback"); return; }
       await element.requestFullscreen();
+      if (document.fullscreenElement !== element) setFullscreenMode("fallback");
     } catch { setFullscreenMode("fallback"); }
   };
   useEffect(() => {
@@ -565,7 +566,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
       <Download size={15}/>{t("exportPdf")}
     </button>
   );
-  const fullscreenLabel = fullscreen ? t("exitFullscreen") : t("maximizeCanvas");
+  const fullscreenLabel = fullscreen ? t("exitFullscreen") : language === "vi" ? "Mở rộng trình đọc" : "Expand document reader";
   const fullscreenControl = (
     <button type="button" className="document-fullscreen-toggle reader-icon" aria-label={fullscreenLabel} title={fullscreenLabel} onClick={() => void toggleFullscreen()}>
       {fullscreen ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}

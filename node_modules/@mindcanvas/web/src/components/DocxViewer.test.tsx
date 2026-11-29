@@ -31,7 +31,7 @@ describe("Word document viewer controls", () => {
   it("shows pages and zoom controls in a script-disabled isolated iframe", async () => {
     const ready = vi.fn(); await mount(undefined, ready);
     expect(host.textContent).toContain("Page 1 / 2");
-    expect(host.textContent).toContain("Fit width");
+    expect(host.querySelector(".docx-fit-width")?.getAttribute("aria-label")).toBe("Fit width");
     expect(host.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-same-origin");
     expect(ready).toHaveBeenCalled();
     await act(async () => (Array.from(host.querySelectorAll("button")).find(button => button.textContent === "100%")!).click());

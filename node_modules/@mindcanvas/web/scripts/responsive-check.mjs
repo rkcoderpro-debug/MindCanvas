@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { appleProfiles, checkApple } from "./responsive/apple-checks.mjs";
+import { sampleDocx, samplePdf } from "./responsive/document-fixtures.mjs";
 
 const executable = process.env.MINDCANVAS_CHROMIUM;
 const useWebKit = process.argv.includes("--webkit");
@@ -17,6 +18,13 @@ const origin = "https://mindcanvas.test";
 const require = createRequire(import.meta.url);
 const token = "ab".repeat(24);
 const htmlShareToken = "cd".repeat(24);
+const readerShareToken = "ef".repeat(24);
+const shareFixtureFiles = [
+  { kind: "file", id: "33333333-3333-4333-8333-333333333335", title: "de-thi-hoc-ki-1-vat-li-11-nam-2025-2026-truong-thpt-binh-chieu-ma-de-113.pdf",
+    mime: "application/pdf", bytes: Buffer.from((await samplePdf()).split(",")[1], "base64") },
+  { kind: "file", id: "33333333-3333-4333-8333-333333333336", title: "huong-dan-giai-cac-dang-vat-li-11.docx",
+    mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes: Buffer.from(await sampleDocx(), "base64") },
+];
 const htmlSharePreview = `<!doctype html><html lang="vi"><head><title>Sổ tay</title></head><body>
   <h1>Sổ tay công thức</h1><button type="button" id="show-energy">Năng lượng</button>
   <section id="energy" hidden>Nội dung của thẻ Năng lượng</section>
@@ -111,6 +119,17 @@ function fixtureResponse(url, postData) {
   if (url.origin !== origin) return { status: 404, mime: "text/plain", body: "" };
   if (postData && /^\/api\/workspace-shares\/(open|download)$/.test(url.pathname)) {
     const request = JSON.parse(postData);
+    if (request.token === readerShareToken) {
+      const file = shareFixtureFiles.find(item => item.id === request.id && request.kind === "file");
+      const folderId = "33333333-3333-4333-8333-333333333337";
+      if (url.pathname.endsWith("/open")) {
+        const data = file ? { kind: file.kind, title: file.title, id: file.id, data: { size: file.bytes.length, revision: "qa" } }
+          : { kind: "folder", title: "Bộ đề cuối kì 1 lớp 11", id: folderId,
+              data: shareFixtureFiles.map(({ kind, id, title }) => ({ kind, id, title })) };
+        return { status: 200, mime: "application/json", body: JSON.stringify({ state: "ok", role: "viewer", ...data }) };
+      }
+      if (file) return { status: 200, mime: file.mime, body: file.bytes };
+    }
     if (request.token === htmlShareToken) {
       const id = "33333333-3333-4333-8333-333333333334";
       if (url.pathname.endsWith("/open")) {
@@ -1143,7 +1162,90 @@ async function runChromium() {
       });
       assert(!interactive.exceptionDetails, interactive.exceptionDetails?.text);
       assert.deepEqual(interactive.result.value, { heading: "Sổ tay công thức", initiallyHidden: true, toggled: true, origin: "null" });
-      console.log("PDF, HTML and Lab fullscreen scrolling, DOCX reading position, XLSX scroll and shared text/HTML reader passed.");
+      const sharedRoute = "/?view=shared#share=" + readerShareToken;
+      const sharedItems = ".workspace-shared-items button";
+      const android = { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UP1A.231005.007; wv) AppleWebKit/537.36 Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 [FB_IAB/Orca-Android]", platform: "Linux armv8l" };
+      const controlsFit = () => {
+        const bar = document.querySelector(".document-reader-bar");
+        const { left, right } = bar.getBoundingClientRect();
+        return [...bar.querySelectorAll("button")].filter(button => button.getClientRects().length).every(button => {
+          const box = button.getBoundingClientRect();
+          return box.left >= left && box.right <= right + 1 && box.left >= 0 && box.right <= innerWidth + 1;
+        });
+      };
+      for (const [profile, width] of [[android, 320], [appleProfiles.iphone, 390]]) {
+        await page("Emulation.setUserAgentOverride", { userAgent: profile.userAgent, platform: profile.platform });
+        await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+        await resize(width, 780, true);
+        await open(sharedRoute, sharedItems);
+        await click(sharedItems, true);
+        await wait("!!" + dom(".pdf-page-shell[data-fit]"), "PDF shared inside a folder");
+        await readerFits(".document-pdf-body", "Shared PDF at " + width);
+        assert(await evaluate("(" + controlsFit + ")()"), "All PDF toolbar buttons fit");
+        await wait(`${dom(".document-pdf-body")}.scrollWidth <= ${dom(".document-pdf-body")}.clientWidth + 1`,
+          "Fit PDF does not scroll horizontally");
+        await click(".document-fullscreen-toggle", true);
+        await wait("!!" + dom(".document-reader[data-fullscreen-fallback]"), "Shared PDF expands inside the webview");
+        await click(".document-reader-footer button:last-of-type", true);
+        await wait(dom(".document-reader-footer") + ".textContent.includes('2 / 2')");
+        await click(".document-fullscreen-toggle", true);
+        await wait("!" + dom(".document-reader.is-fullscreen"));
+        assert(await evaluate(dom(".document-reader-footer") + ".textContent.includes('2 / 2')"));
+
+        await open(sharedRoute, sharedItems);
+        await click(".workspace-shared-items li:last-child button", true);
+        await wait(dom(".docx-page-control button:last-child") + "?.disabled === false", "Shared DOCX has loaded");
+        await readerFits(".docx-document-viewport", "Shared DOCX at " + width);
+        await click(".document-fullscreen-toggle", true);
+        await wait("!!" + dom(".document-reader[data-fullscreen-fallback]"), "DOCX expands inside the webview");
+        const viewportSelector = ".docx-document-viewport";
+        const paperSelector = ".docx-scaled-paper";
+        await wait(`(() => {
+          const viewport = ${dom(viewportSelector)};
+          const style = getComputedStyle(viewport);
+          const width = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return Math.abs(width - ${dom(paperSelector)}.getBoundingClientRect().width) < 1;
+        })()`, "DOCX fit width has settled after expanding");
+        const layout = await evaluate(`(() => {
+          const viewport = ${dom(viewportSelector)};
+          viewport.scrollTop = 60;
+          const box = viewport.getBoundingClientRect();
+          return { x: Math.round((box.left + box.right) / 2), y: Math.round(box.top + 155) };
+        })()`);
+        const metrics = () => evaluate(`(() => {
+          const viewport = ${dom(viewportSelector)};
+          const paper = ${dom(paperSelector)};
+          const box = paper.getBoundingClientRect();
+          const zoom = box.width / paper.querySelector("iframe").offsetWidth;
+          return { zoom, paperY: (${layout.y} - box.top) / zoom, scroll: viewport.scrollTop,
+            pageZoom: visualViewport.scale, overflow: viewport.scrollWidth - viewport.clientWidth };
+        })()`);
+        const pinch = async (start, end) => {
+          const points = distance => [-distance, distance].map((offset, id) => ({ x: layout.x + offset, y: layout.y, id }));
+          await page("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(start) });
+          for (const fraction of [.35, .7, 1]) {
+            await page("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(start + (end - start) * fraction) });
+          }
+          await page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        };
+        const initial = await metrics();
+        assert(initial.overflow <= 1, "Fit DOCX does not overflow horizontally");
+        await pinch(35, 80);
+        const enlarged = await metrics();
+        assert(enlarged.zoom > initial.zoom * 1.6 && enlarged.overflow > 30, "Two fingers enlarge the DOCX, " + JSON.stringify({ initial, enlarged }));
+        assert(Math.abs(initial.paperY - enlarged.paperY) < 15, "The document stays anchored at the pinch center " + JSON.stringify({ initial, enlarged }));
+        assert.equal(enlarged.pageZoom, initial.pageZoom);
+        await pinch(80, 50);
+        const reduced = await metrics();
+        assert(reduced.zoom < enlarged.zoom * .85, "Pinch inward reduces the DOCX");
+        await swipeFrame(viewportSelector, -90);
+        assert((await metrics()).scroll > reduced.scroll + 10, "One-finger swiping still scrolls the DOCX");
+        await click(".docx-fit-width", true);
+        assert((await metrics()).overflow <= 1);
+        await click(".document-fullscreen-toggle", true);
+        await wait("!" + dom(".document-reader.is-fullscreen"));
+      }
+      console.log("Fullscreen scrolling, shared document layout, and DOCX pinch zoom passed.");
     }
 
     async function checkAuthoring() {

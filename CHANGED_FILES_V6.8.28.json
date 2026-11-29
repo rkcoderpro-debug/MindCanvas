@@ -1,0 +1,77 @@
+{
+  "version": "6.8.28",
+  "baseVersion": "6.8.27",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.28.md",
+      "bytes": 1031,
+      "sha256": "8560cd1bc222c2c19d6708d40e10c7358be3322f3bd6d8d0ac8d10fca07328ee"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "e38fc37a5d515063c2323c06730e5401ceefa60bdcad50358b84fa13c9bb870e"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "5e0fc563071903fcd6414ba813edbe551f604e7abaf2d87a0c694caad2047847"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 106310,
+      "sha256": "fa215e062c2807a3d8522cfd7bd2b40e50813e0fc17b05be244b01b6346f7f79"
+    },
+    {
+      "path": "apps/web/scripts/responsive/document-fixtures.mjs",
+      "bytes": 1617,
+      "sha256": "d13e7275e9fabeba8e28128fe36d46b1e29b77d93df7bb63f0a901fa7d652146"
+    },
+    {
+      "path": "apps/web/scripts/responsive/fixture.tsx",
+      "bytes": 15781,
+      "sha256": "14041078c9bf335409d02cf0165a376d68a8ec23d188b470b427ac019482d017"
+    },
+    {
+      "path": "apps/web/src/components/DocumentViewer.tsx",
+      "bytes": 42918,
+      "sha256": "4fbcaf2ed6e6395243a119beba9dd5468442004d345ccd6fbf152d25da87e6bd"
+    },
+    {
+      "path": "apps/web/src/components/DocxViewer.test.tsx",
+      "bytes": 4106,
+      "sha256": "02696fab7c0b1c070ef606adcabc262b36cb21a4bb291c9383c6990a4b0a9af5"
+    },
+    {
+      "path": "apps/web/src/components/DocxViewer.tsx",
+      "bytes": 10516,
+      "sha256": "93762c2e720939bb37d511a222bd75e1f1601cf07bc7533df0a97147676d8c88"
+    },
+    {
+      "path": "apps/web/src/documentReader.css",
+      "bytes": 20926,
+      "sha256": "165e4c0a12df3f399198721497ed81fb09064e26e62b756c36058e7e1e829d74"
+    },
+    {
+      "path": "apps/web/src/lib/docxView.ts",
+      "bytes": 9222,
+      "sha256": "a7104284f2294ce2e08ca7209b1325a9d7f5eec9821d0727f2b445c8d9be013e"
+    },
+    {
+      "path": "apps/web/src/styles.css",
+      "bytes": 523133,
+      "sha256": "860623225db439e6fdf71cf7c4d5e0e9f42a6f8d88d2b4751ab12572edd69303"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "33bb8afdbfb7400ed6f56f3be30629219626421a03264df3648136fbd07c1dd3"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "fc79c9c69d2cf9caa4a73a1b2d022e115c944f39554d0a8b57a5c162ca58ca64"
+    }
+  ]
+}
