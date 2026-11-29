@@ -1,4 +1,7 @@
 export const MAX_HTML_BYTES = 1500000;
+
+// The iframe is opaque to the parent. Its viewport needs its own scroll boundary.
+export const readerFrameScrollCss = "html, body { overscroll-behavior: none !important; }";
 export function validateHtmlDocument(value: string): string {
   const html = value.trim().replace(/^```(?:html)?\s*\n([\s\S]*?)\n```$/i, "$1").trim();
   if (!html || new TextEncoder().encode(html).length > MAX_HTML_BYTES) throw new Error("Chọn tài liệu HTML có nội dung, tối đa 1,5 MB.");
@@ -21,6 +24,9 @@ export function htmlSandboxDocument(value: string): string {
   policy.content = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
   parsed.head.prepend(policy);
   const viewport = parsed.createElement("meta"); viewport.name = "viewport"; viewport.content = "width=device-width,initial-scale=1"; parsed.head.append(viewport);
+  const scrollBoundary = parsed.createElement("style");
+  scrollBoundary.textContent = readerFrameScrollCss;
+  parsed.head.append(scrollBoundary);
   return `<!doctype html>\n${parsed.documentElement.outerHTML}`;
 }
 export function textFromDataUrl(value: string): string {

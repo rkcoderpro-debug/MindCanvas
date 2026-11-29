@@ -1,4 +1,5 @@
 import { labBridgeScript } from "./labPreview";
+import { readerFrameScrollCss } from "./htmlDocument";
 import { cleanLabThumbnail, cleanLabViewer, isLabMode, labModeInfo, type LabMode, type LabViewerConfig } from "./labModes";
 import { FLAPPY_BIRD_DEMO_HTML } from "./flappyBirdDemo";
 
@@ -379,5 +380,5 @@ export function labSandboxDocument(html: string, options: { allowExternalResourc
   const frameSources = allowExternalResources ? "blob: data:" : "'none'";
   const meta = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptSources}; style-src ${styleSources}; img-src data: blob:; font-src ${fontSources}; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src ${frameSources}; worker-src 'none'; media-src 'none'; manifest-src 'none'; navigate-to 'none'">`;
   const storageShim = allowExternalResources ? `<script>(function(){var values=new Map();var storage={get length(){return values.size;},key:function(i){return Array.from(values.keys())[i]??null;},getItem:function(k){k=String(k);return values.has(k)?values.get(k):null;},setItem:function(k,v){values.set(String(k),String(v));},removeItem:function(k){values.delete(String(k));},clear:function(){values.clear();}};try{Object.defineProperty(window,'localStorage',{configurable:true,value:storage});}catch(_){}try{Object.defineProperty(window,'sessionStorage',{configurable:true,value:storage});}catch(_){}})();</script>` : "";
-  return `<!doctype html><html><head>${meta}${storageShim}</head><body>${html}${options.bridgeToken ? labBridgeScript(options.bridgeToken) : ""}</body></html>`;
+  return `<!doctype html><html><head>${meta}<style>${readerFrameScrollCss}</style>${storageShim}</head><body>${html}${options.bridgeToken ? labBridgeScript(options.bridgeToken) : ""}</body></html>`;
 }

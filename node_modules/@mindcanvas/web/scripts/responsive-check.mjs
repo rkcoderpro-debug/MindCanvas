@@ -962,9 +962,10 @@ async function runChromium() {
       }
 
       await resize(390, 780, true);
-      await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+      await page("Emulation.setUserAgentOverride", { userAgent: appleProfiles.iphone.userAgent, platform: appleProfiles.iphone.platform });
+      await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
       await open("/qa/pdf", ".pdf-page-shell[data-fit]");
-      await evaluate(dom(".document-viewer") + ".requestFullscreen = async () => { throw new Error('Unavailable'); }");
+      await evaluate(dom(".document-viewer") + ".requestFullscreen = async () => { window.qaNativeReaderCalls = (window.qaNativeReaderCalls || 0) + 1; }");
       await click(".document-fullscreen-toggle", true);
       await wait(dom(".document-reader.is-fullscreen") + "?.getClientRects().length");
       await click(".document-fullscreen-toggle", true);
@@ -981,10 +982,91 @@ async function runChromium() {
       for (const distance of [40, 85, 135]) await page("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - distance }] });
       await page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await wait(dom(".document-pdf-body") + ".scrollTop > 20", "fullscreen read-only PDF scrolls by touch");
+      assert(await evaluate('!!document.querySelector(".document-reader[data-fullscreen-fallback]") && !window.qaNativeReaderCalls'));
+      assert.equal(await evaluate('getComputedStyle(document.documentElement).overscrollBehaviorY'), "none");
+      const boundaryChecks = () => {
+        const reader = document.querySelector(".document-reader"), body = reader.querySelector(".document-pdf-body");
+        const move = (start, end, touches = 1) => {
+          const fire = (type, y, count) => {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperty(event, "touches", { value: Array.from({ length: count }, () => ({ clientX: 120, clientY: y })) });
+            return body.dispatchEvent(event);
+          };
+          fire("touchstart", start, touches);
+          const allowed = fire("touchmove", end, touches);
+          fire("touchend", end, 0);
+          return allowed;
+        };
+        body.scrollTop = 45;
+        const within = move(120, 155);
+        body.scrollTop = 0;
+        const topEdge = move(120, 155);
+        const pinch = move(120, 155, 2);
+        body.scrollTop = body.scrollHeight;
+        const bottomEdge = move(155, 120);
+        return { within, topEdge, bottomEdge, pinch };
+      };
+      assert.deepEqual(await evaluate("(" + boundaryChecks + ")()"), { within: true, topEdge: false, bottomEdge: false, pinch: true });
       await page("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
       await page("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
       await wait("!" + dom(".document-reader.is-fullscreen"));
+      assert.equal(await evaluate('getComputedStyle(document.documentElement).overflowY'), "visible");
 
+      const swipeFrame = async (selector, distance) => {
+        const [x, y] = await evaluate(`(() => {
+          const box = ${dom(selector)}.getBoundingClientRect();
+          return [box.left + box.width / 2, box.top + box.height / 2];
+        })()`);
+        await page("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        for (const fraction of [.25, .5, .75, 1]) {
+          await delay(35);
+          await page("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + distance * fraction }] });
+        }
+        await delay(90);
+        await page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      const assertFrameScroll = async (selector, overlay) => {
+        const { frameTree } = await page("Page.getFrameTree");
+        const child = frameTree.childFrames?.find(tree => tree.frame.url === "about:srcdoc");
+        assert(child, "Reader is in a srcdoc frame");
+        const { executionContextId } = await page("Page.createIsolatedWorld", { frameId: child.frame.id, worldName: "reader QA" });
+        const frame = async expression => {
+          const result = await page("Runtime.evaluate", { expression, contextId: executionContextId, returnByValue: true });
+          assert(!result.exceptionDetails, result.exceptionDetails?.text);
+          return result.result.value;
+        };
+        assert.equal(await evaluate(dom(selector) + ".getAttribute('sandbox')"), "allow-scripts");
+        assert.deepEqual(await frame("[getComputedStyle(document.documentElement).overscrollBehaviorY, getComputedStyle(document.body).overscrollBehaviorY]"), ["none", "none"]);
+        assert(await frame("document.scrollingElement.scrollHeight > innerHeight + 200"));
+        const location = await evaluate("location.href");
+        await swipeFrame(selector, -130);
+        assert(await frame("scrollY > 25"), "A vertical swipe reads down inside the frame");
+        await swipeFrame(selector, 150);
+        assert(await frame("scrollY < 5"), "A vertical swipe returns to the start");
+        await swipeFrame(selector, 85);
+        assert.equal(await evaluate("location.href"), location);
+        assert(await evaluate("!!" + dom(overlay)), "Pulling past the top keeps the reader expanded");
+      };
+
+      await openFile("html", ".html-document-viewer iframe", true);
+      await click(".document-fullscreen-toggle", true);
+      await wait("!!" + dom(".document-reader[data-fullscreen-fallback]"));
+      await assertFrameScroll(".html-document-viewer iframe", ".document-reader[data-fullscreen-fallback]");
+      await click(".document-fullscreen-toggle", true);
+      await wait("!" + dom(".document-reader.is-fullscreen"));
+
+      await page("Emulation.setUserAgentOverride", { userAgent: appleProfiles.ipad.userAgent, platform: appleProfiles.ipad.platform });
+      await resize(844, 390, true);
+      await open("/qa/reader-lab", ".lab-player iframe");
+      await evaluate(dom(".lab-player") + ".requestFullscreen = async () => { window.qaNativeLabCalls = 1; }");
+      await click('.lab-player-toolbar button[aria-label="Toàn màn hình"]', true);
+      await wait("!!" + dom(".lab-player-fullscreen"));
+      assert.equal(await evaluate("!!window.qaNativeLabCalls"), false);
+      await assertFrameScroll(".lab-player iframe", ".lab-player-fullscreen");
+      await click('.lab-player-toolbar button[aria-label="Thoát toàn màn hình"]', true);
+      await wait("!" + dom(".lab-player-fullscreen"));
+
+      await page("Emulation.setUserAgentOverride", { userAgent: "" });
       await resize(820, 480, false);
       await page("Emulation.setTouchEmulationEnabled", { enabled: false, maxTouchPoints: 1 });
       await openFile("docx", ".docx-page-control button:last-child:not(:disabled)", false);
@@ -1017,7 +1099,7 @@ async function runChromium() {
       await readerFits(".shared-document-reader pre", "Shared text document on a short phone");
       await click(".shared-document-reader .reader-more-toggle", true);
       await wait(dom(".shared-document-reader .reader-more-panel button:last-of-type") + "?.getClientRects().length", "Shared file keeps reload and sign-in actions reachable");
-      console.log("PDF viewport, fullscreen touch, Word reading position, XLSX scroll, and shared document layout passed.");
+      console.log("PDF, HTML and Lab fullscreen scrolling, DOCX reading position, XLSX scroll and shared document layout passed.");
     }
 
     async function checkAuthoring() {

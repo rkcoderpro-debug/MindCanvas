@@ -48,7 +48,7 @@ export default function SharedDocumentReader({ id, name, load, extraActions = []
     ...extraActions,
   ];
 
-  return <div className="workspace-file-preview compact-file-preview shared-document-reader">
+  return <div className="workspace-file-preview compact-file-preview shared-document-reader" data-reader-scroll-guard>
     {kind && preview && "dataUrl" in preview
       ? <Suspense fallback={<p role="status">{t("loading")}</p>}><DocumentViewer
           source={{ id, name, kind, mimeType: preview.mimeType, dataUrl: preview.dataUrl }} readOnly enableGuide={false} reader={{ caption, actions }}/></Suspense>

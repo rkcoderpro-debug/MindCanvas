@@ -4,6 +4,7 @@ import { labSandboxDocument, validateLabHtml } from "../lib/lab";
 import { cleanLabViewer, type LabViewerConfig } from "../lib/labModes";
 import { readLabBridgeMessage } from "../lib/labPreview";
 import { useLanguage } from "../lib/i18n";
+import { isIOSDevice } from "../lib/canvasInput";
 
 export default function LabViewer({ html, title, allowExternalResources = false, viewerConfig, onThumbnail, frameClassName, fitViewport = false }: {
   html: string; title: string; allowExternalResources?: boolean; viewerConfig?: LabViewerConfig; onThumbnail?: (image: string, manual: boolean) => void; frameClassName?: string; fitViewport?: boolean;
@@ -41,10 +42,9 @@ export default function LabViewer({ html, title, allowExternalResources = false,
   }, []);
   useEffect(() => {
     if (!fallback) return;
-    const old = document.body.style.overflow; document.body.style.overflow = "hidden";
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { setFallback(false); setFullscreen(false); } };
     window.addEventListener("keydown", escape);
-    return () => { document.body.style.overflow = old; window.removeEventListener("keydown", escape); };
+    return () => window.removeEventListener("keydown", escape);
   }, [fallback]);
   async function toggleFullscreen() {
     const doc = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => Promise<void> };
@@ -54,11 +54,12 @@ export default function LabViewer({ html, title, allowExternalResources = false,
       if (target && (document.fullscreenElement ?? doc.webkitFullscreenElement) === target) { await (document.exitFullscreen?.() ?? doc.webkitExitFullscreen?.()); return; }
       if (!target) return;
       const request = target.requestFullscreen ?? target.webkitRequestFullscreen;
-      if (!request) { setFallback(true); setFullscreen(true); return; }
+      if (isIOSDevice() || !request) { setFallback(true); setFullscreen(true); return; }
       await request.call(target); setFullscreen(true);
     } catch { setFallback(true); setFullscreen(true); }
   }
-  return <div className={`lab-player ${fallback ? "lab-player-fullscreen" : ""}${fitViewport ? " lab-player-fit" : ""}`} ref={shell}>
+  return <div className={`lab-player ${fallback ? "lab-player-fullscreen" : ""}${fitViewport ? " lab-player-fit" : ""}`} ref={shell}
+    data-reader-scroll-guard={fitViewport || fullscreen || undefined} data-reader-overlay={fallback || undefined}>
     <div className="lab-player-toolbar"><span><span className="lab-live-dot"/>{vi ? "Khung Lab" : "Lab viewer"}</span><div>
       {onThumbnail && runnable && <button className="secondary-button" onClick={() => { manualPreview.current = true; window.clearTimeout(captureTimeout.current); frame.current?.contentWindow?.postMessage({ channel: "mindcanvas-lab-preview", token }, "*"); captureTimeout.current = window.setTimeout(() => { manualPreview.current = false; setError(vi ? "Lab chưa hỗ trợ tạo ảnh bìa. Bạn có thể chọn ảnh bìa trong phần tùy chọn." : "This Lab cannot generate a cover. Upload one in the options."); }, 4000); }}>{vi ? "Lấy ảnh bìa" : "Capture cover"}</button>}
       {fitViewport && runnable && <button className="icon-button" onClick={() => setStopped(true)} aria-label={vi ? "Dừng Lab" : "Stop Lab"} title={vi ? "Dừng Lab" : "Stop Lab"}><Square size={16}/></button>}

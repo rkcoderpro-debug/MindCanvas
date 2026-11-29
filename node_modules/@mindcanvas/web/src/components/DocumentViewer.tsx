@@ -9,6 +9,8 @@ import { emitGuideAction, GUIDE_REQUEST_EVENT } from "../lib/featureGuides";
 import DocxViewer from "./DocxViewer";
 import HtmlDocumentViewer from "./HtmlDocumentViewer";
 import { textFromDataUrl } from "../lib/htmlDocument";
+import { isIOSDevice } from "../lib/canvasInput";
+import { useReaderScrollBoundary } from "../hooks/useReaderScrollBoundary";
 import DocumentReaderBar, { type ReaderAction } from "./DocumentReaderBar";
 import { downloadWorkspaceBlob } from "../lib/workspaceFiles";
 
@@ -114,6 +116,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   const [error, setError] = useState("");
   const [fullscreenMode, setFullscreenMode] = useState<"native" | "fallback" | null>(null);
   const fullscreen = fullscreenMode !== null;
+  const guardReaderScroll = fullscreen || Boolean(reader && !embedded);
   const [drawing, setDrawing] = useState(false);
   const [annotationMode, setAnnotationMode] = useState<AnnotationMode>("pen");
   const [heldAnnotationMode, setHeldAnnotationMode] = useState<AnnotationMode | null>(null);
@@ -136,6 +139,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   const pdfBody = useRef<HTMLDivElement>(null);
   const pdfPageShell = useRef<HTMLDivElement>(null);
   const viewer = useRef<HTMLElement>(null);
+  useReaderScrollBoundary(viewer, guardReaderScroll && isIOSDevice());
   const currentStroke = useRef<ActiveStroke | null>(null);
   const activeEraser = useRef<{ page: number; before: Record<number, Stroke[]>; changed: boolean } | null>(null);
   const strokesRef = useRef<Record<number, Stroke[]>>({});
@@ -510,7 +514,8 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
       return;
     }
     try {
-      if (!element.requestFullscreen) { setFullscreenMode("fallback"); return; }
+      // Native WebKit fullscreen can dismiss itself on a downward swipe.
+      if (isIOSDevice() || !element.requestFullscreen) { setFullscreenMode("fallback"); return; }
       await element.requestFullscreen();
     } catch { setFullscreenMode("fallback"); }
   };
@@ -524,13 +529,13 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   }, []);
 
   useEffect(() => {
-    if (!reader || fullscreenMode !== "fallback") return;
+    if (fullscreenMode !== "fallback") return;
     const exitFallback = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("dialog[open]")) setFullscreenMode(null);
     };
     window.addEventListener("keydown", exitFallback);
     return () => window.removeEventListener("keydown", exitFallback);
-  }, [Boolean(reader), fullscreenMode]);
+  }, [fullscreenMode]);
 
   const zoomControls = (
     <div className="document-pdf-zoom-control" role="group" aria-label={language === "vi" ? "Thu phóng PDF" : "PDF zoom"}>
@@ -579,6 +584,8 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   ];
   return (
     <section ref={viewer} className={`document-viewer ${reader ? "document-reader" : ""} ${embedded ? "document-viewer-embedded" : ""} ${fullscreen ? "is-fullscreen" : ""}`}
+      data-reader-scroll-guard={guardReaderScroll || undefined}
+      data-reader-overlay={fullscreenMode === "fallback" || undefined}
       data-fullscreen-fallback={fullscreenMode === "fallback" || undefined} data-document-id={source.id} data-document-kind={kind} data-viewer-session-id={viewerSessionId} aria-label={`${t("documentViewer")} ${source.name}`}>
       {reader ? <DocumentReaderBar title={source.name} kind={kind} caption={reader.caption} actions={readerActions}>
         {kind === "pdf" && <>{zoomControls}{!readOnly && <button type="button" className="reader-icon document-draw-toggle"

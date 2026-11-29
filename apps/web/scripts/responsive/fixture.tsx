@@ -10,6 +10,7 @@ import App from "../../src/App";
 import ChatBubble from "../../src/components/ChatBubble";
 import Dialog from "../../src/components/Dialog";
 import DocumentViewer from "../../src/components/DocumentViewer";
+import LabViewer from "../../src/components/LabViewer";
 import WorkspaceSharedPage from "../../src/components/WorkspaceSharedPage";
 import { useSharedRoute } from "../../src/hooks/useSharedRoute";
 import { workspaceShareUrl } from "../../src/lib/workspaceShareLinks";
@@ -135,6 +136,9 @@ async function samplePdf() {
   return pdf.saveAsBase64({ dataUri: true });
 }
 
+const scrollSampleHtml = '<!doctype html><meta charset="utf-8"><title>Long document</title>' +
+  Array.from({ length: 55 }, (_, index) => '<p>Reading line ' + (index + 1) + '</p>').join("");
+
 async function seedDocuments() {
   if (localStorage.getItem("mindcanvas:responsive-documents")) return;
   const { default: JSZip } = await import("jszip");
@@ -155,6 +159,7 @@ async function seedDocuments() {
   const sheetMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   const docs = [
     { kind: "pdf", mimeType: "application/pdf", dataUrl: await samplePdf() },
+    { kind: "html", mimeType: "text/html", dataUrl: "data:text/html;charset=utf-8," + encodeURIComponent(scrollSampleHtml) },
     { kind: "docx", mimeType: wordMime, dataUrl: "data:" + wordMime + ";base64," + await zip.generateAsync({ type: "base64" }) },
     { kind: "xlsx", mimeType: sheetMime, dataUrl: "data:" + sheetMime + ";base64," + xlsx.write(book, { type: "base64", bookType: "xlsx" }) },
   ] as const;
@@ -230,6 +235,12 @@ async function main() {
   }
   if (location.pathname === "/qa/shared-thread") {
     root.render(<LanguageProvider><SharedThreadFixture/></LanguageProvider>);
+    return;
+  }
+  if (location.pathname === "/qa/reader-lab") {
+    root.render(<LanguageProvider><main className="app-shell"><div className="main-area">
+      <LabViewer html={scrollSampleHtml} title="Long Lab" fitViewport/>
+    </div></main></LanguageProvider>);
     return;
   }
   if (location.pathname === "/qa/pdf") {
