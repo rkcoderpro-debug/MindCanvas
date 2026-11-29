@@ -12,9 +12,8 @@ type Preview = { dataUrl: string; mimeType: string } | Awaited<ReturnType<typeof
 export default function SharedDocumentReader({ id, name, load, extraActions = [] }: { id: string; name: string; load: (signal?: AbortSignal) => Promise<Blob>; extraActions?: ReaderAction[] }) {
   const { language, t } = useLanguage();
   const tr = (vi: string, en: string) => language === "vi" ? vi : en;
-  const detected = documentKindFor(name);
-  const kind = detected === "html" ? null : detected;
-  const plain = !detected && isPlainTextDocument(name);
+  const kind = documentKindFor(name);
+  const plain = !kind && isPlainTextDocument(name);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [downloading, setDownloading] = useState(false);

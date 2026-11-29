@@ -16,6 +16,12 @@ const web = fileURLToPath(new URL("../", import.meta.url));
 const origin = "https://mindcanvas.test";
 const require = createRequire(import.meta.url);
 const token = "ab".repeat(24);
+const htmlShareToken = "cd".repeat(24);
+const htmlSharePreview = `<!doctype html><html lang="vi"><head><title>Sổ tay</title></head><body>
+  <h1>Sổ tay công thức</h1><button type="button" id="show-energy">Năng lượng</button>
+  <section id="energy" hidden>Nội dung của thẻ Năng lượng</section>
+  <script>document.querySelector("#show-energy").onclick = () => { document.querySelector("#energy").hidden = false; };</script>
+</body></html>`;
 const assets = new Map();
 const compiled = await build({
   absWorkingDir: web, entryPoints: ["scripts/responsive/fixture.tsx"], outdir: "qa", entryNames: "app",
@@ -90,7 +96,7 @@ for (const output of compiled.outputFiles) {
   assets.set("/" + path, [css ? "text/css" : "text/javascript", css ? output.text.replace(/^@import[^\r\n]*\r?\n/gm, "") : output.contents]);
 }
 const html = '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script></html>';
-function fixtureResponse(url) {
+function fixtureResponse(url, postData) {
   if (url.origin === "https://www.youtube.com" && url.pathname === "/embed/abc12345678") {
     return { status: 200, mime: "text/html", body: `<!doctype html><style>
       body { margin: 0; height: 100vh; display: grid; place-items: center; background: #000; }
@@ -103,6 +109,21 @@ function fixtureResponse(url) {
     </script>` };
   }
   if (url.origin !== origin) return { status: 404, mime: "text/plain", body: "" };
+  if (postData && /^\/api\/workspace-shares\/(open|download)$/.test(url.pathname)) {
+    const request = JSON.parse(postData);
+    if (request.token === htmlShareToken) {
+      const id = "33333333-3333-4333-8333-333333333334";
+      if (url.pathname.endsWith("/open")) {
+        return { status: 200, mime: "application/json", body: JSON.stringify({
+          state: "ok", role: "viewer", kind: "file", title: "takenote (9).html", id,
+          data: { size: Buffer.byteLength(htmlSharePreview), revision: "qa" },
+        }) };
+      }
+      if (url.pathname.endsWith("/download") && request.kind === "file" && request.id === id) {
+        return { status: 200, mime: "application/octet-stream", body: htmlSharePreview };
+      }
+    }
+  }
   const data = { state: "ok", role: "viewer", kind: "file", title: "tệp-".repeat(40) + ".json",
     id: "33333333-3333-4333-8333-333333333333", data: { size: 480, revision: "qa" } };
   const [mime, body] = assets.get(url.pathname) ??
@@ -130,7 +151,7 @@ async function runWebKit() {
           Object.defineProperties(navigator, { platform: { value: platform }, maxTouchPoints: { value: touch ? 5 : 0 } });
         }, device);
         await context.route("**/*", async route => {
-          const { status, mime, body } = fixtureResponse(new URL(route.request().url()));
+          const { status, mime, body } = fixtureResponse(new URL(route.request().url()), route.request().postData());
           await route.fulfill({ status, contentType: mime, body: typeof body === "string" ? body : Buffer.from(body) });
         });
         page = await context.newPage();
@@ -187,7 +208,7 @@ async function runChromium() {
         pending.delete(event.id);
       } else if (event.method === "Fetch.requestPaused") {
         const { requestId, request } = event.params;
-        const { status, mime, body } = fixtureResponse(new URL(request.url));
+        const { status, mime, body } = fixtureResponse(new URL(request.url), request.postData);
         void send("Fetch.fulfillRequest", {
           requestId, responseCode: status, responseHeaders: [{ name: "Content-Type", value: mime }],
           body: Buffer.from(body).toString("base64"),
@@ -1099,7 +1120,30 @@ async function runChromium() {
       await readerFits(".shared-document-reader pre", "Shared text document on a short phone");
       await click(".shared-document-reader .reader-more-toggle", true);
       await wait(dom(".shared-document-reader .reader-more-panel button:last-of-type") + "?.getClientRects().length", "Shared file keeps reload and sign-in actions reachable");
-      console.log("PDF, HTML and Lab fullscreen scrolling, DOCX reading position, XLSX scroll and shared document layout passed.");
+      const sharedHtmlFrame = '.shared-document-reader .document-reader[data-document-kind="html"] iframe';
+      await open("/?view=shared#share=" + htmlShareToken, sharedHtmlFrame);
+      await readerFits(sharedHtmlFrame, "Shared HTML reader on a short phone");
+      assert(await evaluate(`document.querySelector('.shared-document-reader .reader-primary-action')?.textContent.includes('Tải xuống')`));
+      assert(await evaluate(`!document.querySelector('.workspace-share-view input[type="file"]')`));
+      assert.equal(await evaluate(`${dom(sharedHtmlFrame)}.getAttribute("sandbox")`), "allow-scripts");
+      assert.equal(await evaluate(`${dom(sharedHtmlFrame)}.contentDocument === null`), true);
+      const { frameTree } = await page("Page.getFrameTree");
+      const child = frameTree.childFrames?.find(tree => tree.frame.url === "about:srcdoc");
+      assert(child, "Shared HTML loads in a srcdoc frame");
+      const { executionContextId } = await page("Page.createIsolatedWorld", { frameId: child.frame.id, worldName: "shared HTML QA" });
+      const interactive = await page("Runtime.evaluate", {
+        contextId: executionContextId, returnByValue: true,
+        expression: `(() => {
+          const heading = document.querySelector("h1")?.textContent;
+          const tab = document.querySelector("#energy");
+          const initiallyHidden = tab.hidden;
+          document.querySelector("#show-energy").click();
+          return { heading, initiallyHidden, toggled: !tab.hidden, origin: self.origin };
+        })()`,
+      });
+      assert(!interactive.exceptionDetails, interactive.exceptionDetails?.text);
+      assert.deepEqual(interactive.result.value, { heading: "Sổ tay công thức", initiallyHidden: true, toggled: true, origin: "null" });
+      console.log("PDF, HTML and Lab fullscreen scrolling, DOCX reading position, XLSX scroll and shared text/HTML reader passed.");
     }
 
     async function checkAuthoring() {

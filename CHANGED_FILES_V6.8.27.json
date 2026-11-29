@@ -1,0 +1,42 @@
+{
+  "version": "6.8.27",
+  "baseVersion": "6.8.26",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.27.md",
+      "bytes": 689,
+      "sha256": "e85d19810dafdfdff08072ad993c51c84c387bb84d2c9f8d88ea373569411fb5"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "8856a98a0b40673e1750dc2b2855bf2b34b81b0780a636451e1efc23d941eb9e"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "b6ce2e826b22700e6bead0778d8734edabeb45440f2b6b71cb8a81495f13249a"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 99150,
+      "sha256": "49c72b08632b98b83e3cfa63976e1c502c7c7cc0e2f57902f02b1d67d007d23f"
+    },
+    {
+      "path": "apps/web/src/components/SharedDocumentReader.tsx",
+      "bytes": 4164,
+      "sha256": "04f19bf6aa1fef9103ca496dde27e8cf9f7760f01aa9ce29f42d98854984ca35"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "eb37d0c8d285dd014ab3e9402b4303f824660b1ea8e453883d13599713d08d29"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "b7fe5b23a0dcec763f2aa1722bcf7b11a8c66458223c9a855ad7f06504e78934"
+    }
+  ]
+}
