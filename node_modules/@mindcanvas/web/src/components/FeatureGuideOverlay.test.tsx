@@ -42,9 +42,14 @@ describe("FeatureGuideOverlay strict completion", () => {
     await act(async () => root.render(createElement(FeatureGuideOverlay, { guide: definition, onComplete: complete, onSkip: vi.fn() })));
     const target = document.createElement("button"); target.className = "real-target"; target.textContent = "Open"; target.getBoundingClientRect = rect; host.append(target);
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 220)); });
-    expect(document.body.querySelector(".feature-guide-next")?.getAttribute("disabled")).not.toBeNull();
+    expect(document.body.querySelector(".feature-guide-next")).toBeNull();
+    expect(document.body.querySelector(".feature-guide-cursor")).not.toBeNull();
     expect(document.body.querySelector(".feature-guide-focus")?.getAttribute("data-spotlight")).toBe("full-region");
     expect(document.body.querySelector(".feature-guide-target-hint")).toBeNull();
+    const other = document.createElement("button");
+    host.append(other);
+    await act(async () => { other.click(); await new Promise(resolve => window.setTimeout(resolve, 120)); });
+    expect(complete).not.toHaveBeenCalled();
     await act(async () => { target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); await new Promise(resolve => window.setTimeout(resolve, 220)); });
     expect(complete).toHaveBeenCalledTimes(1);
   });
@@ -137,43 +142,58 @@ describe("FeatureGuideOverlay strict completion", () => {
 
   it("requires an explicit keep-or-trash choice for a practice canvas", async () => {
     const complete = vi.fn();
-    const decision = vi.fn();
+    const decision = vi.fn().mockRejectedValueOnce(new Error("Save failed"));
     const definition = guide([{ kind: "practice", titleVi: "Canvas", titleEn: "Canvas", bodyVi: "", bodyEn: "", completion: { type: "manual", actions: [{ id: "one", labelVi: "Một", labelEn: "One" }] } }], "canvas-controls");
     await act(async () => root.render(createElement(FeatureGuideOverlay, { guide: definition, practiceResourceId: "practice-1", onPracticeDecision: decision, onComplete: complete, onSkip: vi.fn() })));
     await act(async () => window.dispatchEvent(new CustomEvent(GUIDE_ACTION_EVENT, { detail: { name: "one" } })));
     const keep = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Giữ canvas");
     expect(keep).not.toBeUndefined();
+    expect(keep?.disabled).toBe(false);
+    await act(async () => keep?.click());
+    expect(document.body.querySelector(".feature-guide-status")?.textContent).toBe("Save failed");
+    expect(complete).not.toHaveBeenCalled();
     await act(async () => keep?.click());
     expect(decision).toHaveBeenCalledWith("keep", "practice-1");
     expect(complete).toHaveBeenCalledTimes(1);
   });
 
-  it("recovers to the real canvas toolbar when the route changed before the guide advanced", async () => {
+  it("shows no pointer on explanation steps and keeps Skip available", async () => {
+    const skip = vi.fn();
+    const button = document.createElement("button");
+    button.className = "explanation";
+    button.getBoundingClientRect = rect;
+    const definition = guide([{ target: ".explanation", completion: { type: "manual" },
+      titleVi: "Tìm project", titleEn: "Find a project", bodyVi: "", bodyEn: "" }]);
+    await act(async () => root.render(createElement(FeatureGuideOverlay, { guide: definition, onComplete: vi.fn(), onSkip: skip })));
+    await act(async () => { host.append(button); await new Promise(resolve => window.setTimeout(resolve, 160)); });
+    expect(document.body.querySelector(".feature-guide-focus")).not.toBeNull();
+    expect(document.body.querySelector(".feature-guide-cursor")).toBeNull();
+    expect(document.body.querySelector<HTMLButtonElement>(".feature-guide-next")?.disabled).toBe(false);
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(skip).toHaveBeenCalledOnce();
+  });
+
+  it("points to More tools until the real tool is visible and selected", async () => {
     const complete = vi.fn();
-    const definition = guide([
-      { target: ".workspace-nav-row > button:first-child", titleVi: "Workspace", titleEn: "Workspace", bodyVi: "", bodyEn: "" },
-      { target: ".workspace-create-button", titleVi: "Tạo", titleEn: "Create", bodyVi: "", bodyEn: "" },
-      { target: ".guide-project-name-input", completion: { type: "input", selector: ".guide-project-name-input", minLength: 1 }, titleVi: "Tên", titleEn: "Name", bodyVi: "", bodyEn: "" },
-      { target: ".guide-project-create-submit", titleVi: "Mở", titleEn: "Open", bodyVi: "", bodyEn: "" },
-      { target: '[data-tool="pen"]', titleVi: "Chọn Pen", titleEn: "Choose Pen", bodyVi: "", bodyEn: "" },
-    ], "canvas-controls");
-    const workspace = document.createElement("div");
-    workspace.className = "workspace-nav-row";
-    const workspaceButton = document.createElement("button");
-    workspaceButton.textContent = "Workspace";
-    workspaceButton.getBoundingClientRect = rect;
-    workspace.append(workspaceButton);
-    const toolbar = document.createElement("div");
-    toolbar.className = "drawing-toolbar";
-    const pen = document.createElement("button");
-    pen.dataset.tool = "pen";
-    pen.textContent = "Pen";
-    pen.getBoundingClientRect = rect;
-    toolbar.append(pen);
-    await act(async () => root.render(createElement(FeatureGuideOverlay, { guide: definition, currentRoute: "canvas", onComplete: complete, onSkip: vi.fn() })));
-    host.append(workspace, toolbar);
-    await act(async () => { workspaceButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); await new Promise(resolve => window.setTimeout(resolve, 220)); });
-    expect(document.body.textContent).toContain("Chọn Pen");
-    expect(document.body.querySelector(".feature-guide-progress")?.getAttribute("aria-label")).toBe("5/5");
+    const hidden = document.createElement("button");
+    hidden.dataset.tool = "rect";
+    const more = document.createElement("button");
+    more.className = "more";
+    more.getBoundingClientRect = rect;
+    const actual = document.createElement("button");
+    actual.dataset.tool = "rect";
+    actual.getBoundingClientRect = rect;
+    more.onclick = () => { more.remove(); host.append(actual); };
+    const definition = guide([{ target: '[data-tool="rect"]',
+      titleVi: "Chọn hình", titleEn: "Choose shape", bodyVi: "", bodyEn: "",
+      alternatives: [{ target: ".more", titleVi: "Mở công cụ", titleEn: "Open tools", bodyVi: "", bodyEn: "" }] }]);
+    await act(async () => root.render(createElement(FeatureGuideOverlay, { guide: definition, onComplete: complete, onSkip: vi.fn() })));
+    await act(async () => { host.append(hidden, more); await new Promise(resolve => window.setTimeout(resolve, 160)); });
+    expect(document.body.querySelector(".feature-guide-root")?.getAttribute("aria-label")).toBe("Mở công cụ");
+    await act(async () => { more.click(); await new Promise(resolve => window.setTimeout(resolve, 160)); });
+    expect(complete).not.toHaveBeenCalled();
+    expect(document.body.querySelector(".feature-guide-root")?.getAttribute("aria-label")).toBe("Chọn hình");
+    await act(async () => { actual.click(); await new Promise(resolve => window.setTimeout(resolve, 120)); });
+    expect(complete).toHaveBeenCalledOnce();
   });
 });

@@ -56,7 +56,7 @@ import FeatureGuideManager from "./components/FeatureGuideManager";
 import PageHelpPanel from "./components/PageHelpPanel";
 import NotificationBell from "./components/NotificationBell";
 import type { ActivityNotification } from "./lib/activityNotifications";
-import { emitGuideAction, GUIDE_PROGRESS_EVENT, GUIDE_REQUEST_EVENT, pageHelpIsUnlocked, readGuideProgress, type PageHelpScope } from "./lib/featureGuides";
+import { emitGuideAction, GUIDE_PROGRESS_EVENT, GUIDE_REQUEST_EVENT, guideAutoplayEnabled, guideIdForHelpScope, pageHelpIsUnlocked, readGuideProgress, saveGuideAutoplay, type PageHelpScope } from "./lib/featureGuides";
 const CanvasBoard = lazy(() => import("./components/CanvasBoard"));
 const A4CanvasEditor = lazy(() => import("./components/A4CanvasEditor"));
 const WorkspaceFolderArea = lazy(() => import("./components/WorkspaceFolderArea"));
@@ -212,6 +212,13 @@ function Workspace({ user, authError, onClearAuthError }: { user: User | null; a
   const [manualGuideId, setManualGuideId] = useState<string | null>(null);
   const [guideProgress, setGuideProgress] = useState(() => readGuideProgress(user?.id ?? null));
   const [pageHelpOpen, setPageHelpOpen] = useState(false);
+  const guideOwner = user?.id ?? null;
+  const [autoplayOverride, setAutoplayOverride] = useState<{ owner: string | null; enabled: boolean } | null>(null);
+  const guideAutoplay = autoplayOverride?.owner === guideOwner ? autoplayOverride.enabled : guideAutoplayEnabled(guideOwner);
+  const setGuideAutoplay = (enabled: boolean) => {
+    saveGuideAutoplay(guideOwner, enabled);
+    setAutoplayOverride({ owner: guideOwner, enabled });
+  };
   const [copiedCanvas, setCopiedCanvas] = useState<{ id: string; ok: boolean } | null>(null);
   const mainArea = useRef<HTMLElement>(null);
   const inboxProjectPosition = useRef<{ top: number; focus: HTMLElement | null } | null>(null);
@@ -569,8 +576,11 @@ function Workspace({ user, authError, onClearAuthError }: { user: User | null; a
       case "document-tools":
         void ws.home(); setFilter("__learning");
         break;
-      case "workspace-navigation":
       case "canvas-controls":
+        if (ws.board && !readOnly) break;
+        void ws.home(); setFilter(null);
+        break;
+      case "workspace-navigation":
       case "learning-hub":
       case "folder-manager":
         // These core guides begin at a visible sidebar/control on the real
@@ -591,7 +601,12 @@ function Workspace({ user, authError, onClearAuthError }: { user: User | null; a
     if (user) void getAccountPlan().then(setAccountPlan).catch(() => {});
   };
   useEffect(() => { saveWebBackground(webBackground); }, [webBackground]);
-  const guideTrigger = ws.board ? "canvas" : filter === "__learning" || filter === "__flashcards" ? "learning" : filter === "__lab" ? "lab" : (folderView || filter === "__documents") ? "documents" : !recent && !filter ? "workspace" : null;
+  const guideTrigger = sharedDetail || activeFileId ? null
+    : ws.board ? (!readOnly ? "canvas" : null)
+      : filter === "__learning" || filter === "__flashcards" ? "learning"
+        : filter === "__lab" ? "lab"
+          : folderView || filter === "__documents" ? "documents"
+            : !ws.loading && !recent && !filter ? "workspace" : null;
   const pageHelpScope: PageHelpScope | null = ws.board ? "canvas" : (folderView || filter === "__documents") ? "folders" : filter === "__learning" || filter === "__flashcards" || filter === "__lab" ? "learning" : filter === "__guides" || filter === "__admin" ? null : "workspace";
   const pageHelpUnlocked = pageHelpScope ? pageHelpIsUnlocked(guideProgress, pageHelpScope) : false;
   useEffect(() => setPageHelpOpen(false), [pageHelpScope]);
@@ -720,6 +735,7 @@ function Workspace({ user, authError, onClearAuthError }: { user: User | null; a
           <header><div><strong>{ws.board.title}</strong><small>{t(ws.status)}</small></div><button type="button" className="icon-button" aria-label={t("close")} onClick={() => setMobileProjectMenuOpen(false)}><X size={20}/></button></header>
           {!readOnly && <TitleInput key={`mobile-${ws.board.id}`} value={ws.board.title} label={t("rename")} onCommit={title => ws.change({ ...ws.board!, title })}/>}
           <div className="mobile-project-sheet-grid">
+            <button type="button" className="mobile-page-help-trigger" onClick={() => { setMobileProjectMenuOpen(false); setPageHelpOpen(true); }}><CircleHelp size={19}/><span>{language === "vi" ? "Trợ giúp trang này" : "Help for this page"}</span></button>
             {!readOnly && <button type="button" disabled={!ws.canUndo} onClick={() => { ws.undo(); setMobileProjectMenuOpen(false); }}><Undo2 size={19}/><span>{t("undo")}</span></button>}
             {!readOnly && <button type="button" disabled={!ws.canRedo} onClick={() => { ws.redo(); setMobileProjectMenuOpen(false); }}><Redo2 size={19}/><span>{t("redo")}</span></button>}
             {iosDevice && !readOnly && <button type="button" disabled={working} onClick={() => { setWorking(true); void ws.flush(ws.board?.id).finally(() => { setWorking(false); setMobileProjectMenuOpen(false); }); }}><Save size={19}/><span>{working ? t("saving") : t("save")}</span></button>}
@@ -758,8 +774,9 @@ function Workspace({ user, authError, onClearAuthError }: { user: User | null; a
     <input ref={fileInput} hidden type="file" accept=".json,.mindcanvas" onChange={e => void importFile(e.target.files?.[0])}/>
     <FloatingTimer visible={timerVisible}/>
     <PersonalMusicIsland/>
-    <FeatureGuideManager key={user?.id ?? "guest"} ownerId={user?.id ?? null} trigger={guideTrigger} manualGuideId={manualGuideId} onManualConsumed={() => setManualGuideId(null)} onPracticeDecision={decideCanvasPractice} blocked={focusMode || modal !== null || profileOpen}/>
-    {pageHelpOpen && pageHelpScope && pageHelpUnlocked && <PageHelpPanel scope={pageHelpScope} onClose={() => setPageHelpOpen(false)}/>}
+    <FeatureGuideManager key={guideOwner ?? "guest"} ownerId={guideOwner} trigger={guideTrigger} autoplay={guideAutoplay} activeBoardId={ws.board?.id ?? null} manualGuideId={manualGuideId} onManualConsumed={() => setManualGuideId(null)} onOpenPractice={() => askName("project")} onPracticeDecision={decideCanvasPractice} blocked={focusMode || modal !== null || profileOpen || pageHelpOpen || mobileProjectMenuOpen}/>
+    {pageHelpOpen && pageHelpScope && pageHelpUnlocked && <PageHelpPanel scope={pageHelpScope} onClose={() => setPageHelpOpen(false)} guideAutoplay={guideAutoplay} onGuideAutoplayChange={setGuideAutoplay}
+      onRunGuide={pageHelpScope === "workspace" || pageHelpScope === "canvas" ? () => { setPageHelpOpen(false); runGuide(guideIdForHelpScope(pageHelpScope)); } : undefined}/>}
    {trialOpen && plusTrial && <PlusTrialPopup trial={plusTrial} working={trialWorking} activated={trialActivated} error={trialError} onActivate={() => void startTrial()} onClose={closeTrial}/>}
    {(modal === "project" || modal === "folder") && <Dialog title={t(modal === "project" ? "newProject" : "newFolder")} onClose={() => { if (!working) setModal(null); }}><form onSubmit={e => void create(e)}>
       {modal === "project" && <fieldset className="new-canvas-types"><legend>{t("canvasProjectType")}</legend>

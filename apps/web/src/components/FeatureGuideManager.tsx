@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import FeatureGuideOverlay from "./FeatureGuideOverlay";
 import FeatureGuideCelebration from "./FeatureGuideCelebration";
-import { beginGuideSession, endGuideSession, finishGuide, GUIDE_ACTION_EVENT, GUIDE_REQUEST_EVENT, guideForId, guideForTrigger, markGuideStarted, readGuideProgress } from "../lib/featureGuides";
+import { beginGuideSession, endGuideSession, finishGuide, GUIDE_ACTION_EVENT, GUIDE_REQUEST_EVENT, guideForId, guideForTrigger, guideTarget, markGuideStarted, readGuideProgress } from "../lib/featureGuides";
 
 type Props = {
   ownerId: string | null;
@@ -10,6 +10,9 @@ type Props = {
   onManualConsumed?: () => void;
   onPracticeDecision?: (decision: "keep" | "trash", resourceId: string) => void | Promise<void>;
   blocked?: boolean;
+  autoplay?: boolean;
+  activeBoardId?: string | null;
+  onOpenPractice?: () => void;
 };
 
 type ViewerContext = { documentId: string; viewerSessionId: string; kind: string };
@@ -22,7 +25,7 @@ function isViewerMounted(context: ViewerContext) {
   );
 }
 
-export default function FeatureGuideManager({ ownerId, trigger = null, manualGuideId = null, onManualConsumed, onPracticeDecision, blocked = false }: Props) {
+export default function FeatureGuideManager({ ownerId, trigger = null, manualGuideId = null, onManualConsumed, onPracticeDecision, blocked = false, autoplay = true, activeBoardId, onOpenPractice }: Props) {
   const [activeGuideId, setActiveGuideId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeManual, setActiveManual] = useState(false);
@@ -31,8 +34,8 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
   const [activeViewerContext, setActiveViewerContext] = useState<ViewerContext | null>(null);
   const [celebrationGuideId, setCelebrationGuideId] = useState<string | null>(null);
   const [practiceResourceId, setPracticeResourceId] = useState<string | null>(null);
-  const lastTrigger = useRef<string | null>(null);
   const manualConsumed = useRef<string | null>(null);
+  useEffect(() => () => { if (activeSessionId) endGuideSession(activeSessionId); }, [activeSessionId]);
 
   useEffect(() => {
     const handleGuideAction = (event: Event) => {
@@ -74,7 +77,7 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
     const viewerContext = requestedViewerContext;
     setRequestedViewerContext(null);
     if (viewerContext && !isViewerMounted(viewerContext)) return;
-    if (!guide || readGuideProgress(ownerId)[guide.id]?.status && readGuideProgress(ownerId)[guide.id]?.status !== "unseen") return;
+    if (!autoplay || !guide || readGuideProgress(ownerId)[guide.id]?.status && readGuideProgress(ownerId)[guide.id]?.status !== "unseen") return;
     markGuideStarted(ownerId, guide.id);
     const sessionId = beginGuideSession();
     setActiveManual(false);
@@ -82,7 +85,7 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
     setPracticeResourceId(null);
     setActiveSessionId(sessionId);
     setActiveGuideId(guide.id);
-  }, [activeGuideId, activeManual, blocked, ownerId, requestedGuideId, requestedViewerContext]);
+  }, [activeGuideId, activeManual, autoplay, blocked, ownerId, requestedGuideId, requestedViewerContext]);
 
   useEffect(() => {
     if (!manualGuideId) {
@@ -95,7 +98,7 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
     // An explicit Wiki launch is an opt-in replay, regardless of stored
     // progress. Only automatic/contextual launches use the once-only guard.
     const firstStep = guide.steps[0];
-    const targetReady = !firstStep?.target || Boolean(firstStep.skipWhenRoute && trigger === firstStep.skipWhenRoute) || (() => {
+    const targetReady = firstStep?.preparePractice || !firstStep?.target || Boolean(firstStep.skipWhenRoute && trigger === firstStep.skipWhenRoute) || (() => {
       try { return Boolean(document.querySelector(firstStep.target)); } catch { return false; }
     })();
     let settled = false;
@@ -133,12 +136,20 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
   }, [blocked, manualGuideId, onManualConsumed, ownerId, trigger]);
 
   useEffect(() => {
-    if (blocked || manualGuideId || activeGuideId || activeManual || !trigger || lastTrigger.current === trigger) return;
-    lastTrigger.current = trigger;
+    if (!autoplay || blocked || manualGuideId || requestedGuideId || activeGuideId || activeManual || !trigger) return;
     const guide = guideForTrigger(trigger);
-    const status = guide ? readGuideProgress(ownerId)[guide.id]?.status : undefined;
-    if (!guide || (status && status !== "unseen")) return;
-    const timer = window.setTimeout(() => {
+    if (!guide) return;
+    const status = readGuideProgress(ownerId)[guide.id]?.status;
+    if (status && status !== "unseen") return;
+    const step = guide.steps[0];
+    let timer = 0;
+    const startWhenReady = () => {
+      if (step?.target && step.skipWhenRoute !== trigger && !guideTarget(step.target)) {
+        timer = window.setTimeout(startWhenReady, 180);
+        return;
+      }
+      const current = readGuideProgress(ownerId)[guide.id]?.status;
+      if (current && current !== "unseen") return;
       markGuideStarted(ownerId, guide.id);
       const sessionId = beginGuideSession();
       setPracticeResourceId(null);
@@ -146,14 +157,10 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
       setActiveSessionId(sessionId);
       setActiveGuideId(guide.id);
       setActiveManual(false);
-    }, 650);
+    };
+    timer = window.setTimeout(startWhenReady, 650);
     return () => window.clearTimeout(timer);
-  }, [activeGuideId, activeManual, blocked, manualGuideId, ownerId, trigger]);
-
-  useEffect(() => {
-    if (trigger !== lastTrigger.current) return;
-    if (!trigger) lastTrigger.current = null;
-  }, [trigger]);
+  }, [activeGuideId, activeManual, autoplay, blocked, manualGuideId, ownerId, requestedGuideId, trigger]);
 
   const close = (status: "completed" | "skipped") => {
     if (!activeGuideId) return;
@@ -165,13 +172,15 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
     setPracticeResourceId(null);
     setActiveViewerContext(null);
     setActiveSessionId(null);
-    if (status === "completed") setCelebrationGuideId(completedId);
+    if (status === "completed" && completedId !== "workspace-navigation" && completedId !== "canvas-controls") {
+      setCelebrationGuideId(completedId);
+    }
   };
   const guide = guideForId(activeGuideId);
   const celebrationGuide = guideForId(celebrationGuideId);
   if (!guide && !celebrationGuide) return null;
   return <>
-    {guide && <FeatureGuideOverlay guide={guide} guideSessionId={activeSessionId} currentRoute={trigger} practiceResourceId={practiceResourceId} expectedDocumentId={activeViewerContext?.documentId ?? null} expectedViewerSessionId={activeViewerContext?.viewerSessionId ?? null} expectedDocumentKind={activeViewerContext?.kind ?? null} onPracticeDecision={onPracticeDecision} onComplete={() => close("completed")} onSkip={() => close("skipped")}/>} 
+    {guide && <FeatureGuideOverlay key={activeSessionId} guide={guide} onOpenPractice={onOpenPractice} activeBoardId={activeBoardId} guideSessionId={activeSessionId} currentRoute={trigger} practiceResourceId={practiceResourceId} expectedDocumentId={activeViewerContext?.documentId ?? null} expectedViewerSessionId={activeViewerContext?.viewerSessionId ?? null} expectedDocumentKind={activeViewerContext?.kind ?? null} onPracticeDecision={onPracticeDecision} onComplete={() => close("completed")} onSkip={() => close("skipped")}/>} 
     {celebrationGuide && <FeatureGuideCelebration guide={celebrationGuide} onClose={() => setCelebrationGuideId(null)}/>} 
   </>;
 }

@@ -23,6 +23,11 @@ export type GuideStepCompletion =
 export type GuideStep = {
   target?: string;
   kind?: GuideStepKind;
+  pointer?: boolean;
+  unobstructed?: boolean;
+  preferToolbarScroll?: boolean;
+  preparePractice?: boolean;
+  alternatives?: Array<{ target: string; titleVi: string; titleEn: string; bodyVi: string; bodyEn: string }>;
   completion?: GuideStepCompletion;
   /** Let a navigation step be acknowledged when the requested route is already active. */
   skipWhenRoute?: string;
@@ -58,6 +63,31 @@ export type GuideProgressEntry = {
 export type GuideProgress = Record<string, GuideProgressEntry>;
 
 export type PageHelpScope = "workspace" | "canvas" | "learning" | "folders";
+
+export function guideAutoplayEnabled(ownerId: string | null) {
+  try { return localStorage.getItem(`mindcanvas:guide-autoplay:${ownerId ?? "guest"}`) !== "off"; }
+  catch { return true; }
+}
+
+export function saveGuideAutoplay(ownerId: string | null, enabled: boolean) {
+  try { localStorage.setItem(`mindcanvas:guide-autoplay:${ownerId ?? "guest"}`, enabled ? "on" : "off"); }
+  catch { /* Storage can be unavailable in private browsing. */ }
+}
+
+export function guideTarget(selector?: string, allowClipped = false) {
+  if (!selector) return null;
+  try {
+    return Array.from(document.querySelectorAll<HTMLElement | SVGElement>(selector)).find(element => {
+      const rect = element.getBoundingClientRect();
+      const style = window.getComputedStyle(element);
+      if (!rect.width || !rect.height || style.visibility !== "visible" ||
+          element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+      const track = element.closest(".drawing-toolbar-tools")?.getBoundingClientRect();
+      return allowClipped || !track?.width ||
+        (rect.left >= track.left - 1 && rect.right <= track.right + 1 && rect.top >= track.top - 1 && rect.bottom <= track.bottom + 1);
+    }) ?? null;
+  } catch { return null; }
+}
 
 export const GUIDE_PROGRESS_EVENT = "mindcanvas:feature-guide-progress";
 export const GUIDE_REQUEST_EVENT = "mindcanvas:feature-guide-request";
@@ -263,152 +293,47 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
     titleVi: "Làm quen Workspace",
     titleEn: "Meet your Workspace",
     summaryVi:
-      "Tìm project, tạo canvas và sử dụng các thao tác trên thẻ project.",
+      "Tìm project, tạo canvas đầu tiên và quay về danh sách.",
     summaryEn:
-      "Find projects, create a canvas and use the actions on a project card.",
+      "Find projects, create your first canvas, and return to the list.",
     gifSrc: "/guides/workspace-navigation.gif",
     demo: "navigation",
     outcomeVi:
-      "Tạo được project và biết cách quản lý project ngay tại Workspace.",
-    outcomeEn: "Create a project and manage it directly from Workspace.",
+      "Tạo được project đầu tiên trong Workspace.",
+    outcomeEn: "Create your first project in Workspace.",
     steps: [
-      {
-        target: ".workspace-nav-row > button:first-child",
-        skipWhenRoute: "workspace",
-        titleVi: "Đi tới Workspace",
-        titleEn: "Go to Workspace",
-        bodyVi: "Bấm Workspace trên thanh bên để mở danh sách project của bạn.",
-        bodyEn: "Click Workspace in the sidebar to open your project list.",
-      },
       {
         target: ".home-controls .search-field",
         completion: { type: "manual" },
         titleVi: "Tìm project",
         titleEn: "Find a project",
-        bodyVi:
-          "Thanh tìm kiếm lọc project theo tên và cả nội dung chữ bên trong canvas. Bạn có thể nhập từ khóa bất kỳ khi cần tìm lại tài liệu.",
-        bodyEn:
-          "Search filters projects by title and by text stored inside a canvas. Enter any keyword when you need to find something again.",
+        bodyVi: "Dùng ô này để tìm theo tên project hoặc chữ đã lưu trong canvas.",
+        bodyEn: "Use this field to find projects by name or text saved on a canvas.",
       },
       {
         target: ".workspace-create-button",
-        titleVi: "Tạo project mới",
-        titleEn: "Create a new project",
-        bodyVi: "Bấm Project mới để mở hộp tạo canvas.",
-        bodyEn: "Click New project to open the canvas creation form.",
-      },
-      {
-        target: ".guide-project-name-input",
-        completion: {
-          type: "input",
-          selector: ".guide-project-name-input",
-          minLength: 1,
-        },
-        titleVi: "Đặt tên project",
-        titleEn: "Name the project",
-        bodyVi:
-          "Nhập tên cho canvas thực hành. Tên có thể đổi lại sau trong menu ba chấm.",
-        bodyEn:
-          "Enter a name for the practice canvas. You can rename it later from the three-dot menu.",
+        titleVi: "Mở hộp tạo project",
+        titleEn: "Open the new project form",
+        bodyVi: "Bấm Project mới để chọn loại canvas và đặt tên.",
+        bodyEn: "Select New project to choose a canvas type and enter a name.",
       },
       {
         target: ".guide-project-create-submit",
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "workspace:project-created",
-              labelVi: "Tạo project mới",
-              labelEn: "Create a new project",
-            },
-          ],
-        },
-        titleVi: "Bấm Tạo",
-        titleEn: "Choose Create",
-        bodyVi:
-          "Bấm Tạo và chờ canvas mở thành công. Guide chỉ chuyển bước sau khi project thật sự được tạo.",
-        bodyEn:
-          "Click Create and wait for the canvas to open. The guide advances only after the project is really created.",
+        pointer: true,
+        completion: { type: "action", actions: [{ id: "workspace:project-created", labelVi: "Tạo project", labelEn: "Create project" }] },
+        titleVi: "Tạo project đầu tiên",
+        titleEn: "Create your first project",
+        bodyVi: "Đặt tên hoặc dùng tên có sẵn, rồi bấm Tạo. Bước này hoàn tất khi canvas mới mở.",
+        bodyEn: "Enter a name or keep the default, then select Create. This step ends when the new canvas opens.",
       },
       {
-        target: ".topbar .breadcrumbs button",
-        titleVi: "Quay lại Workspace",
+        target: ".mobile-canvas-back, .canvas-desktop-topbar .shell-back",
+        pointer: true,
+        completion: { type: "route", route: "workspace" },
+        titleVi: "Quay về Workspace",
         titleEn: "Return to Workspace",
-        bodyVi: "Bấm Workspace trên thanh đầu để quay lại danh sách project.",
-        bodyEn: "Click Workspace in the top bar to return to the project list.",
-      },
-      {
-        target: ".project-card:first-child .project-card-favorite",
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "workspace:favorite",
-              labelVi: "Thử nút Yêu thích",
-              labelEn: "Try the Favorite button",
-            },
-          ],
-        },
-        titleVi: "Đánh dấu yêu thích",
-        titleEn: "Mark as favorite",
-        bodyVi:
-          "Bấm ngôi sao để thêm project vào Yêu thích. Bấm lần nữa để bỏ đánh dấu.",
-        bodyEn:
-          "Click the star to add the project to Favorites. Click it again to remove the mark.",
-      },
-      {
-        target: ".project-card:first-child .project-card-menu-trigger",
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "workspace:project-menu",
-              labelVi: "Mở menu ba chấm",
-              labelEn: "Open the three-dot menu",
-            },
-          ],
-        },
-        titleVi: "Mở menu project",
-        titleEn: "Open project actions",
-        bodyVi: "Bấm nút ba chấm để mở các thao tác quản lý project.",
-        bodyEn:
-          "Click the three-dot button to open project management actions.",
-      },
-      {
-        target: ".project-card:first-child .project-menu button:nth-child(1)",
-        completion: { type: "manual" },
-        titleVi: "Đổi tên",
-        titleEn: "Rename",
-        bodyVi: "Đổi tên project mà không làm thay đổi nội dung canvas.",
-        bodyEn: "Rename the project without changing its canvas content.",
-      },
-      {
-        target: ".project-card:first-child .project-menu button:nth-child(2)",
-        completion: { type: "manual" },
-        titleVi: "Chuyển thư mục",
-        titleEn: "Move to folder",
-        bodyVi: "Chuyển project vào một thư mục khác để sắp xếp Workspace.",
-        bodyEn: "Move the project to another folder to organize Workspace.",
-      },
-      {
-        target: ".project-card:first-child .project-menu button:nth-child(3)",
-        completion: { type: "manual" },
-        titleVi: "Nhân đôi",
-        titleEn: "Duplicate",
-        bodyVi:
-          "Tạo một bản sao độc lập để thử ý tưởng mới mà vẫn giữ bản gốc.",
-        bodyEn:
-          "Create an independent copy for a new idea while preserving the original.",
-      },
-      {
-        target: ".project-card:first-child .project-menu button:nth-child(4)",
-        completion: { type: "manual" },
-        titleVi: "Đưa vào thùng rác",
-        titleEn: "Move to Trash",
-        bodyVi:
-          "Đưa project vào Thùng rác để có thể khôi phục sau. Project vừa tạo vẫn được giữ lại khi bạn hoàn thành guide.",
-        bodyEn:
-          "Move a project to Trash so it can be restored later. The project you just created stays available after this guide.",
+        bodyVi: "Bấm nút quay lại để thấy project vừa tạo trong danh sách.",
+        bodyEn: "Select Back to find your new project in the list.",
       },
     ],
   },
@@ -418,178 +343,77 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
     category: "canvas",
     titleVi: "Điều khiển canvas",
     titleEn: "Canvas controls",
-    summaryVi: "Tạo canvas thực hành rồi dùng Pen, Hand, Eraser và Rectangle.",
-    summaryEn:
-      "Create a practice canvas, then use Pen, Hand, Eraser and Rectangle.",
+    summaryVi: "Thử Bút và Hình chữ nhật trên một canvas thực hành.",
+    summaryEn: "Try Pen and Rectangle on a practice canvas.",
     gifSrc: "/guides/canvas-controls.gif",
     demo: "canvas",
-    outcomeVi:
-      "Vẽ, di chuyển góc nhìn, tẩy nét, tạo hình chữ nhật và khung bố cục trên canvas.",
-    outcomeEn: "Draw, pan, erase, create a rectangle and add a layout frame on the canvas.",
+    outcomeVi: "Vẽ nét và tạo hình trên canvas.",
+    outcomeEn: "Draw a stroke and create a shape on a canvas.",
     steps: [
       {
-        target: ".workspace-nav-row > button:first-child",
-        skipWhenRoute: "workspace",
-        titleVi: "Đi tới Workspace",
-        titleEn: "Go to Workspace",
-        bodyVi: "Bấm Workspace để bắt đầu tạo một canvas thực hành mới.",
-        bodyEn: "Click Workspace to start a new practice canvas.",
-      },
-      {
-        target: ".workspace-create-button",
-        titleVi: "Tạo canvas thực hành",
-        titleEn: "Create a practice canvas",
-        bodyVi:
-          "Bấm Project mới. Sau guide, bạn tự quyết định giữ lại hoặc đưa canvas này vào Thùng rác.",
-        bodyEn:
-          "Click New project. After the guide, you decide whether to keep this canvas or move it to Trash.",
-      },
-      {
-        target: ".guide-project-name-input",
-        completion: {
-          type: "input",
-          selector: ".guide-project-name-input",
-          minLength: 1,
-        },
-        titleVi: "Đặt tên canvas",
-        titleEn: "Name the canvas",
-        bodyVi: "Nhập một tên bất kỳ cho canvas thực hành.",
-        bodyEn: "Enter any name for the practice canvas.",
+        target: ".drawing-toolbar",
+        preparePractice: true,
+        completion: { type: "manual" },
+        titleVi: "Làm quen thanh công cụ",
+        titleEn: "Meet the drawing toolbar",
+        bodyVi: "Bút và công cụ tạo hình nằm trong thanh này. Mở một canvas mới để thực hành.",
+        bodyEn: "This toolbar contains Pen and shape tools. Open a new canvas to practise.",
       },
       {
         target: ".guide-project-create-submit",
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "canvas:practice-created",
-              labelVi: "Tạo canvas thực hành",
-              labelEn: "Create the practice canvas",
-            },
-          ],
-        },
-        titleVi: "Mở canvas mới",
-        titleEn: "Open the new canvas",
-        bodyVi: "Bấm Tạo. Guide sẽ chờ canvas và thanh công cụ tải xong.",
-        bodyEn:
-          "Click Create. The guide waits for the canvas and toolbar to finish loading.",
+        preparePractice: true,
+        pointer: true,
+        completion: { type: "action", actions: [{ id: "canvas:practice-created", labelVi: "Tạo canvas thực hành", labelEn: "Create practice canvas" }] },
+        titleVi: "Tạo canvas thực hành",
+        titleEn: "Create a practice canvas",
+        bodyVi: "Đặt tên rồi bấm Tạo. Cuối bài, bạn có thể giữ canvas này hoặc đưa vào Thùng rác.",
+        bodyEn: "Name the canvas and select Create. At the end, you can keep it or move it to Trash.",
       },
       {
         target: '[data-tool="pen"]',
-        titleVi: "Chọn Pen",
+        pointer: true,
+        completion: { type: "action", actions: [{ id: "canvas:tool:pen", labelVi: "Chọn Bút", labelEn: "Choose Pen" }] },
+        preferToolbarScroll: true,
+        alternatives: [
+          { target: '.toolbar-toggle[aria-expanded="false"]', titleVi: "Mở thanh công cụ", titleEn: "Expand the toolbar", bodyVi: "Bấm để hiện Bút và các công cụ vẽ.", bodyEn: "Select this button to reveal Pen and other drawing tools." },
+          { target: '.canvas-more-tools-trigger[aria-expanded="false"]', titleVi: "Mở Thêm công cụ", titleEn: "Open More tools", bodyVi: "Bấm để tìm Bút trong danh sách công cụ.", bodyEn: "Select this button to find Pen in the tools list." },
+        ],
+        titleVi: "Chọn Bút",
         titleEn: "Choose Pen",
-        bodyVi:
-          "Bấm Pen hoặc phím P để vẽ tự do. Nét bút xuất hiện ngay trong lúc kéo.",
-        bodyEn:
-          "Click Pen or press P to draw freely. The stroke appears while you drag.",
+        bodyVi: "Bấm Bút để chuyển sang vẽ tự do.",
+        bodyEn: "Select Pen to start freehand drawing.",
       },
       {
         target: ".canvas-svg",
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "canvas:draw",
-              labelVi: "Vẽ một nét",
-              labelEn: "Draw a stroke",
-            },
-          ],
-        },
+        unobstructed: true,
+        completion: { type: "action", actions: [{ id: "canvas:draw", labelVi: "Vẽ một nét", labelEn: "Draw a stroke" }] },
         titleVi: "Vẽ một nét",
         titleEn: "Draw a stroke",
-        bodyVi:
-          "Kéo trực tiếp trên canvas để tạo một nét. Bảng hướng dẫn không làm tối vùng thực hành.",
-        bodyEn:
-          "Drag directly on the canvas to create a stroke. The practice area stays fully usable.",
-      },
-      {
-        target: '[data-tool="hand"]',
-        titleVi: "Chọn Hand",
-        titleEn: "Choose Hand",
-        bodyVi:
-          "Bấm Hand hoặc giữ Space để tạm chuyển sang chế độ di chuyển góc nhìn.",
-        bodyEn: "Click Hand or hold Space to temporarily pan the view.",
-      },
-      {
-        target: ".canvas-svg",
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "canvas:pan",
-              labelVi: "Di chuyển canvas qua lại",
-              labelEn: "Pan the canvas",
-            },
-          ],
-        },
-        titleVi: "Di chuyển canvas",
-        titleEn: "Pan the canvas",
-        bodyVi:
-          "Kéo canvas qua lại. Khi giữ Space, thả phím sẽ quay về công cụ trước đó.",
-        bodyEn:
-          "Drag the canvas in either direction. When holding Space, release it to return to the previous tool.",
-      },
-      {
-        target: '[data-tool="eraser"]',
-        titleVi: "Chọn Eraser",
-        titleEn: "Choose Eraser",
-        bodyVi:
-          "Bấm Eraser hoặc phím E để xóa chính xác phần nét bút chạm vào.",
-        bodyEn:
-          "Click Eraser or press E to precisely remove the touched part of a stroke.",
-      },
-      {
-        target: ".canvas-svg",
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "canvas:erase",
-              labelVi: "Xóa một phần nét vẽ",
-              labelEn: "Erase part of a stroke",
-            },
-          ],
-        },
-        titleVi: "Tẩy nét vừa vẽ",
-        titleEn: "Erase the stroke",
-        bodyVi: "Kéo Eraser qua một phần nét Pen vừa tạo.",
-        bodyEn: "Drag Eraser across part of the Pen stroke you just created.",
+        bodyVi: "Kéo chuột, ngón tay hoặc bút trên vùng trống của canvas.",
+        bodyEn: "Drag a mouse, finger, or stylus across a blank area of the canvas.",
       },
       {
         target: '[data-tool="rect"]',
-        titleVi: "Chọn Rectangle",
+        pointer: true,
+        completion: { type: "action", actions: [{ id: "canvas:tool:rect", labelVi: "Chọn Hình chữ nhật", labelEn: "Choose Rectangle" }] },
+        alternatives: [
+          { target: '.canvas-more-tools-trigger[aria-expanded="false"]', titleVi: "Mở Thêm công cụ", titleEn: "Open More tools", bodyVi: "Bấm để tìm Hình chữ nhật trong danh sách.", bodyEn: "Select this button to find Rectangle in the tools list." },
+          { target: '.toolbar-toggle[aria-expanded="false"]', titleVi: "Mở thanh công cụ", titleEn: "Expand the toolbar", bodyVi: "Bấm để hiện các công cụ vẽ.", bodyEn: "Select this button to reveal the drawing tools." },
+        ],
+        titleVi: "Chọn Hình chữ nhật",
         titleEn: "Choose Rectangle",
-        bodyVi: "Bấm Rectangle hoặc phím R để chuẩn bị tạo hình chữ nhật.",
-        bodyEn: "Click Rectangle or press R to prepare a rectangle.",
-      },
-      {
-        target: ".canvas-svg",
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "canvas:rectangle",
-              labelVi: "Tạo hình chữ nhật",
-              labelEn: "Create a rectangle",
-            },
-          ],
-        },
-        titleVi: "Vẽ hình chữ nhật",
-        titleEn: "Draw a rectangle",
-        bodyVi:
-          "Nhấn và kéo trên canvas để tạo một hình chữ nhật có kích thước tùy ý.",
-        bodyEn:
-          "Press and drag on the canvas to create a rectangle of any size.",
+        bodyVi: "Bấm Hình chữ nhật để chuyển sang công cụ tạo hình.",
+        bodyEn: "Select Rectangle to switch to the shape tool.",
       },
       {
         kind: "practice",
-        completion: { type: "manual" },
-        titleVi: "Hoàn tất thực hành",
-        titleEn: "Finish practice",
-        bodyVi:
-          "Bạn đã thử đủ bốn công cụ. Chọn giữ canvas để tiếp tục làm việc hoặc đưa canvas thực hành vào Thùng rác.",
-        bodyEn:
-          "You have tried all four tools. Keep the canvas to continue working or move the practice canvas to Trash.",
+        target: ".canvas-svg",
+        unobstructed: true,
+        completion: { type: "manual", actions: [{ id: "canvas:rectangle", labelVi: "Vẽ hình chữ nhật", labelEn: "Draw a rectangle" }] },
+        titleVi: "Vẽ hình chữ nhật",
+        titleEn: "Draw a rectangle",
+        bodyVi: "Kéo trên canvas để vẽ hình chữ nhật. Sau đó chọn giữ hoặc đưa canvas thực hành vào Thùng rác.",
+        bodyEn: "Drag across the canvas to draw a rectangle. Then keep the practice canvas or move it to Trash.",
       },
     ],
   },
@@ -1541,6 +1365,7 @@ export function finishGuide(
   status: "completed" | "skipped",
 ) {
   const progress = readGuideProgress(ownerId);
+  if (status === "skipped" && progress[guideId]?.status === "completed") return progress;
   const next = {
     ...progress,
     [guideId]: {

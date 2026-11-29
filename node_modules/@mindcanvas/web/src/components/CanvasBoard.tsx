@@ -308,6 +308,15 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
     try { return localStorage.getItem("mindcanvas:mobile-toolbar-swiped:v1") !== "true"; } catch { return true; }
   });
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const moreToolsBackdropPressed = useRef(false);
+  const moreToolsTouch = useRef<{ id: number; x: number; y: number } | null>(null);
+  const openMoreToolsOnTap = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const touch = moreToolsTouch.current;
+    moreToolsTouch.current = null;
+    if (!touch || touch.id !== event.pointerId) return;
+    if (Math.hypot(event.clientX - touch.x, event.clientY - touch.y) > 12) return;
+    if (event.currentTarget.contains(document.elementFromPoint(event.clientX, event.clientY))) setMobileMoreOpen(true);
+  };
   const [touchSettings, setTouchSettings] = useState(readCanvasTouchSettings);
   const [inputMode, setInputMode] = useState<CanvasInputMode>("idle");
   const [aiOpen, setAiOpen] = useState(false), [sourceView, setSourceView] = useState<SourceDocumentView | null>(null), [sourceError, setSourceError] = useState("");
@@ -1441,6 +1450,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
   const ActiveToolIcon = activeToolDefinition.icon;
   const chooseTool = (id: ToolMode) => {
     finishEdit(); paperSurface?.onToolChosen(); setTool(id); setSelected(null); setMobileMoreOpen(false);
+    emitGuideAction(`canvas:tool:${id}`);
     if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 620px)").matches) setToolbarExpanded(false);
   };
   const beginToolbarToolPress = (event: ReactPointerEvent<HTMLButtonElement>, id: ToolMode) => {
@@ -1468,7 +1478,9 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
     if (state.timer !== null) window.clearTimeout(state.timer);
     toolbarToolPress.current = null;
     const duration = performance.now() - state.startedAt;
-    setTool(toolAfterRelease(state.previous, state.tool, duration));
+    const nextTool = toolAfterRelease(state.previous, state.tool, duration);
+    setTool(nextTool);
+    if (event.type === "pointerup" && nextTool === id) emitGuideAction(`canvas:tool:${id}`);
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Pointer capture is not available in jsdom/Safari fallback. */ }
   };
   const toolbarToolEvents = (id: ToolMode) => ({
@@ -1599,7 +1611,16 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
         {!paperSurface && <button className="mobile-extra-action" aria-label={t("arrangeMap")} title={t("arrangeMap")} disabled={!board.nodes.length || !!editing} onClick={() => { setSelected(null); setMindMapLayoutSummary(null); onChange(arrangeMindMap(board)); }}><Network size={20}/></button>}
         {!paperSurface && <button className="mobile-extra-action" aria-label={t("arrangeMapTwoSided")} title={t("arrangeMapTwoSided")} disabled={!board.nodes.length || !!editing} onClick={() => { setSelected(null); const result = arrangeMindMapTwoSided(board); setMindMapLayoutSummary(result.summary); onChange(result.board); }}><GitFork size={20}/></button>}
         {!paperSurface && <button className="mobile-extra-action" aria-label={t("arrangeMapSmart")} title={t("arrangeMapSmart")} disabled={!board.nodes.length || !!editing} onClick={openMindMapLayout}><Network size={20}/></button>}
-        <span className="toolbar-divider mobile-extra-action"/><button className="mobile-extra-action" aria-label={t("askAiSelection")} title={!selectedStudyText ? t("selectTextForAi") : !canUseAi ? t("aiManualHint") : t("askAiSelection")} disabled={!selectedStudyText} onClick={() => openAiSelection()}><Sparkles size={19}/></button><button type="button" className="canvas-more-tools-trigger" aria-label={t("moreTools")} title={t("moreTools")} aria-expanded={mobileMoreOpen} onClick={() => setMobileMoreOpen(value => !value)}><MoreHorizontal size={20}/></button></span>
+        <span className="toolbar-divider mobile-extra-action"/><button className="mobile-extra-action" aria-label={t("askAiSelection")} title={!selectedStudyText ? t("selectTextForAi") : !canUseAi ? t("aiManualHint") : t("askAiSelection")} disabled={!selectedStudyText} onClick={() => openAiSelection()}><Sparkles size={19}/></button></span>
+        <button type="button" className="canvas-more-tools-trigger" aria-label={t("moreTools")} title={t("moreTools")} aria-expanded={mobileMoreOpen}
+          onPointerDown={event => { if (event.pointerType === "touch") moreToolsTouch.current = { id: event.pointerId, x: event.clientX, y: event.clientY }; }}
+          onPointerCancel={() => { moreToolsTouch.current = null; }} onPointerUp={openMoreToolsOnTap}
+          onClick={event => {
+            const native = event.nativeEvent;
+            // Touch is handled by pointerup; a later click may be retargeted after scrolling.
+            if (event.detail > 0 && "pointerType" in native && native.pointerType === "touch") return;
+            setMobileMoreOpen(true);
+          }}><MoreHorizontal size={20}/></button>
         {toolbarExpanded && toolbarOverflowing && showToolbarSwipeHint && <span className="toolbar-swipe-hint" role="status">{t("swipeForMore")}</span>}
       </div>}
       {!readOnly && drawingTool && drawingSizeRange && <div className={`drawing-size-control drawing-size-${drawingTool}`} role="group" aria-label={t(drawingSizeLabelKey[drawingTool])}>
@@ -1748,9 +1769,17 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
           </div>;
         })}
       </div>}
-      {mobileMoreOpen && !readOnly && <div className="canvas-tools-sheet-backdrop" onClick={() => setMobileMoreOpen(false)}><aside className="canvas-tools-sheet" aria-label={t("moreTools")} onClick={event => event.stopPropagation()}>
+      {mobileMoreOpen && !readOnly && <div className="canvas-tools-sheet-backdrop"
+        onPointerDown={event => { moreToolsBackdropPressed.current = event.target === event.currentTarget; }}
+        onPointerCancel={() => { moreToolsBackdropPressed.current = false; }}
+        onClick={event => {
+          // A touch can open the sheet at pointerup and then send its click
+          // to the newly mounted backdrop. Require a press on the backdrop.
+          if (event.detail === 0 || moreToolsBackdropPressed.current) setMobileMoreOpen(false);
+          moreToolsBackdropPressed.current = false;
+        }}><aside className="canvas-tools-sheet" aria-label={t("moreTools")} onClick={event => event.stopPropagation()}>
         <header><strong>{t("moreTools")}</strong><button className="icon-button" aria-label={t("close")} onClick={() => setMobileMoreOpen(false)}><X size={18}/></button></header>
-        <div className="canvas-tools-sheet-grid">{[...hiddenToolbarTools, ...tools.filter(item => visibleToolIds.includes(item.id) && ["line", "rect", "ellipse", "triangle", "connector"].includes(item.id))].map(({ id, icon: Icon }) => <button key={id} className={tool === id ? "selected" : ""} {...toolbarToolEvents(id)}><Icon size={19}/><span>{t(id)}</span></button>)}
+        <div className="canvas-tools-sheet-grid">{[...hiddenToolbarTools, ...tools.filter(item => visibleToolIds.includes(item.id) && ["line", "rect", "ellipse", "triangle", "connector"].includes(item.id))].map(({ id, icon: Icon }) => <button key={id} data-tool={id} type="button" className={tool === id ? "selected" : ""} onClick={() => chooseTool(id)}><Icon size={19}/><span>{t(id)}</span></button>)}
           {!paperSurface && <button onClick={() => { addNode(); setMobileMoreOpen(false); }}><Plus size={19}/><span>{t("node")}</span></button>}
           {!roomMode && <><button onClick={() => { openMediaPicker(); setMobileMoreOpen(false); }}><ImagePlus size={19}/><span>{t("insertMedia")}</span></button>
           <button onClick={() => { setDocumentPanelOpen(true); setMobileMoreOpen(false); }}><FileSpreadsheet size={19}/><span>Tài liệu</span></button>

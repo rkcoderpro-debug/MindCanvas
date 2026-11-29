@@ -19,13 +19,11 @@ describe("feature guides", () => {
     expect(GUIDE_DEFINITIONS.every(guide => guide.steps.length >= 3)).toBe(true);
     expect(GUIDE_DEFINITIONS.every(guide => practiceActionsForGuide(guide.id).length > 0)).toBe(true);
     expect(GUIDE_DEFINITIONS.find(guide => guide.id === "lab-simulation")?.steps[0].target).toBe(".nav-learning");
-    expect(GUIDE_DEFINITIONS.find(guide => guide.id === "canvas-controls")?.steps.slice(0, 4).map(step => step.target)).toEqual([
-      ".workspace-nav-row > button:first-child",
-      ".workspace-create-button",
-      ".guide-project-name-input",
-      ".guide-project-create-submit",
-    ]);
-    expect(GUIDE_DEFINITIONS.find(guide => guide.id === "workspace-navigation")?.steps.some(step => step.target?.includes("project-card-favorite"))).toBe(true);
+    const canvas = guideForTrigger("canvas")!;
+    expect(canvas.steps[0].preparePractice).toBe(true);
+    expect(canvas.steps[1].completion?.type).toBe("action");
+    expect(canvas.steps.find(step => step.target === '[data-tool="rect"]')?.alternatives?.some(step => step.target.includes("more-tools"))).toBe(true);
+    expect(guideForTrigger("workspace")?.steps[0].completion?.type).toBe("manual");
     expect(GUIDE_DEFINITIONS.find(guide => guide.id === "learning-hub")?.steps.some(step => step.target === '.learning-space button[data-guide-tab="music"]')).toBe(true);
     expect(GUIDE_DEFINITIONS.find(guide => guide.id === "folder-manager")?.steps.map(step => step.target)).toContain(".folder-manager-new-folder");
     expect(GUIDE_DEFINITIONS.find(guide => guide.id === "pdf-annotation")?.steps.slice(0, 2).map(step => step.target)).toEqual([

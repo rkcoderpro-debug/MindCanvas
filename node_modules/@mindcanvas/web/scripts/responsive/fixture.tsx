@@ -239,6 +239,10 @@ async function main() {
     </div></main></LanguageProvider>);
     return;
   }
+  if (location.pathname === "/qa/guide") {
+    root.render(<App/>);
+    return;
+  }
   if (!localStorage.getItem("mindcanvas:responsive-seeded")) {
     const folder = await addFolder(null, longName);
     await addFolder(null, longName + " con", folder.id);

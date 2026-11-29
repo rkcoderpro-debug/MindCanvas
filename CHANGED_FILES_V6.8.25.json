@@ -1,0 +1,97 @@
+{
+  "version": "6.8.25",
+  "baseVersion": "6.8.24",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.25.md",
+      "bytes": 841,
+      "sha256": "054f480a5e43e0b93a60b7c0b597bd5776af8f0f022e58b9a386604b87c5001d"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "f63c691ef277f0e255f46650f719ed25b1037599326a2bdeee0743d77593eb5c"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "d35efd45afd43cc8ac688af678b48c27d2330dcd88781f0c590f1c8761847fa7"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 90723,
+      "sha256": "d2545aa9b2fc03fc1cf46ec635245eb4b3b2883e2236d8ad88be41b40132e16f"
+    },
+    {
+      "path": "apps/web/scripts/responsive/fixture.tsx",
+      "bytes": 16633,
+      "sha256": "af0bc8aecc93600769f4c40777c30e319ce371ba2fd8829e0d134bb38bd89391"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "bytes": 77924,
+      "sha256": "39ae28e47089909c63b58cd3894d0834d372baac60f1d40084af6410a9bf8398"
+    },
+    {
+      "path": "apps/web/src/components/CanvasBoard.tsx",
+      "bytes": 174524,
+      "sha256": "4d4afc5552f996aa455ac20607f1b1eb3aac4e48e8a1d44587fcb18f346a9049"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuideManager.test.tsx",
+      "bytes": 5225,
+      "sha256": "200fcdc1736248d025cb6cf3af17fca20432c30cead9fc952b79d71e3e19a1fe"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuideManager.tsx",
+      "bytes": 9411,
+      "sha256": "7472b48edf22511eced2285d5eb83761c3a72a63e8a469b0ab09acc3035949ab"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuideOverlay.test.tsx",
+      "bytes": 15145,
+      "sha256": "2ac252d5321672b1917eabe0fa335636e82b267aa8b74b5cc6d76795655ab739"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuideOverlay.tsx",
+      "bytes": 26243,
+      "sha256": "0f71a12cb21fc09714be1a972deee1be876fb228c341e14ea59bdbf47822f234"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuidePage.tsx",
+      "bytes": 5565,
+      "sha256": "90deecd03d892b4610136104c6efa59f604338a7e10f9d40d7888b3f5a58a11e"
+    },
+    {
+      "path": "apps/web/src/components/PageHelpPanel.tsx",
+      "bytes": 19143,
+      "sha256": "d6991ac41090818de2f886ce01847524b9d6827c2929e5872eb7d7ce4ef1479e"
+    },
+    {
+      "path": "apps/web/src/lib/featureGuides.test.ts",
+      "bytes": 4506,
+      "sha256": "9fb98c24736dc01d2e7bed616e6f76b4a5fe1cfe4307180bc620e2f48d303341"
+    },
+    {
+      "path": "apps/web/src/lib/featureGuides.ts",
+      "bytes": 59551,
+      "sha256": "d1397988e7b44011b213642ece12fe881a6749058137dc2ebae047329ba1d712"
+    },
+    {
+      "path": "apps/web/src/styles.css",
+      "bytes": 522466,
+      "sha256": "6cada30d02efe65d7ae02afdafb13fb9f993008eec291ed18414d0315aa6c1ef"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "09bbf8c360efce162bd6357240a308381063bafc4345a2ce359ea2d46faa6438"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "6771d3d805819e57a2d7d7560dd7d9129b1a9fecae8ac1729920fc4a95d5d3d3"
+    }
+  ]
+}

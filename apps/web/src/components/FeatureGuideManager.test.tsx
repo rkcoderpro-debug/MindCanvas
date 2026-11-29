@@ -70,3 +70,26 @@ it("starts a PDF guide only for the viewer session that is still mounted", async
   expect(host.querySelector<HTMLButtonElement>("[data-testid=guide]")?.dataset.viewerSessionId).toBe("viewer-current");
   viewer.remove();
 });
+
+
+it("waits for a visible target, remembers Skip, and honours the autoplay setting", async () => {
+  await act(async () => root.render(<FeatureGuideManager ownerId={null} trigger="workspace" autoplay={false}/>));
+  const target = document.createElement("div");
+  target.className = "home-controls";
+  const search = document.createElement("div");
+  search.className = "search-field";
+  target.append(search);
+  host.append(target);
+  await act(async () => vi.advanceTimersByTime(1000));
+  expect(host.querySelector("[data-testid=guide]")).toBeNull();
+  await act(async () => root.render(<FeatureGuideManager ownerId={null} trigger="workspace"/>));
+  await act(async () => vi.advanceTimersByTime(1000));
+  expect(readGuideProgress(null)["workspace-navigation"]).toBeUndefined();
+  search.getBoundingClientRect = () => ({ width: 120, height: 40 }) as DOMRect;
+  await act(async () => vi.advanceTimersByTime(240));
+  expect(readGuideProgress(null)["workspace-navigation"]?.status).toBe("active");
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-testid=guide]")!.click());
+  expect(readGuideProgress(null)["workspace-navigation"]?.status).toBe("skipped");
+  await act(async () => vi.advanceTimersByTime(1000));
+  expect(host.querySelector("[data-testid=guide]")).toBeNull();
+});

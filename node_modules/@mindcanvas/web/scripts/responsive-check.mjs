@@ -255,6 +255,171 @@ async function runChromium() {
       const outside = await evaluate("(() => {const main=document.querySelector('.main-area'); const end=main?.getBoundingClientRect().right??innerWidth; return [...(main??document.body).querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right > end+1).slice(0,6).map(e=>e.tagName+'.'+e.getAttribute('class'));})()");
       assert.fail(label + ": " + dimensions.join("/") + " " + JSON.stringify(outside));
     };
+
+    if (process.argv.includes("--guide-only")) {
+      const overlay = ".feature-guide-root";
+      const next = ".feature-guide-next";
+      const skip = ".feature-guide-skip";
+      const status = id => `JSON.parse(localStorage.getItem("mindcanvas:feature-guides:v5.10.1:guest") ?? "{}")[${JSON.stringify(id)}]?.status`;
+      const step = (id, number) => wait(`${dom(overlay)}?.dataset.guideId === "${id}" && ${dom(overlay)}?.dataset.guideStep === "${number}"`, `${id} step ${number}`, 8000);
+      const workspace = "workspace-navigation";
+      const canvas = "canvas-controls";
+      const visible = selector => `[...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.getClientRects().length > 0)`;
+      const clickVisible = async (selector, touch) => {
+        const found = await evaluate(`(() => { const target = ${visible(selector)}; if (!target) return false; target.dataset.qaGuideClick = "true"; return true; })()`);
+        assert(found, selector + " is not visible");
+        try { return await click('[data-qa-guide-click=true]', touch); }
+        finally { await evaluate('document.querySelector("[data-qa-guide-click=true]")?.removeAttribute("data-qa-guide-click")'); }
+      };
+      const draw = async (touch) => {
+        const area = await evaluate(`(() => {
+          const svg = document.querySelector(".canvas-svg");
+          const rect = svg.getBoundingClientRect();
+          const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+          const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+          const hit = (x, y) => svg.contains(document.elementFromPoint(x, y));
+          for (let y = top + 16; y + 24 < bottom; y += 16) {
+            for (let x = left + 16; x + 40 < right; x += 16) {
+              if (hit(x, y) && hit(x + 20, y + 12) && hit(x + 40, y + 24)) return { points: [{ x, y }, { x: x + 40, y: y + 24 }] };
+            }
+          }
+          const hits = [.15, .35, .55, .75, .9].map(fraction => [.15, .35, .55, .75, .9].map(amount => {
+            const at = document.elementFromPoint(left + (right - left) * amount, top + (bottom - top) * fraction);
+            return at?.tagName + "." + at?.getAttribute("class");
+          }));
+          return { width: innerWidth, height: innerHeight, canvas: rect.toJSON(), hits,
+            panel: document.querySelector(".feature-guide-popover").getBoundingClientRect().toJSON() };
+        })()`);
+        assert(area.points, "The guide must leave room to draw: " + JSON.stringify(area));
+        const points = area.points;
+        if (touch) {
+          await page("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [points[0]] });
+          // Draw a short stroke at finger speed. An instantaneous CDP swipe is
+          // interpreted as a fling and Chromium may use the next tap to stop it.
+          for (const fraction of [.25, .5, .75, 1]) {
+            await delay(35);
+            const [start, end] = points;
+            await page("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{
+              x: start.x + (end.x - start.x) * fraction, y: start.y + (end.y - start.y) * fraction,
+            }] });
+          }
+          await delay(140);
+          await page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        } else {
+          await page("Input.dispatchMouseEvent", { type: "mousePressed", ...points[0], button: "left", buttons: 1, clickCount: 1 });
+          await page("Input.dispatchMouseEvent", { type: "mouseMoved", ...points[1], button: "left", buttons: 1 });
+          await page("Input.dispatchMouseEvent", { type: "mouseReleased", ...points[1], button: "left", buttons: 0, clickCount: 1 });
+        }
+      };
+      const chooseTool = async (id, touch) => {
+        const fallback = await evaluate(`${dom(overlay)}.getAttribute("aria-label")`);
+        if (fallback === "Mở thanh công cụ") {
+          await click('.toolbar-toggle[aria-expanded="false"]', touch);
+          await wait(`${dom(overlay)}?.getAttribute("aria-label") !== "Mở thanh công cụ"`, "expanded drawing toolbar");
+        }
+        if (await evaluate(`${dom(overlay)}.getAttribute("aria-label") === "Mở Thêm công cụ"`)) {
+          await click(".canvas-more-tools-trigger", touch);
+          await wait(`!!${visible('.canvas-tools-sheet [data-tool="' + id + '"]')}`, "tool inside More tools");
+          await click('.canvas-tools-sheet [data-tool="' + id + '"]', touch);
+          return true;
+        }
+        await clickVisible('.drawing-toolbar [data-tool="' + id + '"]', touch);
+        return false;
+      };
+      const formStep = async (touch) => {
+        await wait(`!!${dom(".guide-project-create-submit")}`, "project creation dialog");
+        await wait(`!!${dom("dialog[open] .feature-guide-skip")}`, "Skip remains inside the native dialog");
+        const target = await evaluate(`(() => {
+          const button = ${dom(".guide-project-create-submit")};
+          const rect = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+        })()`);
+        assert(target, "The popover must leave Create clickable");
+        await click(".guide-project-create-submit", touch);
+      };
+      let usedMoreTools = false;
+      for (const [width, height, touch, device] of [[1366, 768, false], [360, 800, true], [390, 844, true, "iphone"], [844, 390, true, "iphone"], [820, 1180, true, "ipad"], [1180, 820, true, "ipad"]]) {
+        if (process.env.QA_GUIDE_WIDTH && Number(process.env.QA_GUIDE_WIDTH) !== width) continue;
+        await page("Emulation.setUserAgentOverride", { userAgent: device ? appleProfiles[device].userAgent : "", platform: device ? appleProfiles[device].platform : "Win32" });
+        await page("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+        await resize(width, height, touch, 1);
+        await open("/qa/guide", ".workspace-home");
+        await evaluate('localStorage.removeItem("mindcanvas:feature-guides:v5.10.1:guest"); localStorage.removeItem("mindcanvas:guide-autoplay:guest"); void 0');
+        await open("/qa/guide", ".workspace-home");
+        await step(workspace, 1);
+        assert(await evaluate(`!!${dom(".feature-guide-focus")} && !${dom(".feature-guide-cursor")}`));
+        await click(next, touch);
+        await step(workspace, 2);
+        assert(await evaluate(`!!${dom(touch ? ".feature-guide-touch" : ".feature-guide-mouse")}`));
+        await clickVisible(".workspace-create-button", touch);
+        await step(workspace, 3);
+        await formStep(touch);
+        await step(workspace, 4);
+        await clickVisible(".mobile-canvas-back, .canvas-desktop-topbar .shell-back", touch);
+        await wait(status(workspace) + ' === "completed"', "Workspace completes only upon returning");
+        await wait(`!${dom(overlay)}`, "Workspace guide closed");
+        await wait(`!!${visible(".project-open")}`, "created project is in Workspace");
+        await clickVisible(".project-open", touch);
+        await step(canvas, 1);
+        await click(next, touch);
+        await step(canvas, 2);
+        await formStep(touch);
+        await step(canvas, 3);
+        await wait(`!!${dom(".feature-guide-cursor")}`, "Pen highlighted");
+        await chooseTool("pen", touch);
+        await step(canvas, 4);
+        assert(await evaluate(`!${dom(".feature-guide-focus")} && !${dom(".feature-guide-cursor")}`));
+        await draw(touch);
+        await step(canvas, 5);
+        try {
+          await wait(`!!${dom(".feature-guide-cursor")}`, "Rectangle or More tools highlighted");
+        } catch (error) {
+          const layout = await evaluate(`[...document.querySelectorAll('.feature-guide-focus, .feature-guide-popover, .drawing-toolbar, .drawing-toolbar-tools, [data-tool="rect"], .canvas-more-tools-trigger')].map(el => ({
+            element: el.getAttribute("class"), box: el.getBoundingClientRect().toJSON(), scrollWidth: el.scrollWidth, display: getComputedStyle(el).display
+          }))`);
+          throw new Error(`${width}×${height} ${JSON.stringify(layout)}`, { cause: error });
+        }
+        usedMoreTools = await chooseTool("rect", touch) || usedMoreTools;
+        await step(canvas, 6);
+        const keep = ".feature-guide-practice-decision .primary-button";
+        assert(await evaluate(`${dom(keep)}.disabled`));
+        await draw(touch);
+        await wait(`!${dom(keep)}?.disabled`, "Rectangle drawing unlocks Keep");
+        await click(keep, touch);
+        try {
+          await wait(status(canvas) + ' === "completed"', "practice canvas saved and guide completed");
+        } catch (error) {
+          const state = await evaluate(`({ status: ${status(canvas)}, panel: ${dom(".feature-guide-popover")}?.textContent })`);
+          throw new Error(`${width}x${height}: ${JSON.stringify(state)}`, { cause: error });
+        }
+      }
+      if (!process.env.QA_GUIDE_WIDTH) assert(usedMoreTools, "A narrow viewport exercised the More tools fallback");
+      await page("Emulation.setUserAgentOverride", { userAgent: "", platform: "Win32" });
+      await page("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await resize(1366, 768, false);
+      await open("/qa/guide", ".workspace-home");
+      await evaluate('localStorage.removeItem("mindcanvas:feature-guides:v5.10.1:guest"); void 0');
+      await open("/qa/guide", ".workspace-home");
+      await step(workspace, 1);
+      await click(skip);
+      await open("/qa/guide", ".workspace-home");
+      await delay(850);
+      assert(await evaluate(status(workspace) + ' === "skipped" && !' + dom(overlay)));
+      await click(".page-help-trigger");
+      await click(".page-help-guide-options input");
+      assert.equal(await evaluate('localStorage.getItem("mindcanvas:guide-autoplay:guest")'), "off");
+      await click(".page-help-guide-options button");
+      await step(workspace, 1);
+      await page("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await wait(`!${dom(overlay)}`, "Escape dismisses a manual replay");
+      await click('.nav-list button[title="Hướng dẫn tính năng"]');
+      await wait(`!!${dom(".feature-guide-card")}`, "Wiki list");
+      await click(".feature-guide-card .primary-button");
+      await step(workspace, 1);
+      console.log("Both production guides passed across six desktop, Android and emulated Apple viewports. Skip, reload, Help and Wiki replay passed.");
+      return;
+    }
+
     if (process.argv.includes("--apple-only")) {
       let device;
       const resizeApple = (width, height) => resize(width, height, device.touch, device.dpr);

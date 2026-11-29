@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BookOpen, CheckCircle2, Film, Play, Search, Sparkles } from "lucide-react";
 import { useLanguage } from "../lib/i18n";
-import { GUIDE_DEFINITIONS, GUIDE_PROGRESS_EVENT, guideIsActivated, readGuideProgress, type GuideCategory } from "../lib/featureGuides";
+import { GUIDE_DEFINITIONS, GUIDE_PROGRESS_EVENT, readGuideProgress, type GuideCategory } from "../lib/featureGuides";
 
 type Props = {
   ownerId: string | null;
@@ -54,10 +54,10 @@ export default function FeatureGuidePage({ ownerId, onRunGuide }: Props) {
     const text = `${guide.titleVi} ${guide.titleEn} ${guide.summaryVi} ${guide.summaryEn}`.toLocaleLowerCase();
     return !query.trim() || text.includes(query.trim().toLocaleLowerCase());
   });
-  const activatedCount = GUIDE_DEFINITIONS.filter(guide => guideIsActivated(progress, guide.id)).length;
+  const completedCount = GUIDE_DEFINITIONS.filter(guide => progress[guide.id]?.status === "completed").length;
 
   return <main className="feature-guide-page">
-    <header className="feature-guide-page-header"><div><span className="eyebrow"><BookOpen size={15}/> MINDCANVAS WIKI</span><h1>{t("guidesTitle")}</h1><p>{t("guidesHint")}</p></div><span className="feature-guide-count"><CheckCircle2 size={16}/>{activatedCount}/{GUIDE_DEFINITIONS.length}</span></header>
+    <header className="feature-guide-page-header"><div><span className="eyebrow"><BookOpen size={15}/> MINDCANVAS WIKI</span><h1>{t("guidesTitle")}</h1><p>{t("guidesHint")}</p></div><span className="feature-guide-count" aria-label={language === "vi" ? `${completedCount} bài đã hoàn tất` : `${completedCount} guides completed`}><CheckCircle2 size={16}/>{completedCount}/{GUIDE_DEFINITIONS.length}</span></header>
     <div className="feature-guide-toolbar"><label className="feature-guide-search"><Search size={16}/><input aria-label={t("guidesSearch")} value={query} onChange={event => setQuery(event.target.value)} placeholder={t("guidesSearch")}/></label><div className="feature-guide-categories" role="tablist" aria-label={t("guides")}>{categories.map(item => <button type="button" role="tab" aria-selected={category === item.id} className={category === item.id ? "active" : ""} key={item.id} onClick={() => setCategory(item.id)}>{language === "vi" ? item.vi : item.en}</button>)}</div></div>
     {!filtered.length ? <div className="feature-guide-empty"><Film size={24}/><p>{t("guideNoResults")}</p></div> : <div className="feature-guide-grid">{filtered.map(guide => {
       const entry = progress[guide.id];

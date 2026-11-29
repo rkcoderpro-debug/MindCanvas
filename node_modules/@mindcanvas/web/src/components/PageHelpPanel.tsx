@@ -146,7 +146,15 @@ function IconPreview({ icon: Icon }: { icon: LucideIcon }) {
   return <span className="page-help-icon-preview" aria-hidden="true"><Icon size={18}/></span>;
 }
 
-export default function PageHelpPanel({ scope, onClose }: { scope: PageHelpScope; onClose: () => void }) {
+type Props = {
+  scope: PageHelpScope;
+  onClose: () => void;
+  guideAutoplay?: boolean;
+  onGuideAutoplayChange?: (enabled: boolean) => void;
+  onRunGuide?: () => void;
+};
+
+export default function PageHelpPanel({ scope, onClose, guideAutoplay, onGuideAutoplayChange, onRunGuide }: Props) {
   const { language } = useLanguage();
   const [query, setQuery] = useState("");
   const [controls, setControls] = useState<HelpControl[]>([]);
@@ -177,6 +185,10 @@ export default function PageHelpPanel({ scope, onClose }: { scope: PageHelpScope
     <button className="page-help-backdrop" aria-label={vi ? "Đóng trợ giúp" : "Close help"} onClick={onClose}/>
     <aside className="page-help-panel">
       <header><div><span>{vi ? "MINDCANVAS · HƯỚNG DẪN" : "MINDCANVAS · GUIDE"}</span><h2>{title}</h2><p>{vi ? "Chỉ hiển thị công cụ của trang đang mở. Nội dung tài liệu, tên project và tên file không được đưa vào đây." : "Only tools from the open page are shown. Document contents, project names, and file names are never included."}</p></div><button type="button" className="icon-button" aria-label={vi ? "Đóng" : "Close"} onClick={onClose}><X size={19}/></button></header>
+      <div className="page-help-guide-options">
+        {onRunGuide && <button type="button" className="secondary-button" onClick={onRunGuide}><BookOpen size={16}/>{vi ? "Chạy hướng dẫn trang này" : "Run the guide for this page"}</button>}
+        {onGuideAutoplayChange && <label><input type="checkbox" checked={guideAutoplay} onChange={event => onGuideAutoplayChange(event.currentTarget.checked)}/>{vi ? "Hiện hướng dẫn tự động" : "Show guides automatically"}</label>}
+      </div>
       <label className="page-help-search"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder={vi ? "Tìm công cụ…" : "Find a tool…"}/></label>
       <div className="page-help-list">{filtered.map(control => { const Icon = control.icon; const copy = vi ? control.vi : control.en; return <article className="page-help-row" key={control.id}>
         <IconPreview icon={Icon}/>
