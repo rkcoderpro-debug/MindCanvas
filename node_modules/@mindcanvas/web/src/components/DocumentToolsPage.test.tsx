@@ -187,10 +187,23 @@ it("browses nested folders in the library and returns from an opened file to its
     const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
     const zip = new File(["data"], "Homework.zip");
     expect(input.hasAttribute("accept")).toBe(false);
-    Object.defineProperty(input, "files", { value: [zip] });
+    Object.defineProperty(input, "files", { configurable: true, value: [zip] });
     await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
     expect(upload).toHaveBeenCalledWith(null, folder.id, zip);
-    expect(host.querySelector(".workspace-file-preview h2")?.textContent).toBe(zip.name);
+    expect(host.querySelector('[data-upload-status="done"]')?.textContent).toContain(zip.name);
+    expect(host.querySelector(".document-library-list")?.textContent).toContain(zip.name);
+
+    const retryFile = new File(["data"], "Retry.zip");
+    upload.mockRejectedValueOnce(new Error("NETWORK"));
+    Object.defineProperty(input, "files", { value: [retryFile] });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    const retry = host.querySelector<HTMLButtonElement>('[data-upload-status="failed"] button')!;
+    expect(retry).toBeTruthy();
+    upload.mockResolvedValueOnce({ ...html, id: "65000000-0000-4000-8000-000000000013", folderId: folder.id, name: retryFile.name });
+    await act(async () => retry.click());
+    expect(upload).toHaveBeenLastCalledWith(null, folder.id, retryFile);
+    expect(host.querySelector('[data-upload-status="done"]')?.textContent).toContain(retryFile.name);
+    expect(host.querySelector(".document-library-list")?.textContent).toContain(zip.name);
   } finally {
     await act(async () => root.unmount());
     host.remove();

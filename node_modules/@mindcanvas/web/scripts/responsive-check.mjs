@@ -649,20 +649,19 @@ async function runChromium() {
     }
 
     async function checkFolderLibrary() {
-      for (const [width, height, sideBySide] of [[1440, 850, true], [768, 820, false], [390, 740, false]]) {
+      for (const [width, height] of [[1440, 850], [768, 820], [390, 740]]) {
         const touch = width < 480;
         await resize(width, height, touch);
         await page("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 1 });
-        const row = '.workspace-library-box button[data-manager-document]';
+        const row = '.workspace-library-box button[data-document-kind="html"]';
         await open("/?folders=all", row);
         const layout = await evaluate(`(() => {
-          const library = ${dom(".workspace-library-box")}.getBoundingClientRect();
-          const projects = ${dom(".folder-project-list")}.getBoundingClientRect();
-          return { beside: projects.left > library.left && Math.abs(library.top - projects.top) < 2,
-            below: projects.top >= library.bottom && Math.abs(library.left - projects.left) < 2 };
+          const panel = ${dom(".workspace-library-box")};
+          return Boolean(panel?.querySelector(".folder-project-list") && panel.querySelector(".workspace-child-folders") &&
+            panel.querySelector(".workspace-document-list"));
         })()`);
-        assert(sideBySide ? layout.beside : layout.below, `Unexpected folder panel layout at ${width}: ${JSON.stringify(layout)}`);
-        await checkWidth("Embedded library " + width);
+        assert(layout, "Folders, documents and projects share one panel");
+        await checkWidth("My files root " + width);
         if (width !== 768) {
           await click(row, touch);
           await wait(`${dom(".document-reader-title h2")}?.getClientRects().length`, "document opens in manager", 8000);
@@ -670,12 +669,12 @@ async function runChromium() {
           await click(".topbar .shell-back", touch);
           await wait(`${dom(row)}?.getClientRects().length`, "manager returns to list");
         }
-        await click(".workspace-library-box .manager-documents", touch);
+        await click(".workspace-folder-header .manager-documents", touch);
         await wait(`${dom(".document-library-list button")}?.getClientRects().length`, "full library opens", 8000);
         assert.equal(await evaluate(`${dom(".document-browse-sort select")}.value`), "newest");
         await checkWidth("Full library " + width);
       }
-      console.log("Folder manager and full library passed at 1440, 768 and 390px, including direct reading and return to the list.");
+      console.log("My files and All documents passed at 1440, 768 and 390px, including direct reading and return to the list.");
     }
 
     async function checkRoomMusic() {
@@ -957,7 +956,7 @@ async function runChromium() {
 
     async function checkReaders() {
       const openFile = async (kind, ready, touch) => {
-        const row = ".document-library-list > button[data-document-kind=" + kind + "]";
+        const row = ".document-library-list button[data-document-kind=" + kind + "]";
         await open("/?folders=library", row);
         await click(row, touch);
         await wait(dom(ready) + "?.getClientRects().length", kind + " reader is ready", 8000);

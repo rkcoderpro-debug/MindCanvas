@@ -51,11 +51,11 @@ function taskIcon(kind: StudyTaskKind) {
   return kind === "flashcards" ? <BookOpen size={16}/> : kind === "quiz" ? <ClipboardList size={16}/> : kind === "focus" ? <Gauge size={16}/> : <ListChecks size={16}/>;
 }
 
-type LearningHubProps = { owner: string | null; projects: Project[]; documents?: UploadedDocument[]; onDocumentsChanged?: () => void; accountPlan?: AccountPlan; initialTab?: HubTab; initialPeerId?: string; initialClassId?: string; onSignIn?: () => void; libraryWorkspace?: LibraryWorkspace; inboxWorkspace?: InboxWorkspace; onOpenInbox?: () => void };
+type LearningHubProps = { owner: string | null; projects: Project[]; documents?: UploadedDocument[]; onDocumentsChanged?: () => void; accountPlan?: AccountPlan; initialTab?: HubTab; initialPeerId?: string; initialClassId?: string; onSignIn?: () => void; libraryWorkspace?: LibraryWorkspace; renderFiles?: () => React.ReactNode; inboxWorkspace?: InboxWorkspace; onOpenInbox?: () => void };
 export default function LearningHubPage(props: LearningHubProps) {
   return <LearningNavigationProvider key={props.owner ?? "guest"} owner={props.owner} initialTab={props.initialTab}><LearningSpace {...props}/></LearningNavigationProvider>;
 }
-function LearningSpace({ owner, projects, documents = [], onDocumentsChanged = () => undefined, accountPlan, initialPeerId, initialClassId, onSignIn, libraryWorkspace, inboxWorkspace, onOpenInbox }: LearningHubProps) {
+function LearningSpace({ owner, projects, documents = [], onDocumentsChanged = () => undefined, accountPlan, initialPeerId, initialClassId, onSignIn, libraryWorkspace, renderFiles, inboxWorkspace, onOpenInbox }: LearningHubProps) {
   const { t, language } = useLanguage();
   const flashcards = useFlashcards(owner);
   const quizzes = useQuizzes(owner);
@@ -111,7 +111,7 @@ function LearningSpace({ owner, projects, documents = [], onDocumentsChanged = (
       case "plan": return <StudyPlannerPanel owner={owner} maxCards={accountPlan?.maxCards ?? 50} openAiPlan={openAiPlan} onAiPlanOpened={() => setOpenAiPlan(false)} flashcards={flashcards} quizzes={quizzes} language={language} t={t}/>;
       case "progress": return <ProgressPanel flashcards={flashcards} quizzes={quizzes} language={language} t={t}/>;
       case "lab": return <LabPage owner={owner} embedded accountPlan={accountPlan}/>;
-      case "tools": return <DocumentToolsPage owner={owner} documents={documents} onDocumentsChanged={onDocumentsChanged} accountPlan={accountPlan} workspace={libraryWorkspace}/>;
+      case "tools": return renderFiles ? renderFiles() : <DocumentToolsPage owner={owner} documents={documents} onDocumentsChanged={onDocumentsChanged} accountPlan={accountPlan} workspace={libraryWorkspace}/>;
       case "music": return <MusicPage/>;
       case "rooms": return <Suspense fallback={<p role="status">{t("loading")}</p>}><OnlineRoomsPage key={owner ?? "guest"} owner={owner} onSignIn={onSignIn}/></Suspense>;
       case "connections": return <ConnectionsPage owner={owner} onChat={openChat} initialPeerId={initialPeerId} onOpenShared={() => pickTab("shared")}/>;

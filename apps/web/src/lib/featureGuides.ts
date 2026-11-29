@@ -681,11 +681,11 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "The sidebar contains the folder tree. The main area shows the subfolders, files and projects in the current folder.",
       },
       {
-        target: ".folder-manager-new-folder",
+        target: ".files-new-menu > summary",
         titleVi: "Tạo thư mục mới",
         titleEn: "Create a folder",
-        bodyVi: "Bấm Thư mục mới trên thanh thao tác.",
-        bodyEn: "Choose New folder in the toolbar.",
+        bodyVi: "Bấm + Mới, rồi chọn Thư mục mới.",
+        bodyEn: "Open + New and choose New folder.",
       },
       {
         target: ".guide-folder-name-input",
@@ -731,12 +731,12 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
         titleVi: "Mở Tài liệu đã tải lên",
         titleEn: "Open Uploaded documents",
         bodyVi:
-          "Bấm Tài liệu đã tải lên để xem PDF, DOCX, PPTX và Excel đã thêm từ canvas.",
+          "Bấm Tất cả tài liệu để xem tệp ở gốc và trong các thư mục.",
         bodyEn:
-          "Click Uploaded documents to see PDF, DOCX, PPTX and Excel files added from a canvas.",
+          "Select All documents to see files in the root and in folders.",
       },
       {
-        target: ".folder-manager-main",
+        target: ".workspace-library-box",
         completion: { type: "manual" },
         titleVi: "Thư viện tài liệu",
         titleEn: "Document library",
@@ -912,9 +912,9 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
         titleVi: "Mở thư viện tài liệu",
         titleEn: "Open the document library",
         bodyVi:
-          "Trong Quản lý thư mục, bấm Thư viện tài liệu để xem lại các tệp đã tải lên.",
+          "Trong Tệp của tôi, bấm Tất cả tài liệu để xem lại các tệp đã tải lên.",
         bodyEn:
-          "In Folder Manager, click Document library to reopen uploaded files.",
+          "In My files, choose All documents to reopen uploaded files.",
       },
       {
         target: ".document-library-list",
@@ -1003,9 +1003,9 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
         titleVi: "Mở thư viện tài liệu",
         titleEn: "Open the document library",
         bodyVi:
-          "Trong Quản lý thư mục, bấm Thư viện tài liệu để chọn PDF cần chú thích.",
+          "Trong Tệp của tôi, bấm Tất cả tài liệu để chọn PDF cần chú thích.",
         bodyEn:
-          "In Folder Manager, click Document library to choose the PDF you want to annotate.",
+          "In My files, choose All documents to select the PDF you want to annotate.",
       },
       {
         target: '.document-library-list button[data-document-kind="pdf"]',

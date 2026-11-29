@@ -40,7 +40,7 @@ describe("Workspace UI", () => {
     try {
       await act(async () => root.render(<App/>));
       await waitForUI(() => expect(host.querySelector('input[type=file][aria-label="Thêm tài liệu"]')).toBeTruthy());
-      expect(host.querySelector(".home-heading h1")?.textContent).toBe(parent.name);
+      expect(host.querySelector(".files-heading h1")?.textContent).toBe(parent.name);
       expect(host.querySelector('input[aria-label="Thêm tài liệu"]')?.hasAttribute("accept")).toBe(false);
       await act(async () => btn("Sao chép link thư mục")!.click());
       expect(copy).toHaveBeenCalledWith(new URL(`/?folders=${parent.id}`,window.location.origin).href);
@@ -106,23 +106,25 @@ describe("Workspace UI", () => {
     expect(branch(other.id).querySelector(".folder-expand-toggle")?.getAttribute("aria-expanded")).toBe("true");
     const toolbar = main().querySelector(".workspace-folder-header");
     expect(toolbar?.querySelector("input[type=file]")).toBeTruthy();
-    const fileRow = main().querySelector<HTMLButtonElement>(".workspace-file-list .workspace-file-open")!;
+    const fileRow = main().querySelector<HTMLButtonElement>(".workspace-document-list .workspace-file-open")!;
     await act(async () => fileRow.click());
     await waitForUI(() => expect(host.querySelector(".workspace-file-preview pre")?.textContent).toBe("int main() {}"));
     expect(host.querySelector("dialog[open]")).toBeNull();
     await act(async () => window.history.back());
     await waitForUI(() => expect(main()?.querySelector("h1")?.textContent).toBe(child.name));
     await act(async () => main().querySelector<HTMLButtonElement>(".manager-documents")!.click());
-    await waitForUI(() => expect(host.querySelector(".document-browse-scope .folder-tree-trigger")?.textContent).toBe(`${rootFolder.name} › ${child.name}`));
-    expect(new URLSearchParams(window.location.search).get("in")).toBe(child.id);
+    await waitForUI(() => expect(host.querySelector(".document-library-list")?.textContent).toContain("lab.pcapng"));
+    expect(window.location.search).toBe("?folders=library");
     expect(host.querySelector(".document-library-list")?.textContent).toContain("bai4.cpp");
-    expect(host.querySelector(".document-library-list")?.textContent).not.toContain("lab.pcapng");
-    const allLocations = host.querySelector<HTMLButtonElement>(".document-library-crumbs > button")!;
-    await act(async () => allLocations.click());
-    expect(new URLSearchParams(window.location.search).has("in")).toBe(false);
-    expect(host.querySelector(".document-library-list")?.textContent).toContain("lab.pcapng");
     await act(async () => window.history.back());
-    await waitForUI(() => expect(host.querySelector('.document-library-crumbs [aria-current="page"]')?.textContent).toBe(child.name));
+    await waitForUI(() => expect(main().querySelector('.workspace-folder-crumbs [aria-current="page"]')?.textContent).toBe(child.name));
+    await act(async () => {
+      window.history.pushState({}, "", `/?folders=library&in=${child.id}`);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await waitForUI(() => expect(main().querySelector("h1")?.textContent).toBe(child.name));
+    expect(main().querySelector(".document-library-list")?.textContent).toContain("bai4.cpp");
+    expect(main().querySelector(".document-library-list")?.textContent).not.toContain("lab.pcapng");
   });
 
   it("opens documents from the folder manager and sorts the complete library", async () => {
@@ -132,23 +134,26 @@ describe("Workspace UI", () => {
       dataUrl: "data:text/html,%3Cmain%3ENotes%3C%2Fmain%3E", updatedAt: "2025-01-01T00:00:00.000Z" });
     window.history.replaceState({}, "", "/?folders=all");
     await act(async () => root.render(<App/>));
-    const column = () => host.querySelector(".workspace-folder-columns .workspace-library-box");
-    const deviceFile = () => column()?.querySelector<HTMLButtonElement>(`[data-manager-document="${notes.id}"]`);
-    await waitForUI(() => {
-      expect(column()?.textContent).toContain("Z - Workspace.txt");
-      expect(deviceFile()).toBeTruthy();
-      expect(host.querySelector(".workspace-folder-columns > .folder-project-list")).toBeTruthy();
-    });
+    const column = () => host.querySelector(".workspace-folder-area .workspace-library-box");
+    const deviceFile = () => column()?.querySelector<HTMLButtonElement>(`[data-document-id="${notes.id}"]`);
+    await waitForUI(() => expect(deviceFile()).toBeTruthy());
+    expect(column()?.textContent).not.toContain("Z - Workspace.txt");
+    expect(column()?.querySelector(".workspace-child-folders")?.textContent).toContain(folder.name);
+    await act(async () => column()!.querySelector<HTMLButtonElement>('[data-tool-tab="pdf"]')!.click());
+    expect(deviceFile()).toBeFalsy();
+    await act(async () => column()!.querySelector<HTMLButtonElement>('[data-tool-tab="html"]')!.click());
+    expect(deviceFile()).toBeTruthy();
     await act(async () => deviceFile()!.click());
     await waitForUI(() => expect(host.querySelector(".document-reader-title h2")?.textContent).toBe(notes.name));
     expect(window.location.search).toBe("?folders=all");
     await act(async () => host.querySelector<HTMLButtonElement>(".topbar .shell-back")!.click());
     await waitForUI(() => expect(document.activeElement).toBe(deviceFile()));
 
-    await act(async () => column()!.querySelector<HTMLButtonElement>(".manager-documents")!.click());
+    expect(column()?.querySelector('[data-tool-tab="html"]')?.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => host.querySelector<HTMLButtonElement>(".manager-documents")!.click());
     const names = () => Array.from(host.querySelectorAll(".document-library-list button strong"), item => item.textContent);
     await waitForUI(() => expect(names()).toEqual(["Z - Workspace.txt", notes.name]));
-    expect(host.querySelector(".document-browse-list-heading h3")?.textContent).toBe("Tài liệu mới thêm");
+    expect(host.querySelector(".manager-documents")?.getAttribute("aria-pressed")).toBe("true");
     const sort = host.querySelector<HTMLSelectElement>(".document-browse-sort select")!;
     await act(async () => { sort.value = "name"; sort.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(names()).toEqual([notes.name, "Z - Workspace.txt"]);
@@ -157,6 +162,47 @@ describe("Workspace UI", () => {
     await act(async () => host.querySelector<HTMLButtonElement>(".topbar .shell-back")!.click());
     expect(host.querySelector<HTMLSelectElement>(".document-browse-sort select")?.value).toBe("name");
     expect(names()).toEqual([notes.name, "Z - Workspace.txt"]);
+    const recent = [...host.querySelectorAll<HTMLButtonElement>(".files-views button")].find(button => button.textContent === "Gần đây")!;
+    await act(async () => recent.click());
+    await waitForUI(() => expect(names()).toEqual(["Z - Workspace.txt", notes.name]));
+    expect(new URLSearchParams(window.location.search).get("in")).toBe("recent");
+  });
+
+  it("uploads mixed batches from the full library and a folder, with per-file errors", async () => {
+    const parent = await addFolder(null, "Tài liệu học");
+    const folder = await addFolder(null, "Vật lý", parent.id);
+    window.history.replaceState({}, "", "/?folders=library");
+    await act(async () => root.render(<App/>));
+    const picker = () => host.querySelector<HTMLInputElement>('.workspace-upload input[type="file"]');
+    await waitForUI(() => expect(picker()?.multiple).toBe(true));
+    expect(picker()?.hasAttribute("accept")).toBe(false);
+    const files = ["de-thi.pdf", "loi-giai.docx", "so-tay.html", "tep-goc.zip", "qua-lon.zip"].map(name => new NodeFile(["sample"], name));
+    Object.defineProperty(files.at(-1), "size", { value: 40 * 1024 * 1024 + 1 });
+    const select = async (batch: NodeFile[]) => {
+      Object.defineProperty(picker(), "files", { configurable: true, value: batch });
+      await act(async () => picker()!.dispatchEvent(new Event("change", { bubbles: true })));
+    };
+    await select(files);
+    const dialog = () => host.querySelector('dialog[open]');
+    expect(dialog()?.querySelector(".folder-tree-trigger")?.textContent).toContain("Thư mục gốc");
+    expect(host.querySelector("[data-upload-status]")).toBeNull();
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>(".folder-tree-trigger")!.click());
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Mở rộng Tài liệu học"]')!.click());
+    const target = [...dialog()!.querySelectorAll<HTMLButtonElement>(".folder-tree-choice")].find(button => button.textContent === folder.name)!;
+    await act(async () => target.click());
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>(".primary-button")!.click());
+    await waitForUI(() => expect(host.querySelectorAll('[data-upload-status="done"]')).toHaveLength(4));
+    expect(host.querySelector('[data-upload-status="failed"]')?.textContent).toContain("Vượt quá 40 MB");
+    expect(host.querySelector(".workspace-upload-summary")?.textContent).toContain(folder.name);
+    expect(host.querySelector(".document-library-list")?.textContent).toContain("tep-goc.zip");
+    const destination = host.querySelector<HTMLButtonElement>(".files-location")!;
+    await act(async () => destination.click());
+    expect(new URLSearchParams(window.location.search).get("folders")).toBe(folder.id);
+    await waitForUI(() => expect(host.querySelector(".document-library-list")?.textContent).toContain("loi-giai.docx"));
+    await select([new NodeFile(["sample"], "du-lieu.json"), new NodeFile(["sample"], "phu-luc.zip")]);
+    await waitForUI(() => expect(host.querySelectorAll('[data-upload-status="done"]')).toHaveLength(2));
+    expect(dialog()).toBeNull();
+    expect(host.querySelector(".document-library-list")?.textContent).toContain("du-lieu.json");
   });
 
   it("shares a project from its folder menu and moves it to Trash only after confirmation", async () => {

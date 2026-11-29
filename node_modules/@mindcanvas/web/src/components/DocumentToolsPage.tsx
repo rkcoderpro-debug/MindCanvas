@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, ChevronRight, Download, FileSpreadsheet, FileText, FileType2, Folder, FolderOpen, LibraryBig, Search, Share2, Trash2, Upload } from "lucide-react";
 import DocumentViewer from "./DocumentViewer";
 import WorkspaceFilePreview from "./WorkspaceFilePreview";
+import WorkspaceFileUpload from "./WorkspaceFileUpload";
 import Dialog from "./Dialog";
 import { validateHtmlDocument, textFromDataUrl } from "../lib/htmlDocument";
 import { useLearningTool } from "../lib/learningNavigation";
@@ -151,20 +152,6 @@ export default function DocumentToolsPage({ owner, documents, onDocumentsChanged
   const upload = async (file?: File) => {
     if (!file || uploading) return;
     rememberBrowse();
-    if (scope && workspace) {
-      if (!scopeExists) return;
-      if (file.size > MAX_DOCUMENT_BYTES) { setError(label("Tài liệu vượt quá 40 MB.", "File exceeds 40 MB.")); return; }
-      setUploading(true); setError(""); setNotice("");
-      try {
-        const added = await addWorkspaceFile(owner, scope === FOLDER_ROOT ? null : scope, file);
-        workspace.repository.setFiles(files => [added, ...files.filter(row => row.id !== added.id)]);
-        workspace.repository.refresh();
-        setTab("all"); setQuery(""); showWorkspaceFile(added);
-        setNotice(label("Đã tải tài liệu vào Workspace.", "Uploaded the file to Workspace."));
-      } catch { setError(label("Không thể tải tệp lên. Hãy kiểm tra tên tệp và thử lại.", "Upload failed. Check the file name and try again.")); }
-      finally { setUploading(false); }
-      return;
-    }
     const kind = documentKindFor(file.name, file.type);
     if (!kind) { setError("Chỉ hỗ trợ HTML, PDF, DOCX, PPTX và XLSX."); return; }
     if (file.size > MAX_DOCUMENT_BYTES) { setError("Tài liệu vượt quá 40 MB."); return; }
@@ -289,9 +276,12 @@ export default function DocumentToolsPage({ owner, documents, onDocumentsChanged
           <div className="document-tools-heading-inline"><span className="document-browse-symbol"><LibraryBig size={23} aria-hidden="true"/></span>
             <div><h2>{label("Thư viện tài liệu", "Document library")}</h2><small>{label("Tìm và mở tài liệu để đọc.", "Find and open a document to read.")}</small></div>
           </div>
-          <input ref={input} hidden type="file" accept={scope ? undefined : DOCUMENT_ACCEPT} onChange={event => { void upload(event.target.files?.[0]); event.currentTarget.value = ""; }}/>
-          <button className="primary-button document-tools-upload" data-help-id="tools-upload" disabled={uploading || (!!scope && !scopeExists)}
-            onClick={() => input.current?.click()}><Upload size={16}/>{uploadLabel}</button>
+          {workspace ? <WorkspaceFileUpload owner={owner} repository={workspace.repository} folders={folders}
+            folderId={scope === FOLDER_ROOT ? null : scope ?? undefined} disabled={uploading || (!!scope && !scopeExists)}/> : <>
+            <input ref={input} hidden type="file" accept={DOCUMENT_ACCEPT} onChange={event => { void upload(event.target.files?.[0]); event.currentTarget.value = ""; }}/>
+            <button className="primary-button document-tools-upload" data-help-id="tools-upload" disabled={uploading}
+              onClick={() => input.current?.click()}><Upload size={16}/>{uploadLabel}</button>
+          </>}
         </header>
         <div className="document-browse-filters">
           <div className="document-search-area"><label className="search-field tool-document-search"><Search size={17} aria-hidden="true"/>

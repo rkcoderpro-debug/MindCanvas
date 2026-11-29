@@ -2,6 +2,7 @@ const folderIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const key = "folders";
 export const FOLDER_ROOT = "all";
 export const FOLDER_LIBRARY = "library";
+export const FOLDER_RECENT = "recent";
 export const fileIdFromUrl = (url = new URL(window.location.href)) => {
   const id = url.searchParams.get("file");
   return id && folderIdPattern.test(id) ? id.toLowerCase() : null;
@@ -28,7 +29,7 @@ export function folderRouteFromUrl(url = new URL(window.location.href)) {
 export function libraryFolderFromUrl(url = new URL(window.location.href)) {
   if (folderRouteFromUrl(url) !== FOLDER_LIBRARY) return null;
   const scope = url.searchParams.get("in");
-  return scope === FOLDER_ROOT ? scope : scope && folderIdPattern.test(scope) ? scope.toLowerCase() : null;
+  return scope === FOLDER_ROOT || scope === FOLDER_RECENT ? scope : scope && folderIdPattern.test(scope) ? scope.toLowerCase() : null;
 }
 
 export function folderPermalink(folderId: string | null, base = new URL(window.location.href)) {
@@ -39,7 +40,7 @@ export function folderPermalink(folderId: string | null, base = new URL(window.l
 
 export function writeFolderRoute(folder: string | null, mode: "push" | "replace" = "push", fileId: string | null = null, libraryFolder: string | null = null) {
   const url = new URL(window.location.href);
-  if (!fileId && folder === FOLDER_LIBRARY && libraryFolder && (libraryFolder === FOLDER_ROOT || folderIdPattern.test(libraryFolder))) url.searchParams.set("in", libraryFolder);
+  if (!fileId && folder === FOLDER_LIBRARY && libraryFolder && (libraryFolder === FOLDER_ROOT || libraryFolder === FOLDER_RECENT || folderIdPattern.test(libraryFolder))) url.searchParams.set("in", libraryFolder);
   else url.searchParams.delete("in");
   if (fileId && folderIdPattern.test(fileId)) url.searchParams.set("file",fileId.toLowerCase());
   else url.searchParams.delete("file");
@@ -78,7 +79,7 @@ export function restoreFolderSignIn() {
     url.pathname = saved.path;
     if (file) url.searchParams.set("file",file);
     else if (route) url.searchParams.set(key,route);
-    if (!file && route === FOLDER_LIBRARY && typeof saved.scope === "string" && (saved.scope === FOLDER_ROOT || folderIdPattern.test(saved.scope))) url.searchParams.set("in", saved.scope);
+    if (!file && route === FOLDER_LIBRARY && typeof saved.scope === "string" && (saved.scope === FOLDER_ROOT || saved.scope === FOLDER_RECENT || folderIdPattern.test(saved.scope))) url.searchParams.set("in", saved.scope);
     window.history.replaceState(window.history.state,"",url);
   } catch { /* Recovery is optional. */ }
 }

@@ -3,7 +3,8 @@ import { FileText, MoreHorizontal, Share2, Trash2 } from "lucide-react";
 import { useLanguage } from "../lib/i18n";
 import type { Project, ProjectFolder, ProjectPatch } from "../lib/projectStore";
 import Dialog from "./Dialog";
-import { folderTrail } from "./WorkspaceFolderArea";
+import { folderAncestors } from "./FolderTreePicker";
+import type { FileSort } from "./WorkspaceFolderArea";
 import { WorkspaceShareSettings } from "./WorkspaceShareDialog";
 
 type Props = {
@@ -11,20 +12,28 @@ type Props = {
   projects: Project[];
   folders: ProjectFolder[];
   loading: boolean;
+  query: string;
+  sort: FileSort;
   onOpen: (project: Project) => void;
   onManage: (project: Project, patch: ProjectPatch) => Promise<void>;
   onDuplicate: (project: Project, title: string, folder: string | null) => Promise<void>;
   prepareSharing?: (project: Project) => Promise<void>;
   onSignIn?: () => void;
 };
-export default function FolderProjectList({folderId,projects,folders,loading,onOpen,onManage,onDuplicate,prepareSharing,onSignIn}: Props) {
+export default function FolderProjectList({folderId,projects,folders,loading,query,sort,onOpen,onManage,onDuplicate,prepareSharing,onSignIn}: Props) {
   const {t,language} = useLanguage();
   const [action,setAction] = useState<{project: Project; kind: "rename" | "move" | "duplicate" | "delete"} | null>(null);
   const [sharing,setSharing] = useState<Project | null>(null);
   const [value,setValue] = useState("");
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
-  const list = projects.filter(p => !p.deletedAt && !p.shared && (p.folderId ?? null) === folderId);
+  const list = projects.filter(p => !p.deletedAt && !p.shared && (p.folderId ?? null) === folderId &&
+    p.title.toLocaleLowerCase().includes(query)).sort((a, b) => {
+      const name = a.title.localeCompare(b.title, language, { numeric: true, sensitivity: "base" });
+      if (sort === "name" || sort === "name-desc") return sort === "name" ? name : -name;
+      const date = (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0);
+      return (sort === "oldest" ? -date : date) || name;
+    });
   const needsName = action?.kind === "rename" || action?.kind === "duplicate";
   const perform = async () => {
     if (!action || busy || (needsName && !value.trim())) return;
@@ -37,15 +46,15 @@ export default function FolderProjectList({folderId,projects,folders,loading,onO
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("error")); }
     finally { setBusy(false); }
   };
-  return <section className="workspace-file-box folder-project-list">
-    <header><h2>{t("projects")}</h2><span className="folder-section-count">{list.length}</span></header>
-    {loading ? <p role="status">{t("loading")}</p> : list.length === 0 ? <p>{language === "vi" ? "Chưa có project ở cấp này." : "No projects at this level."}</p> :
+  return <div className="folder-project-list">
+    {loading ? <p role="status">{t("loading")}</p> : list.length === 0 ? <p className="files-no-projects">{language === "vi" ? "Không có project phù hợp." : "No matching projects."}</p> :
       <ul className="workspace-file-list">{list.map(project => <li key={project.id}>
         <FileText size={18} aria-hidden="true"/>
         <button className="workspace-file-open workspace-file-name" type="button" onClick={() => onOpen(project)}>
           <strong title={project.title}>{project.title}{(project.thumbnail?.format === "a4" || project.board?.a4) && <span className="project-a4-badge">A4</span>}</strong>
           <small>{new Date(project.updatedAt).toLocaleDateString(language === "vi" ? "vi-VN" : "en-US")}</small>
         </button>
+        <span className="document-browse-type">Project</span>
         <details className="folder-more-menu">
           <summary className="icon-button" aria-label={`${t("projectActions")}: ${project.title}`}><MoreHorizontal size={17}/></summary>
           <div>{(["rename","move","duplicate"] as const).map(kind => <button type="button" key={kind} onClick={event => {
@@ -80,7 +89,7 @@ export default function FolderProjectList({folderId,projects,folders,loading,onO
         </> : <label>{action.kind === "move" ? t("folders") : t("name")}
           {action.kind === "move" ? <select value={value} onChange={event => setValue(event.target.value)}>
             <option value="">{t("noFolder")}</option>
-            {folders.map(f => <option value={f.id} key={f.id}>{folderTrail(folders,f.id).map(folder=>folder.name).join(" › ")}</option>)}
+            {folders.map(f => <option value={f.id} key={f.id}>{folderAncestors(folders,f.id).map(folder=>folder.name).join(" › ")}</option>)}
           </select> : <input value={value} required autoFocus maxLength={120} onChange={event => setValue(event.target.value)}/>}
         </label>}
         {error && <p role="alert">{error}</p>}
@@ -88,5 +97,5 @@ export default function FolderProjectList({folderId,projects,folders,loading,onO
           <button className={action.kind === "delete" ? "danger-button" : "primary-button"} type="submit" disabled={busy || (needsName && !value.trim())}>{busy ? t("saving") : t(action.kind === "delete" ? "moveToTrash" : "save")}</button></footer>
       </form>
     </Dialog>}
-  </section>;
+  </div>;
 }
