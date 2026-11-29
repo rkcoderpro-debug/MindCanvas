@@ -1,0 +1,47 @@
+{
+  "version": "6.8.29",
+  "baseVersion": "6.8.28",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.29.md",
+      "bytes": 725,
+      "sha256": "6d51d04fb674998e9cd604fdf4afecdb7112126ba770e9e2d5f9dcdf0d4a813e"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "58b1173211f0ea9e0612b99905494d92792920e7c0b8d2549326cee47bd28bdb"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "709466319af4a189a46cc2afce6933290505f4d09503f71df50d403e22eb431c"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 108234,
+      "sha256": "4a782cf7fadb76d631770ec13dd78d2d8b792532e8648b2c755942774766a7b1"
+    },
+    {
+      "path": "apps/web/src/components/HtmlDocumentViewer.tsx",
+      "bytes": 5570,
+      "sha256": "68979d36e1438954c105a534399578a6e40d030e804f6715873314d643f748bd"
+    },
+    {
+      "path": "apps/web/src/lib/learningHub.test.ts",
+      "bytes": 13162,
+      "sha256": "7630361bca7e2ad22bb0635ba5550719b6190523b552d16d8cae135e6bbdcc93"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "6e240524574f32315e5fb1953dd856c4f6b131d0ff9e5dcf2fb46e6a8ab0a800"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "f47a145a2d4e7f74fe1eb22e60c5847af6fb47200f079e93c16f033e725aa511"
+    }
+  ]
+}

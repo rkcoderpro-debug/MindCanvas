@@ -78,6 +78,9 @@ it("escapes hostile source text and replaces imported runtime with the validated
   expect(html).not.toContain('<img src=x');
   const imported = html.replace("<body>", '<body><script>window.UNTRUSTED=true</script>');
   expect(normalizeLearningHubHtml(imported)).not.toContain("UNTRUSTED");
+  const invalid = new DOMParser().parseFromString(html, "text/html");
+  invalid.querySelector("#mindcanvas-learning-hub")!.textContent = JSON.stringify({ ...fixtureHub(), summary: "" });
+  expect(() => normalizeLearningHubHtml(invalid.documentElement.outerHTML, true)).toThrow("thiếu nội dung hoặc nội dung quá dài");
   expect(readLearningHub("<main>Legacy</main>")).toBeNull();
   expect(() => normalizeLearningHubHtml("<main>Legacy</main>", true)).toThrow("ngân hàng quiz");
 });

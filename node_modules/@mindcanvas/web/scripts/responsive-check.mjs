@@ -28,6 +28,11 @@ const shareFixtureFiles = [
 const htmlSharePreview = `<!doctype html><html lang="vi"><head><title>Sổ tay</title></head><body>
   <h1>Sổ tay công thức</h1><button type="button" id="show-energy">Năng lượng</button>
   <section id="energy" hidden>Nội dung của thẻ Năng lượng</section>
+  <script id="mindcanvas-learning-hub" type="application/json">{
+    "version":1,"title":"Sổ tay công thức","summary":"",
+    "chapters":[{"id":"physics","title":"Vật lý","summary":"Công thức",
+      "objectives":[{"id":"energy","title":"Năng lượng","sourceRefs":[{"sourceId":"notes","location":"1"}]}]}]
+  }</script>
   <script>document.querySelector("#show-energy").onclick = () => { document.querySelector("#energy").hidden = false; };</script>
 </body></html>`;
 const assets = new Map();
@@ -1142,6 +1147,8 @@ async function runChromium() {
       const sharedHtmlFrame = '.shared-document-reader .document-reader[data-document-kind="html"] iframe';
       await open("/?view=shared#share=" + htmlShareToken, sharedHtmlFrame);
       await readerFits(sharedHtmlFrame, "Shared HTML reader on a short phone");
+      assert(await evaluate(`${dom(".shared-document-reader .html-document-viewer [role='status']")}.textContent.includes('Đang xem bản HTML gốc')`));
+      assert(await evaluate("!" + dom(".shared-document-reader .html-progress-info")));
       assert(await evaluate(`document.querySelector('.shared-document-reader .reader-primary-action')?.textContent.includes('Tải xuống')`));
       assert(await evaluate(`!document.querySelector('.workspace-share-view input[type="file"]')`));
       assert.equal(await evaluate(`${dom(sharedHtmlFrame)}.getAttribute("sandbox")`), "allow-scripts");
@@ -1162,6 +1169,28 @@ async function runChromium() {
       });
       assert(!interactive.exceptionDetails, interactive.exceptionDetails?.text);
       assert.deepEqual(interactive.result.value, { heading: "Sổ tay công thức", initiallyHidden: true, toggled: true, origin: "null" });
+      await resize(1000, 840, false);
+      await page("Emulation.setTouchEmulationEnabled", { enabled: false });
+      const folder = ".workspace-child-folders button";
+      await open("/?folders=all", folder);
+      await click(folder);
+      const picker = '.workspace-folder-area input[aria-label="Thêm tài liệu"]';
+      await wait("!!" + dom(picker));
+      await evaluate(`(() => {
+        const input = ${dom(picker)};
+        const selected = new DataTransfer();
+        selected.items.add(new File([${JSON.stringify(htmlSharePreview)}], "vatly11.html", { type: "text/html" }));
+        input.files = selected.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      const uploadedHtml = '.workspace-file-open:has(strong[title="vatly11.html"])';
+      await wait("!!" + dom(uploadedHtml), "HTML added to its Workspace folder");
+      await click(uploadedHtml);
+      const workspaceFrame = ".workspace-file-preview .html-document-viewer iframe";
+      await wait("!!" + dom(workspaceFrame), "HTML opens from its Workspace folder");
+      assert(await evaluate(`${dom(workspaceFrame)}.srcdoc.includes('Sổ tay công thức')`));
+      assert(await evaluate(`${dom(workspaceFrame)}.getAttribute('sandbox') === 'allow-scripts'`));
+
       const sharedRoute = "/?view=shared#share=" + readerShareToken;
       const sharedItems = ".workspace-shared-items button";
       const android = { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UP1A.231005.007; wv) AppleWebKit/537.36 Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 [FB_IAB/Orca-Android]", platform: "Linux armv8l" };
@@ -1245,7 +1274,7 @@ async function runChromium() {
         await click(".document-fullscreen-toggle", true);
         await wait("!" + dom(".document-reader.is-fullscreen"));
       }
-      console.log("Fullscreen scrolling, shared document layout, and DOCX pinch zoom passed.");
+      console.log("Workspace HTML upload and preview, shared document layout, fullscreen scrolling, and DOCX pinch zoom passed.");
     }
 
     async function checkAuthoring() {
