@@ -3829,6 +3829,7 @@ body:has(.music-island) .canvas-fullscreen-mode .editor-layout { top: 0; }
 .manager-count { color: var(--muted); font-size: 12px; }
 .document-file-table .file-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .manager-document-viewer { display: grid; gap: 10px; min-width: 0; }
+.manager-document-viewer > .document-viewer[data-document-kind="pdf"]:not(.is-fullscreen) { height: clamp(300px, 72dvh, 900px); }
 .manager-back-button { justify-self: start; }
 .document-viewer { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 220px; overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); color: var(--text); }
 .document-viewer-embedded { width: 100%; height: 100%; min-height: 500px; border: 0; border-radius: 0; }
@@ -3853,12 +3854,18 @@ body:has(.music-island) .canvas-fullscreen-mode .editor-layout { top: 0; }
 .document-draw-toggle:has(input:disabled) { opacity: .62; cursor: not-allowed; }
 .document-width { display: inline-flex; align-items: center; gap: 4px; }
 .document-width input { width: 65px; }
-.document-pdf-body { display: grid; place-items: center; gap: 8px; min-height: 0; overflow: auto; padding: 14px; background: color-mix(in srgb, var(--canvas) 88%, var(--surface)); }
+.document-pdf-body {
+  position: relative; display: flex; flex-direction: column; gap: clamp(10px, 1.5vw, 24px);
+  min-height: 0; overflow: auto; overflow-anchor: none; padding: 14px;
+  background: color-mix(in srgb, var(--canvas) 88%, var(--surface));
+}
 .document-pdf-body.pdf-hand-active { cursor: grab; }
 .document-pdf-body.pdf-hand-active:active { cursor: grabbing; }
-.pdf-page-shell { position: relative; flex: 0 0 auto; overflow: visible; line-height: 0; }
-.pdf-page-stack { position: relative; flex: 0 0 auto; box-shadow: 0 8px 24px var(--shadow); background: #fff; line-height: 0; }
-.pdf-page-stack > canvas { display: block; max-width: min(100%, 900px); }
+.pdf-page-shell {
+  position: relative; flex: 0 0 auto; margin-inline: auto; overflow: hidden;
+  background: #fff; box-shadow: 0 8px 24px var(--shadow);
+}
+.pdf-page-shell > canvas { display: block; width: 100%; height: 100%; }
 .pdf-annotation-canvas { position: absolute; inset: 0; z-index: 2; cursor: crosshair; touch-action: none; }
 .pdf-annotation-canvas.annotation-inactive { pointer-events: none; }
 .pdf-annotation-canvas.annotation-eraser { cursor: none; }

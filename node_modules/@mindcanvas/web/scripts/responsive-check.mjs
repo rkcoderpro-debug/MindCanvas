@@ -1006,6 +1006,64 @@ async function runChromium() {
         await checkWidth("PDF Workspace at " + width);
       }
 
+      await resize(960, 650, false);
+      const pdfBody = ".document-pdf-body";
+      const pageShell = number => `[data-pdf-page="${number}"]`;
+      const showsPage = (number, count) => dom(".document-reader-footer") + `?.textContent.includes('${number} / ${count}')`;
+      const renderedPdf = number => `${dom(pageShell(number) + " canvas:not(.pdf-annotation-canvas)")}?.width > 300`;
+      await open("/qa/pdf?many-pages=1", pageShell(18));
+      await wait(renderedPdf(1), "PDF first page renders");
+      await wait(`${dom(pageShell(2))}.clientWidth > ${dom(pageShell(1))}.clientWidth`, "Mixed page sizes are fitted");
+      const bodyPoint = await evaluate(`(() => {
+        const body = ${dom(pdfBody)}, next = ${dom(pageShell(2))};
+        body.scrollTop = next.offsetTop - Math.min(110, body.clientHeight / 3);
+        const box = body.getBoundingClientRect();
+        return { x: box.left + body.clientWidth / 2, y: box.top + body.clientHeight / 2 };
+      })()`);
+      assert(await evaluate(`(() => {
+        const box = ${dom(pdfBody)}.getBoundingClientRect();
+        const one = ${dom(pageShell(1))}.getBoundingClientRect(), two = ${dom(pageShell(2))}.getBoundingClientRect();
+        return one.bottom > box.top && one.bottom < two.top && two.top < box.bottom;
+      })()`), "The PDF shows the end of page one and the start of page two together");
+      await page("Input.dispatchMouseEvent", { type: "mouseWheel", ...bodyPoint, deltaX: 0, deltaY: 180 });
+      await wait(showsPage(2, 18), "Native wheel scrolling changes the PDF page counter");
+      await wait(renderedPdf(2), "The second PDF canvas is ready");
+      await click(".document-draw-toggle");
+      const overlay = pageShell(2) + " .pdf-annotation-canvas";
+      const mark = await evaluate(`(() => {
+        const screen = ${dom(pdfBody)}.getBoundingClientRect();
+        const rect = ${dom(overlay)}.getBoundingClientRect();
+        const x = rect.left + rect.width * .4, y = Math.max(rect.top, screen.top) + 40;
+        return { x, y, u: (x + 20 - rect.left) / rect.width, v: (y - rect.top) / rect.height };
+      })()`);
+      const point = { x: mark.x, y: mark.y };
+      await page("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", buttons: 1, clickCount: 1 });
+      await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x + 40, y: point.y, button: "left", buttons: 1 });
+      await page("Input.dispatchMouseEvent", { type: "mouseReleased", x: point.x + 40, y: point.y, button: "left", buttons: 0, clickCount: 1 });
+      const markVisible = `(() => {
+        const canvas = ${dom(overlay)};
+        return canvas?.getContext("2d").getImageData(Math.floor(canvas.width * ${mark.u}), Math.floor(canvas.height * ${mark.v}), 1, 1).data[3] > 0;
+      })()`;
+      await wait(markVisible, "The annotation appears on the second page");
+      await click(".document-draw-toggle");
+      await evaluate(`${dom(pdfBody)}.scrollTop = ${dom(pageShell(18))}.offsetTop`);
+      await wait(showsPage(18, 18), "The last PDF page becomes active");
+      await wait(renderedPdf(18), "A distant page renders when reached");
+      assert(await evaluate("!" + dom(pageShell(1) + " canvas")), "The first canvas is released when far from view");
+      await evaluate(`${dom(pdfBody)}.scrollTop = ${dom(pageShell(2))}.offsetTop`);
+      await wait(showsPage(2, 18));
+      await wait(markVisible, "Page two keeps its annotation after scrolling away and back");
+      const readingPosition = () => evaluate(`(() => {
+        const body = ${dom(pdfBody)}.getBoundingClientRect(), sheet = ${dom(pageShell(2))}.getBoundingClientRect();
+        return (body.top + body.height / 2 - sheet.top) / sheet.height;
+      })()`);
+      const position = await readingPosition();
+      await click(".document-pdf-zoom-control button:last-child");
+      await wait(showsPage(2, 18));
+      assert(Math.abs(await readingPosition() - position) < .02, "PDF zoom keeps the reading position within page two");
+      await click(".document-reader-footer button:first-of-type");
+      await wait(showsPage(1, 18));
+
       await resize(390, 780, true);
       await page("Emulation.setUserAgentOverride", { userAgent: appleProfiles.iphone.userAgent, platform: appleProfiles.iphone.platform });
       await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
@@ -1213,6 +1271,14 @@ async function runChromium() {
         assert(await evaluate("(" + controlsFit + ")()"), "All PDF toolbar buttons fit");
         await wait(`${dom(".document-pdf-body")}.scrollWidth <= ${dom(".document-pdf-body")}.clientWidth + 1`,
           "Fit PDF does not scroll horizontally");
+        await evaluate(`(() => {
+          const body = ${dom(pdfBody)};
+          body.scrollTop = ${dom(pageShell(2))}.offsetTop - Math.min(100, body.clientHeight / 4);
+        })()`);
+        await swipeFrame(pdfBody, -115);
+        await wait(showsPage(2, 2), "Finger scrolling reaches the next shared PDF page");
+        await click(".document-reader-footer button:first-of-type", true);
+        await wait(showsPage(1, 2));
         await click(".document-fullscreen-toggle", true);
         await wait("!!" + dom(".document-reader[data-fullscreen-fallback]"), "Shared PDF expands inside the webview");
         await click(".document-reader-footer button:last-of-type", true);
@@ -1274,7 +1340,7 @@ async function runChromium() {
         await click(".document-fullscreen-toggle", true);
         await wait("!" + dom(".document-reader.is-fullscreen"));
       }
-      console.log("Workspace HTML upload and preview, shared document layout, fullscreen scrolling, and DOCX pinch zoom passed.");
+      console.log("Continuous PDF scrolling, viewport-sized rendering, annotations, shared and Workspace HTML, and DOCX pinch zoom passed.");
     }
 
     async function checkAuthoring() {

@@ -318,9 +318,6 @@ dialog.dialog[data-viewport-adjusted][open] {
   .chat-bubble .connections-composer { padding: 4px 6px; }
 }
 
-.pdf-page-shell[data-fit] { overflow: clip; }
-.pdf-page-shell[data-fit] .pdf-page-stack { position: absolute; left: 0; top: 0; }
-.document-reader .pdf-page-shell[data-fit] canvas { max-width: none; }
 .document-reader .document-pdf-zoom-control .pdf-fit-width { padding-inline: .35rem; width: auto; min-width: 38px; font-variant-numeric: tabular-nums; font-size: 12px; }
 .document-reader .document-pdf-zoom-control .pdf-fit-width[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
 .document-reader-bar { flex-wrap: wrap; }

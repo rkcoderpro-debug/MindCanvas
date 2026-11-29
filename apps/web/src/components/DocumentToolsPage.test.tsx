@@ -116,7 +116,7 @@ it("keeps PDF paging visible while file actions and annotation controls are coll
     expect(host.querySelector(".document-pdf-body .document-pager, .document-reader-annotation, .reader-more-panel")).toBeNull();
     await act(async () => button(".document-reader-footer button:last-child").click());
     expect(pageLabel()).toBe("Trang 2 / 3");
-    expect(pdf.getPage).toHaveBeenLastCalledWith(2);
+    expect(host.querySelector('[data-pdf-page="2"] canvas')).not.toBeNull();
     await act(async () => button(".document-draw-toggle").click());
     expect(host.querySelector(".document-reader-annotation .document-export-pdf")).not.toBeNull();
     await act(async () => button(".document-draw-toggle").click());

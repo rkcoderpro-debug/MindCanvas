@@ -1,9 +1,13 @@
 import { PDFDocument } from "pdf-lib";
 import JSZip from "jszip";
 
-export async function samplePdf() {
+export async function samplePdf(pageCount = 2) {
   const pdf = await PDFDocument.create();
-  for (let page = 1; page <= 2; page++) pdf.addPage([595, 842]).drawText("MindCanvas QA page " + page, { x: 36, y: 760 });
+  for (let page = 1; page <= pageCount; page++) {
+    const landscape = pageCount > 2 && page % 2 === 0;
+    const sheet = pdf.addPage(landscape ? [842, 595] : [595, 842]);
+    sheet.drawText("MindCanvas QA page " + page, { x: 36, y: sheet.getHeight() - 82 });
+  }
   return pdf.saveAsBase64({ dataUri: true });
 }
 

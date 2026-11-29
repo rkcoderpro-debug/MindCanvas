@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import PdfPageCanvas, { pdfCanvasSize, PDF_PAGE_SCALE } from "./PdfPageCanvas";
 import { ChevronLeft, ChevronRight, Download, Eraser, FileSpreadsheet, FileText, Highlighter, Maximize2, Minimize2, Minus, PenLine, Plus, RotateCcw, RotateCw, X } from "lucide-react";
 import type { UploadedDocument, DocumentKind } from "../lib/documentStore";
 import { useLanguage } from "../lib/i18n";
@@ -20,6 +22,31 @@ type Point = { x: number; y: number };
 type Stroke = AnnotationStroke;
 type AnnotationMode = AnnotationTool | "eraser";
 type ActiveStroke = Stroke & { page: number };
+type PdfViewport = ReturnType<PDFPageProxy["getViewport"]>;
+type PdfAnchor = { page: number; offsetX: number; offsetY: number; fractionX: number; fractionY: number };
+
+const defaultPdfSize = { width: 804, height: 1137 };
+const limitPdfZoom = (zoom: number) => Math.max(.2, Math.min(4, zoom));
+
+function pdfPageAt(scroller: HTMLElement, y: number) {
+  let start = 0;
+  let end = scroller.children.length;
+  while (start + 1 < end) {
+    const middle = (start + end) >>> 1;
+    const shell = scroller.children[middle] as HTMLElement;
+    if (shell.offsetTop <= y) start = middle;
+    else end = middle;
+  }
+  return start + 1;
+}
+
+function getPdfAnchor(scroller: HTMLElement, page: number, x: number, y: number): PdfAnchor | null {
+  const shell = scroller.children[page - 1]?.getBoundingClientRect();
+  if (!shell?.width || !shell.height) return null;
+  const box = scroller.getBoundingClientRect();
+  return { page, offsetX: x - box.left, offsetY: y - box.top,
+    fractionX: (x - shell.left) / shell.width, fractionY: (y - shell.top) / shell.height };
+}
 
 type Props = { source: Source; owner?: string | null; embedded?: boolean; dedicated?: boolean; enableGuide?: boolean; readOnly?: boolean; reader?: { actions: ReaderAction[]; caption?: string }; onClose?: () => void; onReady?: (detail: ViewerReadyDetail) => void };
 
@@ -111,7 +138,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   }, [dedicated, embedded, enableGuide, kind, source.dataUrl, source.id, viewerSessionId]);
   const [page, setPage] = useState(1);
   const [pageCount, setPageCount] = useState(0);
-  const [pdf, setPdf] = useState<any>(null);
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [loading, setLoading] = useState(kind === "pdf");
   const [error, setError] = useState("");
   const [fullscreenMode, setFullscreenMode] = useState<"native" | "fallback" | null>(null);
@@ -126,18 +153,20 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   const [eraserSize, setEraserSize] = useState(20);
   const [manualPdfZoom, setPdfZoom] = useState(1);
   const [fitWidth, setFitWidth] = useState(Boolean(reader));
-  const [pageSize, setPageSize] = useState({ width: 0, height: 0 });
+  const [pdfViewports, setPdfViewports] = useState<Record<number, PdfViewport>>({});
   const [pdfBodyWidth, setPdfBodyWidth] = useState(0);
-  const fittedPdf = fitWidth && pageSize.width > 0 && pdfBodyWidth > 0;
-  const pdfZoom = fittedPdf ? Math.min(1, pdfBodyWidth / pageSize.width) : manualPdfZoom;
-  const [zoomOrigin, setPdfZoomOrigin] = useState<Point>({ x: 0, y: 0 });
-  const pdfZoomOrigin = fittedPdf ? { x: 0, y: 0 } : zoomOrigin;
+  const [visiblePages, setVisiblePages] = useState({ first: 1, last: 2 });
+  const fittedPdf = fitWidth && pdfBodyWidth > 0;
+  const pdfPageSize = (pageNumber: number) => pdfViewports[pageNumber] ?? pdfViewports[1] ?? defaultPdfSize;
+  const pageZoom = (width: number) => fittedPdf ? Math.min(1, pdfBodyWidth / width) : manualPdfZoom;
+  const pdfZoom = pageZoom(pdfPageSize(page).width);
   const [strokes, setStrokes] = useState<Record<number, Stroke[]>>({});
   const [historyRevision, setHistoryRevision] = useState(0);
-  const pageCanvas = useRef<HTMLCanvasElement>(null);
-  const annotationCanvas = useRef<HTMLCanvasElement>(null);
+  const annotationCanvases = useRef(new Map<number, HTMLCanvasElement>());
   const pdfBody = useRef<HTMLDivElement>(null);
-  const pdfPageShell = useRef<HTMLDivElement>(null);
+  const readingAnchor = useRef<PdfAnchor | null>(null);
+  const pendingZoomAnchor = useRef<PdfAnchor | null>(null);
+  const pageJump = useRef<{ page: number; top: number } | null>(null);
   const viewer = useRef<HTMLElement>(null);
   useReaderScrollBoundary(viewer, guardReaderScroll && isIOSDevice());
   const currentStroke = useRef<ActiveStroke | null>(null);
@@ -149,10 +178,9 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   const ctrlHeld = useRef(false);
   const spaceHeldRef = useRef(false);
   const heldAnnotationKeys = useRef<string[]>([]);
-  const pdfZoomGesture = useRef<{ pointerId: number; startY: number; startZoom: number; origin: Point } | null>(null);
+  const pdfZoomGesture = useRef<{ pointerId: number; startY: number; startZoom: number; anchor: PdfAnchor } | null>(null);
   const pdfPanGesture = useRef<{ pointerId: number; startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null);
   const annotationPointer = useRef<{ pointerId: number; page: number } | null>(null);
-  const dimensions = useRef<Record<number, { width: number; height: number; pdfWidth: number; pdfHeight: number }>>({});
   const pdfBytes = useMemo(() => kind === "pdf" ? bytesFromDataUrl(source.dataUrl) : null, [kind, source.dataUrl]);
   strokesRef.current = strokes;
   const effectiveAnnotationMode = heldAnnotationMode ?? annotationMode;
@@ -161,7 +189,11 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   useEffect(() => {
     if (kind !== "pdf" || !pdfBytes) return;
     let alive = true;
-    setLoading(true); setError(""); setPage(1); setPdf(null); setPageCount(0); setPageSize({ width: 0, height: 0 }); setFitWidth(Boolean(reader)); setPdfZoom(1); setPdfZoomOrigin({ x: 0, y: 0 });
+    let task: PDFDocumentLoadingTask | undefined;
+    setLoading(true); setError(""); setPage(1); setPdf(null); setPageCount(0); setPdfViewports({});
+    setFitWidth(Boolean(reader)); setPdfZoom(1); setVisiblePages({ first: 1, last: 2 });
+    readingAnchor.current = null; pendingZoomAnchor.current = null; pageJump.current = null;
+    if (pdfBody.current) pdfBody.current.scrollTop = pdfBody.current.scrollLeft = 0;
     strokesRef.current = {}; setStrokes({}); historyPast.current = []; historyFuture.current = []; setHistoryRevision(value => value + 1);
     currentStroke.current = null; activeEraser.current = null; eraserCursor.current = null;
     annotationPointer.current = null;
@@ -173,9 +205,14 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
       module.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       // Pass a copy because the worker may transfer (and detach) the input
       // buffer; exportPdf still needs the original bytes later.
-      return module.getDocument({ data: pdfBytes.slice() }).promise.then((document) => { if (alive) { setPdf(document); setPageCount(document.numPages); onReady?.({ sessionId: viewerSessionId, documentId: source.id, kind }); } });
+      task = module.getDocument({ data: pdfBytes.slice() });
+      return task.promise.then(document => {
+        if (!alive) return;
+        setPdf(document); setPageCount(document.numPages);
+        onReady?.({ sessionId: viewerSessionId, documentId: source.id, kind });
+      });
     }).catch((cause: unknown) => { if (alive) setError(cause instanceof Error ? cause.message : "Không thể mở PDF."); }).finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
+    return () => { alive = false; void task?.destroy?.().catch(() => {}); };
   }, [kind, pdfBytes, source.id, viewerSessionId, Boolean(reader)]);
 
   useEffect(() => {
@@ -194,24 +231,69 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   }, [kind, Boolean(reader)]);
 
   useEffect(() => {
-    if (loading || !pdf || kind !== "pdf" || !pageCanvas.current || !annotationCanvas.current) return;
-    let alive = true;
-    void pdf.getPage(page).then(async (pdfPage: any) => {
-      if (!alive || !pageCanvas.current || !annotationCanvas.current) return;
-      const viewport = pdfPage.getViewport({ scale: 1.35 });
-      setPageSize({ width: viewport.width, height: viewport.height });
-      const canvas = pageCanvas.current; const overlay = annotationCanvas.current;
-      const ratio = window.devicePixelRatio || 1;
-      canvas.width = viewport.width * ratio; canvas.height = viewport.height * ratio;
-      canvas.style.width = `${viewport.width}px`; canvas.style.height = `${viewport.height}px`;
-      overlay.width = viewport.width * ratio; overlay.height = viewport.height * ratio;
-      overlay.style.width = `${viewport.width}px`; overlay.style.height = `${viewport.height}px`;
-      dimensions.current[page] = { width: viewport.width, height: viewport.height, pdfWidth: pdfPage.view[2] - pdfPage.view[0], pdfHeight: pdfPage.view[3] - pdfPage.view[1] };
-      await pdfPage.render({ canvasContext: canvas.getContext("2d")!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined }).promise;
-      if (alive) redraw(page);
-    }).catch((cause: unknown) => { if (alive) setError(cause instanceof Error ? cause.message : "Không thể render trang PDF."); });
-    return () => { alive = false; };
-  }, [pdf, page, loading, kind]);
+    if (!pdf) return;
+    let active = true;
+    const measurePage = async (page: number) => {
+      try {
+        const source = await pdf.getPage(page);
+        return [page, source.getViewport({ scale: PDF_PAGE_SCALE })] as const;
+      } catch { return null; }
+    };
+    void (async () => {
+      // Measure the first page independently, then limit concurrent page requests.
+      for (let first = 1; active && first <= pdf.numPages;) {
+        const count = first === 1 ? 1 : Math.min(16, pdf.numPages - first + 1);
+        const measured = await Promise.all(Array.from({ length: count }, (_, index) => measurePage(first + index)));
+        if (!active) return;
+        setPdfViewports(current => ({ ...current, ...Object.fromEntries(measured.filter(item => item !== null)) }));
+        first += count;
+      }
+    })();
+    return () => { active = false; };
+  }, [pdf]);
+
+  const trackPdfScroll = (body: HTMLDivElement) => {
+    if (!body.clientHeight || !body.children.length) return;
+    const { scrollTop, clientHeight, scrollHeight } = body;
+    const offset = Math.min(24, clientHeight / 6);
+    const atEnd = scrollTop > 1 && scrollTop + clientHeight >= scrollHeight - 1;
+    const jump = pageJump.current;
+    if (jump && Math.abs(jump.top - scrollTop) > 1) pageJump.current = null;
+    const pageNumber = pageJump.current?.page ?? (atEnd ? pageCount : pdfPageAt(body, scrollTop + offset));
+    setPage(pageNumber);
+    const first = pdfPageAt(body, scrollTop - clientHeight / 2);
+    const last = Math.min(pageCount, pdfPageAt(body, scrollTop + clientHeight * 1.5) + 1);
+    setVisiblePages(previous => previous.first === first && previous.last === last ? previous : { first, last });
+    const box = body.getBoundingClientRect();
+    const anchor = getPdfAnchor(body, pageNumber, box.left + body.clientWidth / 2, box.top + offset);
+    if (anchor) anchor.fractionY = Math.min(1, Math.max(0, anchor.fractionY));
+    readingAnchor.current = anchor;
+  };
+
+  useLayoutEffect(() => {
+    const body = pdfBody.current;
+    if (!pdf || !body || loading || error) return;
+    const anchor = pendingZoomAnchor.current ?? readingAnchor.current;
+    pendingZoomAnchor.current = null;
+    const shell = anchor && body.children[anchor.page - 1]?.getBoundingClientRect();
+    if (anchor && shell) {
+      const box = body.getBoundingClientRect();
+      body.scrollTop += shell.top + shell.height * anchor.fractionY - box.top - anchor.offsetY;
+      body.scrollLeft = fittedPdf ? 0 : body.scrollLeft + shell.left + shell.width * anchor.fractionX - box.left - anchor.offsetX;
+    }
+    if (pageJump.current) pageJump.current.top = body.scrollTop;
+    trackPdfScroll(body);
+  }, [pdf, pdfViewports, pdfBodyWidth, manualPdfZoom, fitWidth, fullscreen, loading, error]);
+
+  const jumpPdfPage = (pageNumber: number) => {
+    const body = pdfBody.current;
+    const shell = body?.children[pageNumber - 1] as HTMLElement | undefined;
+    if (!body || !shell) return;
+    body.scrollTop = pageNumber === 1 ? 0 : shell.offsetTop;
+    pageJump.current = { page: pageNumber, top: body.scrollTop };
+    setPage(pageNumber);
+    trackPdfScroll(body);
+  };
 
   const drawStroke = (context: CanvasRenderingContext2D, stroke: Stroke) => {
     if (!stroke.points.length) return;
@@ -234,19 +316,18 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     context.restore();
   };
   const redraw = (targetPage = page) => {
-    const canvas = annotationCanvas.current; const context = canvas?.getContext("2d"); const size = dimensions.current[targetPage];
+    const canvas = annotationCanvases.current.get(targetPage); const context = canvas?.getContext("2d"); const size = pdfViewports[targetPage];
     if (!canvas || !context || !size) return;
-    const ratio = window.devicePixelRatio || 1;
     context.clearRect(0, 0, canvas.width, canvas.height);
-    context.save(); context.scale(ratio, ratio);
+    context.save(); context.scale(canvas.width / size.width, canvas.height / size.height);
     for (const stroke of strokesRef.current[targetPage] ?? []) drawStroke(context, stroke);
     const active = currentStroke.current;
     if (active?.page === targetPage && active.tool !== undefined) drawStroke(context, active);
-    if (effectiveAnnotationMode === "eraser" && targetPage === page && eraserCursor.current) {
+    if (effectiveAnnotationMode === "eraser" && activeEraser.current?.page === targetPage && eraserCursor.current) {
       context.save();
       context.strokeStyle = "rgba(239, 68, 68, .9)";
-      context.lineWidth = 1 / ratio;
-      context.setLineDash([4 / ratio, 3 / ratio]);
+      context.lineWidth = 1;
+      context.setLineDash([4, 3]);
       context.beginPath();
       context.arc(eraserCursor.current.x, eraserCursor.current.y, eraserSize / 2, 0, Math.PI * 2);
       context.stroke();
@@ -254,7 +335,9 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     }
     context.restore();
   };
-  useEffect(() => { redraw(); }, [strokes, page, annotationMode, historyRevision]);
+  useLayoutEffect(() => {
+    for (const pageNumber of annotationCanvases.current.keys()) redraw(pageNumber);
+  }, [strokes, annotationMode, historyRevision, visiblePages, pdfViewports, annotationActive]);
 
   const setStrokesImmediately = (next: Record<number, Stroke[]>) => {
     strokesRef.current = next;
@@ -267,10 +350,10 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     setStrokesImmediately(next);
     setHistoryRevision(value => value + 1);
   };
-  const pointFromEvent = (event: React.PointerEvent<HTMLCanvasElement>): Point => {
-    const rect = pdfPageShell.current?.getBoundingClientRect() ?? event.currentTarget.getBoundingClientRect();
-    const zoom = Math.max(.01, pdfZoom);
-    return { x: pdfZoomOrigin.x + (event.clientX - rect.left - pdfZoomOrigin.x) / zoom, y: pdfZoomOrigin.y + (event.clientY - rect.top - pdfZoomOrigin.y) / zoom };
+  const pointFromEvent = (event: React.PointerEvent<HTMLCanvasElement>, targetPage: number): Point => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const size = pdfViewports[targetPage];
+    return { x: (event.clientX - rect.left) * size.width / rect.width, y: (event.clientY - rect.top) * size.height / rect.height };
   };
   const applyEraser = (point: Point, targetPage: number) => {
     const active = activeEraser.current;
@@ -283,11 +366,12 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     setStrokesImmediately(next);
     redraw(targetPage);
   };
-  const beginStroke = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const beginStroke = (event: React.PointerEvent<HTMLCanvasElement>, page: number) => {
     if (!annotationActive || event.ctrlKey || event.metaKey || ctrlHeld.current || spaceHeldRef.current) return;
     if (event.isPrimary === false || (event.pointerType === "mouse" && event.button !== 0) || annotationPointer.current) return;
     annotationPointer.current = { pointerId: event.pointerId, page };
-    const point = pointFromEvent(event);
+    const point = pointFromEvent(event, page);
+    setPage(page);
     event.currentTarget.setPointerCapture?.(event.pointerId);
     if (effectiveAnnotationMode === "eraser") {
       activeEraser.current = { page, before: cloneAnnotationMap(strokesRef.current), changed: false };
@@ -302,7 +386,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   const moveStroke = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const activePointer = annotationPointer.current;
     if (!activePointer || !shouldHandleAnnotationMove(activePointer.pointerId, event.pointerId, event.buttons, event.pointerType)) return;
-    const point = pointFromEvent(event);
+    const point = pointFromEvent(event, activePointer.page);
     if (activeEraser.current) {
       eraserCursor.current = point;
       applyEraser(point, activeEraser.current.page);
@@ -318,7 +402,8 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     const activePointer = annotationPointer.current;
     if (!activePointer || (event && event.pointerId !== activePointer.pointerId)) return;
     annotationPointer.current = null;
-    if (annotationCanvas.current?.hasPointerCapture?.(activePointer.pointerId)) annotationCanvas.current.releasePointerCapture(activePointer.pointerId);
+    const canvas = annotationCanvases.current.get(activePointer.page);
+    if (canvas?.hasPointerCapture?.(activePointer.pointerId)) canvas.releasePointerCapture(activePointer.pointerId);
     const stroke = currentStroke.current;
     currentStroke.current = null;
     const eraser = activeEraser.current;
@@ -335,7 +420,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
       recordStrokes(next);
       emitGuideAction("pdf:draw", { documentId: source.id, viewerSessionId, kind });
     }
-    redraw(page);
+    redraw(activePointer.page);
   };
   useEffect(() => {
     if (kind !== "pdf") return;
@@ -348,7 +433,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
       window.removeEventListener("pointerup", finishFromWindow, true);
       window.removeEventListener("pointercancel", finishFromWindow, true);
     };
-  }, [kind, page]);
+  }, [kind, pdfViewports]);
   const clearPage = () => {
     const currentPage = strokesRef.current[page] ?? [];
     if (!currentPage.length) return;
@@ -378,13 +463,12 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest("button, input, label, .document-pager")) return;
     const body = pdfBody.current;
-    const shell = pdfPageShell.current;
-    if (!body || !shell) return;
+    if (!body || !body.children.length || loading || error) return;
     if (event.ctrlKey || event.metaKey || ctrlHeld.current) {
-      const rect = shell.getBoundingClientRect();
-      const origin = { x: pdfZoomOrigin.x + (event.clientX - rect.left - pdfZoomOrigin.x) / Math.max(.01, pdfZoom), y: pdfZoomOrigin.y + (event.clientY - rect.top - pdfZoomOrigin.y) / Math.max(.01, pdfZoom) };
-      pdfZoomGesture.current = { pointerId: event.pointerId, startY: event.clientY, startZoom: pdfZoom, origin };
-      setPdfZoom(pdfZoom); setFitWidth(false); setPdfZoomOrigin(origin);
+      const target = pdfPageAt(body, body.scrollTop + event.clientY - body.getBoundingClientRect().top);
+      const anchor = getPdfAnchor(body, target, event.clientX, event.clientY);
+      if (!anchor) return;
+      pdfZoomGesture.current = { pointerId: event.pointerId, startY: event.clientY, startZoom: pageZoom(pdfPageSize(target).width), anchor };
       body.setPointerCapture?.(event.pointerId);
       event.preventDefault();
       return;
@@ -401,8 +485,12 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     const panGesture = pdfPanGesture.current;
     if (!body) return;
     if (zoomGesture?.pointerId === event.pointerId) {
-      const nextZoom = Math.min(4, Math.max(.2, zoomGesture.startZoom * Math.exp((zoomGesture.startY - event.clientY) * .004)));
-      setPdfZoom(nextZoom);
+      const nextZoom = limitPdfZoom(zoomGesture.startZoom * Math.exp((zoomGesture.startY - event.clientY) * .004));
+      if (nextZoom !== manualPdfZoom || fitWidth) {
+        pendingZoomAnchor.current = zoomGesture.anchor;
+        setFitWidth(false);
+        setPdfZoom(nextZoom);
+      }
       event.preventDefault();
       return;
     }
@@ -418,25 +506,26 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     if (pdfPanGesture.current?.pointerId === event.pointerId) pdfPanGesture.current = null;
     if (body?.hasPointerCapture?.(event.pointerId)) body.releasePointerCapture(event.pointerId);
   };
-  const zoomPdfAt = (nextZoom: number, clientX: number, clientY: number) => {
-    const shell = pdfPageShell.current;
-    if (!shell) return;
-    const rect = shell.getBoundingClientRect();
-    const currentZoom = Math.max(.01, pdfZoom);
-    const origin = { x: pdfZoomOrigin.x + (clientX - rect.left - pdfZoomOrigin.x) / currentZoom, y: pdfZoomOrigin.y + (clientY - rect.top - pdfZoomOrigin.y) / currentZoom };
-    setFitWidth(false); setPdfZoomOrigin(origin);
-    setPdfZoom(Math.min(4, Math.max(.2, nextZoom)));
+  const zoomPdfAt = (factor: number, clientX: number, clientY: number) => {
+    const body = pdfBody.current;
+    if (!body || !pdf || loading || error) return;
+    const target = pdfPageAt(body, body.scrollTop + clientY - body.getBoundingClientRect().top);
+    const next = limitPdfZoom(pageZoom(pdfPageSize(target).width) * factor);
+    if (!fitWidth && next === manualPdfZoom) return;
+    pendingZoomAnchor.current = getPdfAnchor(body, target, clientX, clientY);
+    setFitWidth(false);
+    setPdfZoom(next);
   };
   const zoomPdfAtCenter = (factor: number) => {
     const body = pdfBody.current;
     if (!body) return;
     const rect = body.getBoundingClientRect();
-    zoomPdfAt(pdfZoom * factor, rect.left + body.clientWidth / 2, rect.top + body.clientHeight / 2);
+    zoomPdfAt(factor, rect.left + body.clientWidth / 2, rect.top + body.clientHeight / 2);
   };
   const zoomPdfWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    if (!(event.ctrlKey || event.metaKey) || !pdfPageShell.current) return;
+    if (!(event.ctrlKey || event.metaKey) || !pdf) return;
     event.preventDefault();
-    zoomPdfAt(pdfZoom * Math.exp(-event.deltaY * .0015), event.clientX, event.clientY);
+    zoomPdfAt(Math.exp(-event.deltaY * .0015), event.clientX, event.clientY);
   };
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -490,11 +579,15 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     try {
       const pdfDocument = await PDFDocument.load(pdfBytes);
       for (const [pageKey, pageStrokes] of Object.entries(strokes)) {
-        const pdfPage = pdfDocument.getPage(Number(pageKey) - 1); const size = dimensions.current[Number(pageKey)];
-        if (!size) continue;
+        const pdfPage = pdfDocument.getPage(Number(pageKey) - 1);
+        const viewport = pdfViewports[Number(pageKey)];
+        if (!viewport) continue;
         for (const stroke of pageStrokes) for (let index = 1; index < stroke.points.length; index += 1) {
           const from = stroke.points[index - 1], to = stroke.points[index], [r, g, b] = colorParts(stroke.color);
-          pdfPage.drawLine({ start: { x: from.x / size.width * size.pdfWidth, y: size.pdfHeight - from.y / size.height * size.pdfHeight }, end: { x: to.x / size.width * size.pdfWidth, y: size.pdfHeight - to.y / size.height * size.pdfHeight }, thickness: Math.max(.5, stroke.width / size.width * size.pdfWidth), color: rgb(r, g, b), opacity: stroke.tool === "highlight" ? .34 : 1 });
+          const [startX, startY] = viewport.convertToPdfPoint(from.x, from.y);
+          const [endX, endY] = viewport.convertToPdfPoint(to.x, to.y);
+          pdfPage.drawLine({ start: { x: startX, y: startY }, end: { x: endX, y: endY },
+            thickness: Math.max(.5, stroke.width / viewport.scale), color: rgb(r, g, b), opacity: stroke.tool === "highlight" ? .34 : 1 });
         }
       }
       const savedBytes = await pdfDocument.save();
@@ -573,9 +666,9 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     </button>
   );
   const pager = <div className="document-pager">
-    <button type="button" title={t("docxPreviousPage")} aria-label={t("docxPreviousPage")} disabled={page <= 1} onClick={() => setPage(value => value - 1)}><ChevronLeft size={17}/></button>
+    <button type="button" title={t("docxPreviousPage")} aria-label={t("docxPreviousPage")} disabled={page <= 1} onClick={() => jumpPdfPage(page - 1)}><ChevronLeft size={17}/></button>
     <span aria-live="polite">{reader ? t("docxPageCounter", { current: page, total: pageCount }) : `${page} / ${pageCount} · ${Math.round(pdfZoom * 100)}%`}</span>
-    <button type="button" title={t("docxNextPage")} aria-label={t("docxNextPage")} disabled={page >= pageCount} onClick={() => setPage(value => value + 1)}><ChevronRight size={17}/></button>
+    <button type="button" title={t("docxNextPage")} aria-label={t("docxNextPage")} disabled={page >= pageCount} onClick={() => jumpPdfPage(page + 1)}><ChevronRight size={17}/></button>
   </div>;
   const pencilLabel = fullscreen || dedicated ? t("drawOnPdf") : t("pdfDrawFullscreenOnly");
   const readerActions: ReaderAction[] = [
@@ -630,24 +723,38 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
         {exportControl}
       </div>}
       {kind === "pdf" ? (
-          <div className={reader ? "document-reader-pdf" : "document-legacy-pdf"}>
-          <div ref={pdfBody} className={`document-pdf-body ${spaceHeld ? "pdf-hand-active" : ""}`} onWheel={zoomPdfWheel} onPointerDown={beginPdfPointer} onPointerMove={movePdfPointer} onPointerUp={finishPdfPointer} onPointerCancel={finishPdfPointer} style={{ touchAction: annotationActive ? "none" : "auto" }}>
-          {loading && <div className="document-loading">Đang render PDF…</div>}
-          {error && <div className="document-error">{error}</div>}
-          {!loading && !error && (
-            <>
-              <div ref={pdfPageShell} className="pdf-page-shell" data-fit={fittedPdf || undefined}
-                style={fittedPdf ? { width: pageSize.width * pdfZoom, height: pageSize.height * pdfZoom } : undefined}>
-                <div className="pdf-page-stack" style={{ ...(fittedPdf && { width: pageSize.width, height: pageSize.height }), transform: `scale(${pdfZoom})`, transformOrigin: `${pdfZoomOrigin.x}px ${pdfZoomOrigin.y}px` }}>
-                <canvas ref={pageCanvas} />
-                <canvas ref={annotationCanvas} className={`pdf-annotation-canvas annotation-${effectiveAnnotationMode} ${annotationActive ? "annotation-active" : "annotation-inactive"}`} style={{ pointerEvents: annotationActive ? "auto" : "none" }} onPointerDown={beginStroke} onPointerMove={moveStroke} onPointerUp={finishStroke} onPointerCancel={finishStroke} onPointerLeave={() => { eraserCursor.current = null; redraw(page); }} />
-                </div>
-              </div>
-              {!reader && pager}
-            </>
-          )}
-        </div>
-        {reader && !loading && !error && pageCount > 0 && <footer className="document-reader-footer">{pager}</footer>}
+        <div className="document-reader-pdf">
+          <div ref={pdfBody} className={`document-pdf-body ${spaceHeld ? "pdf-hand-active" : ""}`}
+            tabIndex={0} role="region" aria-label={language === "vi" ? "Nội dung PDF" : "PDF pages"}
+            onScroll={event => { if (pdf && !loading && !error) trackPdfScroll(event.currentTarget); }}
+            onWheel={zoomPdfWheel} onPointerDown={beginPdfPointer} onPointerMove={movePdfPointer}
+            onPointerUp={finishPdfPointer} onPointerCancel={finishPdfPointer} style={{ touchAction: annotationActive ? "none" : "auto" }}>
+            {loading && <div className="document-loading">Đang render PDF…</div>}
+            {error && <div className="document-error">{error}</div>}
+            {pdf && !loading && !error && Array.from({ length: pageCount }, (_, index) => {
+              const pageNumber = index + 1;
+              const size = pdfPageSize(pageNumber);
+              const zoom = pageZoom(size.width);
+              const visible = (pageNumber >= visiblePages.first && pageNumber <= visiblePages.last) ||
+                pageNumber === annotationPointer.current?.page;
+              return <div key={pageNumber} className="pdf-page-shell" data-pdf-page={pageNumber} data-fit={fittedPdf || undefined}
+                style={{ width: size.width * zoom, height: size.height * zoom }}>
+                {visible && <PdfPageCanvas key={viewerSessionId} pdf={pdf} page={pageNumber}
+                  errorLabel={language === "vi" ? "Không thể hiển thị trang PDF này." : "Could not display this PDF page."}/>}
+                {visible && (annotationActive || strokes[pageNumber]?.length > 0) && pdfViewports[pageNumber] && <canvas
+                  ref={element => {
+                    if (element) annotationCanvases.current.set(pageNumber, element);
+                    else annotationCanvases.current.delete(pageNumber);
+                  }}
+                  {...pdfCanvasSize(size.width, size.height, 1)}
+                  className={`pdf-annotation-canvas annotation-${effectiveAnnotationMode} ${annotationActive ? "annotation-active" : "annotation-inactive"}`}
+                  aria-hidden="true" onPointerDown={event => beginStroke(event, pageNumber)}
+                  onPointerMove={moveStroke} onPointerUp={finishStroke} onPointerCancel={finishStroke}
+                  onPointerLeave={() => { eraserCursor.current = null; redraw(pageNumber); }}/>}
+              </div>;
+            })}
+          </div>
+          {!loading && !error && pageCount > 0 && <footer className="document-reader-footer">{pager}</footer>}
         </div>
       ) : kind === "docx" ? <DocxViewer dataUrl={source.dataUrl} onReady={() => onReady?.({ sessionId: viewerSessionId, documentId: source.id, kind })}/>
         : kind === "html" ? <StoredHtmlViewer source={source} owner={owner} onReady={() => onReady?.({ sessionId: viewerSessionId, documentId: source.id, kind })}/>

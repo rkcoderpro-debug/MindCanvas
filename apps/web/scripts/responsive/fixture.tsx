@@ -230,9 +230,11 @@ async function main() {
     return;
   }
   if (location.pathname === "/qa/pdf") {
-    const dataUrl = await samplePdf();
+    const manyPages = new URLSearchParams(location.search).has("many-pages");
+    const dataUrl = await samplePdf(manyPages ? 18 : 2);
     root.render(<LanguageProvider><main className="app-shell"><div className="main-area">
-      <DocumentViewer source={{ name: longName + ".pdf", kind: "pdf", mimeType: "application/pdf", dataUrl }} readOnly reader={{ actions: [] }}/>
+      <DocumentViewer source={{ name: longName + ".pdf", kind: "pdf", mimeType: "application/pdf", dataUrl }}
+        readOnly={!manyPages} dedicated={manyPages} reader={{ actions: [] }}/>
     </div></main></LanguageProvider>);
     return;
   }

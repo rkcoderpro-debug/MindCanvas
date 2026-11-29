@@ -202,9 +202,8 @@
 .reader-more-panel button.reader-action-danger, .reader-more-panel button.reader-action-danger svg { color: var(--danger); }
 .reader-more-panel button.reader-action-danger:hover { background: var(--danger-soft); color: var(--danger); }
 
-.document-legacy-pdf { display: contents; }
 .document-reader-pdf { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); flex: 1; min-height: 0; }
-.document-reader .document-pdf-body { padding: clamp(8px, 2vw, 20px); align-items: start; justify-items: safe center; }
+.document-reader .document-pdf-body { padding: clamp(8px, 2vw, 20px); }
 .document-reader-footer { display: grid; place-items: center; padding: 4px 8px; border-top: 1px solid var(--line); background: var(--surface-raised); }
 .document-reader-footer .document-pager { margin: 0; gap: 9px; }
 .document-reader-footer span { min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); }
