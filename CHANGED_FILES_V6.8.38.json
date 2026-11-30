@@ -1,0 +1,101 @@
+{
+  "version": "6.8.38",
+  "baseVersion": "6.8.36",
+  "compatibleBaseVersions": [
+    "6.8.36",
+    "6.8.37"
+  ],
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "eca6ffd3ee43c00d4e1b33f59c6a2ac314fb743d1a0c9c079f6611a66442e059"
+    },
+    {
+      "path": "apps/server/src/workspaceSharing.ts",
+      "bytes": 17104,
+      "sha256": "45e140ca022f4bc781cb145474b64158afcb3e376d5c955fe93a3b7840602dda"
+    },
+    {
+      "path": "apps/server/tests/workspaceSharing.test.ts",
+      "bytes": 5617,
+      "sha256": "655abaefc5211d256a47ea63a33f37978c922fc656658baf73f368d1814993d0"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "46a5b338426185ba48632a26428b1ac8d49b54c8b6ca865dfe1c096d840588e6"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 151893,
+      "sha256": "9237ebbdecef413fc9a4339e2d778d8dea82644a0ae037ff3b19fe76678e4b72"
+    },
+    {
+      "path": "apps/web/src/components/QuizModePanel.tsx",
+      "bytes": 1874,
+      "sha256": "49960f10e6a0195a20a54fc91c278ecf3bde9220b41bfee7f6bfd5e6205e0955"
+    },
+    {
+      "path": "apps/web/src/components/QuizPage.tsx",
+      "bytes": 14056,
+      "sha256": "9cd5d8529257531517be814a11e71eb93a2cbb7f858541b5393f1529979a0c72"
+    },
+    {
+      "path": "apps/web/src/components/SharedQuizSession.tsx",
+      "bytes": 5609,
+      "sha256": "94191760f7cd220fdc1450dfb0c69c423a59022c1fbd5350969940bfcb3899c6"
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceSharedPage.test.tsx",
+      "bytes": 11142,
+      "sha256": "eee777cb6bc76bdd1c7de6b8ffc9af1eb85b011b3f05bf1d2c90192ea8aa23bb"
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceSharedPage.tsx",
+      "bytes": 23975,
+      "sha256": "5feaf5c1b3c80aaaa4fa6af94dc3d4b48586574dbcbe4798bc7bc480579aebd2"
+    },
+    {
+      "path": "apps/web/src/components/workspaceSharing.css",
+      "bytes": 6404,
+      "sha256": "a6cb76987f35ee7a77405a9ca14e66be524a24e53d22a4b352799c1932e353a1"
+    },
+    {
+      "path": "apps/web/src/lib/htmlDocument.ts",
+      "bytes": 3326,
+      "sha256": "6d04ecb0625d6c521839b4b0b0d95c1e8c9c7032a26c7442773369ce971834c1"
+    },
+    {
+      "path": "apps/web/src/lib/quiz.ts",
+      "bytes": 9432,
+      "sha256": "d4abeba82b78c0358ff1d1134a03b7c8a864f0a2bc5f51c57b95229a2607aec7"
+    },
+    {
+      "path": "apps/web/src/lib/takenote.test.ts",
+      "bytes": 8224,
+      "sha256": "637ef55592fbe5e01934f4da5aebf82221a28d5cb2525201b22e783c472acf58"
+    },
+    {
+      "path": "apps/web/src/lib/workspaceSharing.ts",
+      "bytes": 8244,
+      "sha256": "17c2e81a2531ec17a874f566241f36cb7b7672a98e795188586de6501c21d401"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "c5b2d3c0577416c57adb01ff3168f871538f43d4d2de512cac217c740f80b20b"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "9566e7a6da5e2617813d2a886121202296ffe3b630f31c9682700a4682c4adae"
+    },
+    {
+      "path": "RELEASE_V6.8.38.md",
+      "bytes": 790,
+      "sha256": "6444fbb940d559c113777c0caf7c384fcfb421e708c72e9261120237642dc376"
+    }
+  ]
+}

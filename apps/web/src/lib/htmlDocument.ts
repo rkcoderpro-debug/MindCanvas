@@ -19,7 +19,13 @@ export function htmlSandboxDocument(value: string): string {
   const parsed = new DOMParser().parseFromString(value, "text/html");
   parsed.querySelectorAll("base,meta[http-equiv],iframe,object,embed,script[src],link").forEach(node => node.remove());
   parsed.querySelectorAll("form").forEach(node => node.replaceWith(...node.childNodes));
-  parsed.querySelectorAll("a").forEach(node => { if (!node.getAttribute("href")?.startsWith("#")) node.removeAttribute("href"); node.removeAttribute("target"); });
+  // A bare fragment in srcdoc resolves against the embedding page, not the document in the frame.
+  parsed.querySelectorAll("a,area").forEach(node => {
+    const href = node.getAttribute("href");
+    if (href?.startsWith("#")) node.setAttribute("href", `about:srcdoc${href}`);
+    else if (!href?.startsWith("about:srcdoc#")) node.removeAttribute("href");
+    node.removeAttribute("target");
+  });
   const policy = parsed.createElement("meta"); policy.httpEquiv = "Content-Security-Policy";
   policy.content = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
   parsed.head.prepend(policy);

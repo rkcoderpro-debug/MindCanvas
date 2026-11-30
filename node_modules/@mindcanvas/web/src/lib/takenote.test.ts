@@ -65,6 +65,18 @@ it("puts restrictive policy before imported scripts and removes navigation and e
   expect(parsed.querySelector("script")?.textContent).toContain("dataset.loaded");
   expect(() => validateHtmlDocument("plain text")).toThrow(); expect(() => validateHtmlDocument("<main></main>")).toThrow();
 });
+it("binds section links to the HTML iframe's own URL while stripping other link destinations", () => {
+  const html = `<main><a href="#m%E1%BB%A5c-1" target="_top"><span>Open section</span></a>
+    <a href="about:srcdoc#overview">Overview</a><a href="#">Top</a>
+    <map name="sections"><area href="#overview" alt="Overview"></map>
+    <a href="/workspace#overview">Workspace</a><a href="https://example.test/#overview">External</a></main>`;
+  const parsed = new DOMParser().parseFromString(htmlSandboxDocument(html), "text/html");
+  expect([...parsed.querySelectorAll("a[href],area[href]")].map(link => link.getAttribute("href")))
+    .toEqual(["about:srcdoc#m%E1%BB%A5c-1", "about:srcdoc#overview", "about:srcdoc#", "about:srcdoc#overview"]);
+  expect(parsed.querySelector("a[target]")).toBeNull();
+  expect(parsed.querySelector("base")).toBeNull();
+});
+
 it("encodes ChatGPT prompts exactly and falls back for long URLs; Gemini uses copy and open", () => {
   const prompt = "Tạo bài học\n$x^2$ & ? # / +";
   const result = manualProviderUrl("chatgpt", "https://chatgpt.com/", prompt);

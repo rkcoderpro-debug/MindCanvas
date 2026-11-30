@@ -32,9 +32,13 @@ const shareFixtureFiles = [
   { kind: "file", id: "33333333-3333-4333-8333-333333333336", title: "huong-dan-giai-cac-dang-vat-li-11.docx",
     mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes: Buffer.from(await sampleDocx(), "base64") },
 ];
-const htmlSharePreview = `<!doctype html><html lang="vi"><head><title>Sổ tay</title></head><body>
+const htmlSharePreview = process.env.MINDCANVAS_SHARED_HTML_FIXTURE
+  ? await readFile(process.env.MINDCANVAS_SHARED_HTML_FIXTURE, "utf8")
+  : `<!doctype html><html lang="vi"><head><title>Sổ tay</title></head><body>
+  <nav id="overview"><a href="#u5-inert">Mục điện phân</a><a href="#missing-section">Mục đã gỡ</a></nav>
   <h1>Sổ tay công thức</h1><button type="button" id="show-energy">Năng lượng</button>
   <section id="energy" hidden>Nội dung của thẻ Năng lượng</section>
+  <section style="margin-block:100vh" id="u5-inert">Điện cực trơ <a href="#overview">Tổng quan</a></section>
   <script id="mindcanvas-learning-hub" type="application/json">{
     "version":1,"title":"Sổ tay công thức","summary":"",
     "chapters":[{"id":"physics","title":"Vật lý","summary":"Công thức",
@@ -334,6 +338,66 @@ async function runChromium() {
       const outside = await evaluate("(() => {const main=document.querySelector('.main-area'); const end=main?.getBoundingClientRect().right??innerWidth; return [...(main??document.body).querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right > end+1).slice(0,6).map(e=>e.tagName+'.'+e.getAttribute('class'));})()");
       assert.fail(label + ": " + dimensions.join("/") + " " + JSON.stringify(outside));
     };
+
+    if (process.argv.includes("--html-navigation-only")) {
+      const ipad = appleProfiles.ipad;
+      await page("Emulation.setUserAgentOverride", { userAgent: ipad.userAgent, platform: ipad.platform });
+      await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+      await resize(1180, 820, false);
+      const shared = "/?view=shared#share=" + htmlShareToken;
+      const iframe = '.shared-document-reader .document-reader[data-document-kind="html"] iframe';
+      await open(shared, iframe);
+      let contextId;
+      for (let tries = 0; tries < 48; tries++) {
+        const { frameTree } = await page("Page.getFrameTree");
+        const child = frameTree.childFrames?.find(tree => tree.frame.url === "about:srcdoc");
+        if (child) {
+          const { executionContextId } = await page("Page.createIsolatedWorld", { frameId: child.frame.id, worldName: "HTML navigation QA" });
+          const result = await page("Runtime.evaluate", { contextId: executionContextId, returnByValue: true,
+            expression: "!!document.getElementById('u5-inert') && document.readyState === 'complete'" });
+          if (result.result.value) { contextId = executionContextId; break; }
+        }
+        await delay(45);
+      }
+      assert(contextId, "The HTML note loaded before interaction");
+      const inFrame = async expression => {
+        const result = await page("Runtime.evaluate", { contextId, expression, returnByValue: true });
+        if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+        return result.result.value;
+      };
+      await inFrame(`(() => {
+        document.body.dataset.qaSameDocument = "before-click";
+        [...document.querySelectorAll("a")].find(link => link.getAttribute("href")?.endsWith("#u5-inert")).click();
+      })()`);
+      // The frame must retain its existing document and use normal fragment navigation.
+      await delay(240);
+      assert.equal(await inFrame("document.body.dataset.qaSameDocument"), "before-click");
+      assert.equal(await inFrame("location.href"), "about:srcdoc#u5-inert");
+      assert(await inFrame("document.getElementById('u5-inert').matches(':target')"));
+      let sectionInView = false;
+      for (let tries = 0; tries < 30; tries++) {
+        sectionInView = await inFrame(`(() => {
+          const section = document.getElementById("u5-inert").getBoundingClientRect();
+          return section.top < innerHeight && section.bottom > 0;
+        })()`);
+        if (sectionInView) break;
+        await delay(50);
+      }
+      assert(sectionInView, "The referenced section scrolls into view");
+      const interactive = await inFrame(`(() => {
+        const control = document.getElementById("langToggle") ?? document.getElementById("show-energy");
+        control.click();
+        return document.body.classList.contains("english-only") || document.getElementById("energy")?.hidden === false;
+      })()`);
+      assert(interactive, "The note's existing controls still work after opening a section");
+      await inFrame(`[...document.querySelectorAll("a")].find(link => link.getAttribute("href")?.endsWith("#overview")).click()`);
+      assert.equal(await inFrame("location.href"), "about:srcdoc#overview");
+      assert(await inFrame("document.getElementById('overview').matches(':target')"));
+      assert.equal(await evaluate("location.hash"), "#share=" + htmlShareToken);
+      assert.equal(await evaluate(dom(iframe) + ".contentDocument === null"), true);
+      console.log("HTML section links scroll inside the shared preview without reloading or breaking the note's controls.");
+      return;
+    }
 
     if (process.argv.includes("--shared-quiz-only")) {
       const route = "/?view=shared#share=" + quizShareToken;
