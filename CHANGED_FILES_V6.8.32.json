@@ -1,0 +1,47 @@
+{
+  "version": "6.8.32",
+  "baseVersion": "6.8.31",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.32.md",
+      "bytes": 685,
+      "sha256": "08bd12d660fa963b19468b8ee19271fee4dc2f944ec19f3a2ed5f70009167884"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "1c75605f038dc9a0322136d1fed29c3089e4bd565fd2b8abddd33365efa6e714"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "bc11ab97341f13d92783320a89aa0a98134b40faa9ece99d0f62787de5b98bd1"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 117229,
+      "sha256": "3bbde550e07b94cd7196fef6fba2ecb499ad2bb2e85d0731bbd6265bfeeac620"
+    },
+    {
+      "path": "apps/web/src/components/ChatBubble.tsx",
+      "bytes": 5584,
+      "sha256": "52650f18cad011b568c4897129264e1f937a2ba4b122220f954527457f6695f7"
+    },
+    {
+      "path": "apps/web/src/components/chatBubble.css",
+      "bytes": 7272,
+      "sha256": "757e208fa931ec794353aa9652eb50b1901d0299f9f0c3d9f4b65ce27e880248"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "f8eda49d7736c6ce1ac626b0209f4f96e5a296a3cc417a85c16c328e5b18e286"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "7be00e62a6c36b10ecb4878bec5630bb47434121bd1a0c238c27c091de24efe5"
+    }
+  ]
+}

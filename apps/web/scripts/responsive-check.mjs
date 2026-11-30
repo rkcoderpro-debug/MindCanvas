@@ -511,6 +511,7 @@ async function runChromium() {
     const readerOnly = process.argv.includes("--reader-only");
     if (process.argv.includes("--chat-only")) {
       await checkChatClose();
+      await checkChatCloseDuringViewportChange();
       await checkChatKeyboard();
       return;
     }
@@ -552,6 +553,7 @@ async function runChromium() {
         await checkTopbar();
         await checkNavigationDock();
         await checkChatClose();
+        await checkChatCloseDuringViewportChange();
         await checkChatKeyboard();
         await checkLearningNavigation();
         await checkFolderLibrary();
@@ -603,6 +605,76 @@ async function runChromium() {
         }
       }
       console.log("Chat closes with one tap when the inbox changes into a conversation, and through repeated open/close at three sizes.");
+    }
+
+    async function checkChatCloseDuringViewportChange() {
+      for (const [width, height, touch] of [[1180, 820, false], [390, 780, true], [844, 390, true]]) {
+        await resize(width, height, touch);
+        await page("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 1 });
+        await open("/qa/chat", ".chat-bubble-toggle");
+        await click(".chat-bubble-toggle", touch);
+        await wait(dom(".connections-person") + "?.getClientRects().length");
+        await click(".connections-person", touch);
+        await click(".connections-composer textarea", touch);
+        await page("Input.insertText", { text: "Nháp khi đóng chat" });
+        const position = await evaluate(`(() => {
+          Object.defineProperties(visualViewport, {
+            height: { configurable: true, value: 210 },
+            offsetTop: { configurable: true, value: 100 },
+          });
+          visualViewport.dispatchEvent(new Event("resize"));
+          const button = ${dom(".chat-bubble-close")};
+          const rect = button.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        })()`);
+        const press = async () => touch
+          ? page("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [position] })
+          : page("Input.dispatchMouseEvent", { type: "mousePressed", ...position, button: "left", buttons: 1, clickCount: 1 });
+        assert(await evaluate(`document.querySelector(".chat-bubble-close").contains(document.elementFromPoint(${position.x}, ${position.y}))`));
+        await evaluate(`document.addEventListener("click", event => {
+          window.qaClickTargetedBackground = !event.target.closest(".chat-bubble-close");
+        }, { capture: true, once: true })`);
+        await press();
+        await evaluate(`(() => {
+          delete visualViewport.height;
+          delete visualViewport.offsetTop;
+          visualViewport.dispatchEvent(new Event("resize"));
+        })()`);
+        assert(await evaluate(`!document.querySelector(".chat-bubble-close").contains(document.elementFromPoint(${position.x}, ${position.y}))`),
+          "The close button moved away from the pointer while it was pressed");
+        if (touch) await page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        else await page("Input.dispatchMouseEvent", { type: "mouseReleased", ...position, button: "left", buttons: 0, clickCount: 1 });
+        await chatClosed();
+        assert(await evaluate("!window.qaClickTargetedBackground"), "Closing chat never taps the page underneath");
+        await click(".chat-bubble-toggle", touch);
+        await chatOpened();
+        assert.equal(await evaluate(dom(".connections-composer textarea") + ".value"), "Nháp khi đóng chat");
+        const point = await evaluate(`(() => {
+          const close = ${dom(".chat-bubble-close")};
+          const { x, y, width, height } = close.getBoundingClientRect();
+          const overlay = document.createElement("div");
+          overlay.className = "topbar-popover";
+          Object.assign(overlay.style, {
+            top: (y - 8) + "px", left: (x - 8) + "px", right: "auto",
+            inlineSize: (width + 16) + "px", blockSize: (height + 16) + "px",
+            pointerEvents: "auto",
+          });
+          document.body.append(overlay);
+          return { x: x + width / 2, y: y + height / 2 };
+        })()`);
+        assert(await evaluate(`document.querySelector(".chat-bubble-close").contains(document.elementFromPoint(${point.x}, ${point.y}))`),
+          "The close button remains clickable where it overlaps a topbar popover");
+        if (!touch) {
+          await page("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", buttons: 1, clickCount: 1 });
+          const moved = { x: point.x - 72, y: point.y + 46 };
+          await page("Input.dispatchMouseEvent", { type: "mouseMoved", ...moved, button: "left", buttons: 1 });
+          await page("Input.dispatchMouseEvent", { type: "mouseReleased", ...moved, button: "left", buttons: 0, clickCount: 1 });
+          await chatOpened();
+        }
+        await click(".chat-bubble-close", touch);
+        await chatClosed();
+      }
+      console.log("Chat close survives a viewport shift during a press and a floating control overlap. Dragging away preserves the open panel and reopening preserves the draft.");
     }
 
     async function checkChatKeyboard() {

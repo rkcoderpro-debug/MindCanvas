@@ -8,6 +8,8 @@
   justify-items: end;
   gap: .65rem;
 }
+/* Keep the open chat above ordinary floating controls. */
+.chat-bubble[data-open="true"] { z-index: 134; }
 .chat-bubble-toggle {
   position: relative;
   width: 3.3rem;
@@ -34,7 +36,7 @@
 .chat-bubble[hidden], .chat-bubble-panel[hidden], .chat-bubble[data-open="true"] > .chat-bubble-toggle { display: none !important; }
 .chat-bubble-panel > header { display: flex; align-items: center; padding: .35rem .75rem; border-bottom: 1px solid var(--line); }
 .chat-bubble-panel > header, .chat-bubble .connections-conversation > header { min-height: 55px; padding-inline-end: 56px; }
-.chat-bubble-panel > .chat-bubble-close { position: absolute; z-index: 3; inset-block-start: 5px; inset-inline-end: 6px; width: 44px; height: 44px; }
+.chat-bubble-panel > .chat-bubble-close { position: absolute; z-index: 4; inset-block-start: 5px; inset-inline-end: 6px; width: 44px; height: 44px; }
 .chat-bubble-panel > header h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1rem; }
 .chat-bubble-panel > header h2 svg { color: var(--accent); }
 .chat-bubble-panel:has(.connections-layout[data-thread-open="true"]) { grid-template-rows: minmax(0, 1fr); }

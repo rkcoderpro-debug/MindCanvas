@@ -24,6 +24,8 @@ export default function ChatBubble({ owner, request, onOpenShared, onOpenLink, s
   const panelId = useId();
   const lastRequest = useRef<number | undefined>(undefined);
   const returnFocus = useRef(false);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const closePress = useRef<{ id: number; x: number; y: number } | null>(null);
   const requestVersion = request?.version;
   const visible = open && !suspended;
   const label = vi ? "Tin nhắn" : "Messages";
@@ -45,6 +47,17 @@ export default function ChatBubble({ owner, request, onOpenShared, onOpenLink, s
     if (visible && dock.current) return observeVisualViewport(dock.current);
   }, [visible]);
 
+  useLayoutEffect(() => {
+    const button = closeButton.current;
+    if (!button) return;
+    const preventCompatibilityClick = (event: TouchEvent) => {
+      // A touch click can be sent to the page behind the button after the viewport moves.
+      if (closePress.current && event.cancelable) event.preventDefault();
+    };
+    button.addEventListener("touchstart", preventCompatibilityClick, { passive: false });
+    return () => button.removeEventListener("touchstart", preventCompatibilityClick);
+  }, []);
+
   const close = (focusLauncher = true) => {
     returnFocus.current = focusLauncher;
     setOpen(false);
@@ -61,7 +74,25 @@ export default function ChatBubble({ owner, request, onOpenShared, onOpenLink, s
       <header>
         <h2 id={`${panelId}-heading`} ref={heading} tabIndex={-1}><MessageCircle size={18} aria-hidden="true"/>{label}</h2>
       </header>
-      <button type="button" className="icon-button chat-bubble-close" onClick={() => close()}
+      <button type="button" className="icon-button chat-bubble-close" ref={closeButton}
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          // Keep the release on this button if the visual viewport moves under the pointer.
+          closePress.current = { id: event.pointerId, x: event.screenX, y: event.screenY };
+          if (event.nativeEvent.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
+        }}
+        onPointerUp={event => {
+          const press = closePress.current;
+          if (event.button === 0 && press?.id === event.pointerId &&
+            Math.hypot(event.screenX - press.x, event.screenY - press.y) <= 12) close();
+        }}
+        onPointerCancel={() => { closePress.current = null; }}
+        onClick={event => {
+          const press = closePress.current;
+          closePress.current = null;
+          if (event.detail > 0 && press && Math.hypot(event.screenX - press.x, event.screenY - press.y) > 12) return;
+          close();
+        }}
         onMouseDown={event => {
           // Keep the keyboard from shifting the panel before the click finishes.
           if (event.button === 0) event.preventDefault();
