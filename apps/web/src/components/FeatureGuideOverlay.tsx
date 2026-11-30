@@ -11,6 +11,7 @@ type CursorPlacement = { left: number; top: number; angle: number };
 
 type Props = {
   guide: GuideDefinition;
+  paused?: boolean;
   guideSessionId?: string | null;
   currentRoute?: string | null;
   practiceResourceId?: string | null;
@@ -150,7 +151,7 @@ function readStateReady(completion: Extract<GuideStepCompletion, { type: "state"
   return element.getAttribute(completion.attribute) === (completion.value ?? "true");
 }
 
-export default function FeatureGuideOverlay({ guide, guideSessionId = null, currentRoute = null, practiceResourceId = null, expectedDocumentId = null, expectedViewerSessionId = null, expectedDocumentKind = null, activeBoardId, onOpenPractice, onComplete, onSkip, onPracticeDecision }: Props) {
+export default function FeatureGuideOverlay({ guide, paused = false, guideSessionId = null, currentRoute = null, practiceResourceId = null, expectedDocumentId = null, expectedViewerSessionId = null, expectedDocumentKind = null, activeBoardId, onOpenPractice, onComplete, onSkip, onPracticeDecision }: Props) {
   const { language, t } = useLanguage();
   const [stepIndex, setStepIndex] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
@@ -223,6 +224,7 @@ export default function FeatureGuideOverlay({ guide, guideSessionId = null, curr
   }, [portal, practiceBoardMissing, step]);
 
   useLayoutEffect(() => {
+    if (paused) return;
     scrolledTool.current = null;
     setDecisionError("");
     measure();
@@ -238,7 +240,7 @@ export default function FeatureGuideOverlay({ guide, guideSessionId = null, curr
       window.visualViewport?.removeEventListener("resize", measure);
       window.visualViewport?.removeEventListener("scroll", measure);
     };
-  }, [measure]);
+  }, [measure, paused]);
 
   useEffect(() => {
     const node = panel.current;
@@ -250,6 +252,7 @@ export default function FeatureGuideOverlay({ guide, guideSessionId = null, curr
     };
   }, [portal]);
   useEffect(() => {
+    if (paused) return;
     const skipWithEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing) return;
       event.preventDefault();
@@ -258,7 +261,7 @@ export default function FeatureGuideOverlay({ guide, guideSessionId = null, curr
     };
     window.addEventListener("keydown", skipWithEscape, true);
     return () => window.removeEventListener("keydown", skipWithEscape, true);
-  }, [onSkip]);
+  }, [onSkip, paused]);
 
   // A practice checklist belongs to the current practice step. Actions from
   // earlier guided steps must never satisfy the final hands-on task.
@@ -411,7 +414,7 @@ export default function FeatureGuideOverlay({ guide, guideSessionId = null, curr
   const canGoBack = stepIndex > 0 && !(guide.steps[0]?.preparePractice
     ? !!practiceResourceId && stepIndex === 2 : guide.id === "workspace-navigation" && stepIndex >= 3);
 
-  const overlay = <div className="feature-guide-root" data-guide-id={guide.id} data-guide-step={stepIndex + 1} role="dialog" aria-modal="false" aria-label={title}>
+  const overlay = <div className="feature-guide-root" hidden={paused} data-guide-id={guide.id} data-guide-step={stepIndex + 1} role="dialog" aria-modal="false" aria-label={title}>
     {showBackdrop && <div className="feature-guide-backdrop" aria-hidden="true"/>}
     {showBackdrop && box && <div className="feature-guide-focus" data-spotlight="full-region" aria-hidden="true"
       style={{ left: box.left - 5, top: box.top - 5, width: box.width + 10, height: box.height + 10 }}/>}

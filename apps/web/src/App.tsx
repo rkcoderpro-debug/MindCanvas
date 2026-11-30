@@ -141,7 +141,7 @@ function filterFromLocation() {
   return route === FOLDER_ROOT ? "__manager" : route === FOLDER_LIBRARY ? "__documents" : route;
 }
 
-function Workspace({ user, authError, onClearAuthError }: { user: User | null; authError: string; onClearAuthError: () => void }) {
+export function Workspace({ user, authError, onClearAuthError }: { user: User | null; authError: string; onClearAuthError: () => void }) {
   const { t, language, setLanguage } = useLanguage(), { selectedTheme, setTheme } = useTheme(), ws = useWorkspace(user?.id ?? null), pwa = usePwaInstall();
   const iosDevice = isIOSDevice();
   const personalProfile = usePersonalProfile(user?.id ?? null);
@@ -152,6 +152,7 @@ function Workspace({ user, authError, onClearAuthError }: { user: User | null; a
     return () => { window.removeEventListener(PROFILE_ROUTE_EVENT, sync); window.removeEventListener("popstate", sync); };
   }, []);
   const [modal, setModal] = useState<"project" | "folder" | "move" | "settings" | "versions" | "sync" | "install" | "plans" | "share" | null>(null);
+  const [chatVisible, setChatVisible] = useState(false);
   const [chatRequest, setChatRequest] = useState<(ChatRequest & { owner: string }) | null>(null);
   const [notificationDestination, setNotificationDestination] = useState<{ tab: "connections" | "shared" | "classrooms"; peerId?: string; classId?: string; nonce: number } | null>(null);
   const [name, setName] = useState(""), [folder, setFolder] = useState(""), [filter, setFilter] = useState<string | null>(filterFromLocation), [folderAction, setFolderAction] = useState<{ folder: ProjectFolder; kind: "rename" | "delete" } | null>(null);
@@ -783,11 +784,11 @@ function Workspace({ user, authError, onClearAuthError }: { user: User | null; a
       <OnlineRoomSessionHost owner={user?.id ?? null}/>
       <PetCompanion inline={filter === "__learning" || filter === "__flashcards" || filter === "__lab"} visible={petVisible && !sharedDetail} owner={user?.id ?? null} active={Boolean(ws.board || filter === "__learning" || filter === "__flashcards" || filter === "__lab")} activityType={filter === "__flashcards" ? "flashcard" : filter === "__lab" ? "lab" : filter === "__learning" ? "quiz" : "workspace"}/>
       </main>
-    {user && <ChatBubble key={user.id} owner={user.id} request={chatRequest?.owner === user.id ? chatRequest : null} onOpenShared={openChatShared} onOpenLink={(token, trigger) => shared.open(workspaceShareUrl(token), "chat", trigger)} suspended={!!sharedDetail}/>}
+    {user && <ChatBubble key={`chat:${user.id}`} owner={user.id} request={chatRequest?.owner === user.id ? chatRequest : null} onOpenShared={openChatShared} onOpenLink={(token, trigger) => shared.open(workspaceShareUrl(token), "chat", trigger)} suspended={!!sharedDetail} onVisibilityChange={setChatVisible}/>}
     <input ref={fileInput} hidden type="file" accept=".json,.mindcanvas" onChange={e => void importFile(e.target.files?.[0])}/>
     <FloatingTimer visible={timerVisible}/>
     <PersonalMusicIsland/>
-    <FeatureGuideManager key={guideOwner ?? "guest"} ownerId={guideOwner} trigger={guideTrigger} autoplay={guideAutoplay} activeBoardId={ws.board?.id ?? null} manualGuideId={manualGuideId} onManualConsumed={() => setManualGuideId(null)} onOpenPractice={() => askName("project")} onPracticeDecision={decideCanvasPractice} blocked={focusMode || modal !== null || profileOpen || pageHelpOpen || mobileProjectMenuOpen}/>
+    <FeatureGuideManager key={`feature-guide:${guideOwner ?? "guest"}`} ownerId={guideOwner} trigger={guideTrigger} autoplay={guideAutoplay} activeBoardId={ws.board?.id ?? null} manualGuideId={manualGuideId} onManualConsumed={() => setManualGuideId(null)} onOpenPractice={() => askName("project")} onPracticeDecision={decideCanvasPractice} paused={chatVisible} blocked={focusMode || modal !== null || profileOpen || pageHelpOpen || mobileProjectMenuOpen}/>
     {pageHelpOpen && pageHelpScope && pageHelpUnlocked && <PageHelpPanel scope={pageHelpScope} onClose={() => setPageHelpOpen(false)} guideAutoplay={guideAutoplay} onGuideAutoplayChange={setGuideAutoplay}
       onRunGuide={pageHelpScope === "workspace" || pageHelpScope === "canvas" ? () => { setPageHelpOpen(false); runGuide(guideIdForHelpScope(pageHelpScope)); } : undefined}/>}
    {trialOpen && plusTrial && <PlusTrialPopup trial={plusTrial} working={trialWorking} activated={trialActivated} error={trialError} onActivate={() => void startTrial()} onClose={closeTrial}/>}

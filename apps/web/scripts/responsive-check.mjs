@@ -511,6 +511,7 @@ async function runChromium() {
     const readerOnly = process.argv.includes("--reader-only");
     if (process.argv.includes("--chat-only")) {
       await checkChatClose();
+      await checkChatAcrossLearningNavigation();
       await checkChatCloseDuringViewportChange();
       await checkChatKeyboard();
       return;
@@ -553,7 +554,8 @@ async function runChromium() {
         await checkTopbar();
         await checkNavigationDock();
         await checkChatClose();
-        await checkChatCloseDuringViewportChange();
+        await checkChatAcrossLearningNavigation();
+      await checkChatCloseDuringViewportChange();
         await checkChatKeyboard();
         await checkLearningNavigation();
         await checkFolderLibrary();
@@ -605,6 +607,70 @@ async function runChromium() {
         }
       }
       console.log("Chat closes with one tap when the inbox changes into a conversation, and through repeated open/close at three sizes.");
+    }
+
+    async function checkChatAcrossLearningNavigation() {
+      const chat = dom(".chat-bubble");
+      const composer = dom(".chat-bubble .connections-composer textarea");
+      const guide = dom('.feature-guide-root[data-guide-id="learning-hub"]');
+      const guideVisible = `Boolean(${guide}?.getClientRects().length)`;
+      const cases = [
+        [1366, 768, false, true],
+        [1024, 650, false, false],
+        [768, 820, false, false],
+        [390, 780, true, false],
+        [320, 568, true, false],
+      ];
+      for (const [width, height, touch, seenGuide] of cases) {
+        await resize(width, height, touch);
+        await page("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 1 });
+        await open("/qa/chat-learning" + (seenGuide ? "?seen" : ""), ".chat-bubble-toggle");
+        await click(".chat-bubble-toggle", touch);
+        await chatOpened();
+        await evaluate(`void (window.qaOriginalChat = ${chat})`);
+        const draft = "Nháp trước khi chuyển trang";
+        if (seenGuide) {
+          await wait(dom(".chat-bubble .connections-person") + "?.getClientRects().length");
+          await click(".chat-bubble .connections-person");
+          await click(".chat-bubble .connections-composer textarea");
+          await page("Input.insertText", { text: draft });
+        }
+
+        const enter = touch ? ".mobile-compact-nav > button:nth-child(3)" : ".nav-learning";
+        await click(enter, touch);
+        const onLearningPage = dom(".learning-space-home-content") + "?.getClientRects().length > 0";
+        await wait(onLearningPage, "Learning Space opens with chat still mounted");
+        await delay(900); // Allow time for the first-visit guide's normal launch.
+        await chatOpened();
+        assert(await evaluate(`${chat} === window.qaOriginalChat && document.querySelectorAll(".chat-bubble").length === 1`),
+          "Navigation must keep a single instance of the original chat");
+        assert.equal(await evaluate(guideVisible), false, "The guide must leave chat controls accessible");
+        if (seenGuide) assert.equal(await evaluate(`${composer}.value`), draft);
+
+        await click(".chat-bubble-close", touch);
+        await chatClosed();
+        assert(await evaluate(onLearningPage), "Closing chat must keep the current Learning Space page");
+        if (!seenGuide) await wait(guideVisible, "The deferred Learning Space guide starts after chat closes");
+
+        const step = await evaluate(`${guide}?.dataset.guideStep`);
+        await click(".chat-bubble-toggle", touch);
+        await chatOpened();
+        assert.equal(await evaluate(guideVisible), false, "Reopening chat hides the current guide step");
+        if (seenGuide) assert.equal(await evaluate(`${composer}.value`), draft);
+
+        if (touch) await click(".chat-bubble-close", true);
+        else {
+          await evaluate(dom(".chat-bubble-close") + ".focus()");
+          await page("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
+          await page("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+        }
+        await chatClosed();
+        if (!seenGuide) {
+          await wait(guideVisible, "The active Learning Space guide resumes");
+          assert.equal(await evaluate(`${guide}.dataset.guideStep`), step);
+        }
+      }
+      console.log("Workspace chat survives navigation to Learning Space and closes on five viewports. The draft and guide step are retained.");
     }
 
     async function checkChatCloseDuringViewportChange() {

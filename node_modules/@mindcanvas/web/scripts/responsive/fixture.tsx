@@ -6,7 +6,8 @@ import { CircleHelp, Crown, Focus, Gift, RefreshCw, Search } from "lucide-react"
 import NotificationBell from "../../src/components/NotificationBell";
 import TopbarProfile from "../../src/components/TopbarProfile";
 import { BackButton } from "../../src/components/PageNavigation";
-import App from "../../src/App";
+import App, { Workspace } from "../../src/App";
+import { MusicProvider } from "../../src/components/MusicPlayer";
 import ChatBubble from "../../src/components/ChatBubble";
 import Dialog from "../../src/components/Dialog";
 import DocumentViewer from "../../src/components/DocumentViewer";
@@ -20,7 +21,7 @@ import { newA4Layout, newA4Page } from "../../src/lib/a4Canvas";
 import { saveDocument } from "../../src/lib/documentStore";
 import { addFolder, cacheProject, waitForProjectCache, upsertFlashcardDeck, upsertFlashcard } from "../../src/lib/projectStore";
 import { createDeck, createFlashcard } from "../../src/lib/flashcards";
-import { finishGuide, GUIDE_DEFINITIONS } from "../../src/lib/featureGuides";
+import { finishGuide, GUIDE_CONTENT_VERSION, GUIDE_DEFINITIONS } from "../../src/lib/featureGuides";
 import { upsertQuizTest } from "../../src/lib/quizStore";
 import { musicStore } from "../../src/lib/musicStorage";
 import { saveStoredLab } from "../../src/lib/labStorage";
@@ -213,6 +214,19 @@ async function main() {
   }
   if (location.pathname === "/qa/topbar") {
     root.render(<LanguageProvider><TopbarFixture/></LanguageProvider>);
+    return;
+  }
+  if (location.pathname === "/qa/chat-learning") {
+    const key = `mindcanvas:feature-guides:${GUIDE_CONTENT_VERSION}:${profileUser.id}`;
+    localStorage.removeItem(key);
+    for (const guide of GUIDE_DEFINITIONS) {
+      if (guide.id !== "learning-hub" || new URLSearchParams(location.search).has("seen")) {
+        finishGuide(profileUser.id, guide.id, "skipped");
+      }
+    }
+    root.render(<LanguageProvider><MusicProvider owner={profileUser.id}>
+      <Workspace user={profileUser} authError="" onClearAuthError={() => {}}/>
+    </MusicProvider></LanguageProvider>);
     return;
   }
   if (location.pathname === "/qa/chat") {

@@ -9,10 +9,11 @@ import "./chatBubble.css";
 export type ChatRequest = { peerId: string; version: number };
 export const OpenChatContext = createContext<((peerId: string) => void) | undefined>(undefined);
 
-export default function ChatBubble({ owner, request, onOpenShared, onOpenLink, suspended = false }: {
+export default function ChatBubble({ owner, request, onOpenShared, onOpenLink, suspended = false, onVisibilityChange }: {
   owner: string; request: ChatRequest | null; onOpenShared: (item?: SharedLearningTarget, trigger?: HTMLElement) => void;
   onOpenLink?: (token: string, trigger: HTMLElement) => void;
   suspended?: boolean;
+  onVisibilityChange?: (visible: boolean) => void;
 }) {
   const { language } = useLanguage();
   const vi = language === "vi";
@@ -44,8 +45,9 @@ export default function ChatBubble({ owner, request, onOpenShared, onOpenLink, s
     returnFocus.current = false;
   }, [open]);
   useLayoutEffect(() => {
+    onVisibilityChange?.(visible);
     if (visible && dock.current) return observeVisualViewport(dock.current);
-  }, [visible]);
+  }, [onVisibilityChange, visible]);
 
   useLayoutEffect(() => {
     const button = closeButton.current;

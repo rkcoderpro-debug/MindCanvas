@@ -10,6 +10,7 @@ type Props = {
   onManualConsumed?: () => void;
   onPracticeDecision?: (decision: "keep" | "trash", resourceId: string) => void | Promise<void>;
   blocked?: boolean;
+  paused?: boolean;
   autoplay?: boolean;
   activeBoardId?: string | null;
   onOpenPractice?: () => void;
@@ -25,7 +26,7 @@ function isViewerMounted(context: ViewerContext) {
   );
 }
 
-export default function FeatureGuideManager({ ownerId, trigger = null, manualGuideId = null, onManualConsumed, onPracticeDecision, blocked = false, autoplay = true, activeBoardId, onOpenPractice }: Props) {
+export default function FeatureGuideManager({ ownerId, trigger = null, manualGuideId = null, onManualConsumed, onPracticeDecision, blocked = false, paused = false, autoplay = true, activeBoardId, onOpenPractice }: Props) {
   const [activeGuideId, setActiveGuideId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeManual, setActiveManual] = useState(false);
@@ -35,6 +36,7 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
   const [celebrationGuideId, setCelebrationGuideId] = useState<string | null>(null);
   const [practiceResourceId, setPracticeResourceId] = useState<string | null>(null);
   const manualConsumed = useRef<string | null>(null);
+  const canStart = !blocked && !paused;
   useEffect(() => () => { if (activeSessionId) endGuideSession(activeSessionId); }, [activeSessionId]);
 
   useEffect(() => {
@@ -71,7 +73,7 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
   }, [activeGuideId, activeManual]);
 
   useEffect(() => {
-    if (blocked || !requestedGuideId || activeGuideId || activeManual) return;
+    if (!canStart || !requestedGuideId || activeGuideId || activeManual) return;
     const guide = guideForId(requestedGuideId);
     setRequestedGuideId(null);
     const viewerContext = requestedViewerContext;
@@ -85,14 +87,14 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
     setPracticeResourceId(null);
     setActiveSessionId(sessionId);
     setActiveGuideId(guide.id);
-  }, [activeGuideId, activeManual, autoplay, blocked, ownerId, requestedGuideId, requestedViewerContext]);
+  }, [activeGuideId, activeManual, autoplay, canStart, ownerId, requestedGuideId, requestedViewerContext]);
 
   useEffect(() => {
     if (!manualGuideId) {
       manualConsumed.current = null;
       return;
     }
-    if (blocked || !manualGuideId || manualConsumed.current === manualGuideId) return;
+    if (!canStart || !manualGuideId || manualConsumed.current === manualGuideId) return;
     const guide = guideForId(manualGuideId);
     if (!guide) return;
     // An explicit Wiki launch is an opt-in replay, regardless of stored
@@ -133,10 +135,10 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
       }
     }, 60);
     return () => { settled = true; window.clearInterval(interval); };
-  }, [blocked, manualGuideId, onManualConsumed, ownerId, trigger]);
+  }, [canStart, manualGuideId, onManualConsumed, ownerId, trigger]);
 
   useEffect(() => {
-    if (!autoplay || blocked || manualGuideId || requestedGuideId || activeGuideId || activeManual || !trigger) return;
+    if (!autoplay || !canStart || manualGuideId || requestedGuideId || activeGuideId || activeManual || !trigger) return;
     const guide = guideForTrigger(trigger);
     if (!guide) return;
     const status = readGuideProgress(ownerId)[guide.id]?.status;
@@ -160,7 +162,7 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
     };
     timer = window.setTimeout(startWhenReady, 650);
     return () => window.clearTimeout(timer);
-  }, [activeGuideId, activeManual, autoplay, blocked, manualGuideId, ownerId, requestedGuideId, trigger]);
+  }, [activeGuideId, activeManual, autoplay, canStart, manualGuideId, ownerId, requestedGuideId, trigger]);
 
   const close = (status: "completed" | "skipped") => {
     if (!activeGuideId) return;
@@ -180,7 +182,7 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
   const celebrationGuide = guideForId(celebrationGuideId);
   if (!guide && !celebrationGuide) return null;
   return <>
-    {guide && <FeatureGuideOverlay key={activeSessionId} guide={guide} onOpenPractice={onOpenPractice} activeBoardId={activeBoardId} guideSessionId={activeSessionId} currentRoute={trigger} practiceResourceId={practiceResourceId} expectedDocumentId={activeViewerContext?.documentId ?? null} expectedViewerSessionId={activeViewerContext?.viewerSessionId ?? null} expectedDocumentKind={activeViewerContext?.kind ?? null} onPracticeDecision={onPracticeDecision} onComplete={() => close("completed")} onSkip={() => close("skipped")}/>} 
-    {celebrationGuide && <FeatureGuideCelebration guide={celebrationGuide} onClose={() => setCelebrationGuideId(null)}/>} 
+    {guide && <FeatureGuideOverlay key={activeSessionId} guide={guide} paused={paused} onOpenPractice={onOpenPractice} activeBoardId={activeBoardId} guideSessionId={activeSessionId} currentRoute={trigger} practiceResourceId={practiceResourceId} expectedDocumentId={activeViewerContext?.documentId ?? null} expectedViewerSessionId={activeViewerContext?.viewerSessionId ?? null} expectedDocumentKind={activeViewerContext?.kind ?? null} onPracticeDecision={onPracticeDecision} onComplete={() => close("completed")} onSkip={() => close("skipped")}/>} 
+    {celebrationGuide && !paused && <FeatureGuideCelebration guide={celebrationGuide} onClose={() => setCelebrationGuideId(null)}/>} 
   </>;
 }

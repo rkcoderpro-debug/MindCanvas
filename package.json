@@ -1,7 +1,7 @@
 {
   "name": "mindcanvas",
   "private": true,
-  "version": "6.8.32",
+  "version": "6.8.33",
   "workspaces": [
     "apps/*",
     "packages/*"
