@@ -20,9 +20,9 @@ function modeLabel(t: ReturnType<typeof useLanguage>["t"], mode: QuizMode) {
   return mode === "learn" ? t("quizModeLearn") : mode === "practice" ? t("quizModePractice") : mode === "exam" ? t("quizModeExam") : t("quizModeReview");
 }
 
-export default function QuizPage({ owner, store, accountPlan, onQuizCompleted }: { owner: string | null; store: QuizStore; accountPlan?: AccountPlan; onQuizCompleted?: (quizId: string) => Promise<void> }) {
+export default function QuizPage({ owner, store, accountPlan, onQuizCompleted, workspaceQuizId }: { workspaceQuizId?: string; owner: string | null; store: QuizStore; accountPlan?: AccountPlan; onQuizCompleted?: (quizId: string) => Promise<void> }) {
   const { t, language } = useLanguage();
-  const folderItems = store.quizzes.map(quiz => ({ id: quiz.id, title: quiz.title, cloud: quiz.source === "cloud" }));
+  const folderItems = (workspaceQuizId ? [] : store.quizzes).map(quiz => ({ id: quiz.id, title: quiz.title, cloud: quiz.source === "cloud" }));
   const studyFolders = useStudyFolders(owner, "quiz", folderItems.filter(item => item.cloud).map(item => item.id));
   const navigation = useLearningTool();
   const listScroll = useListScrollReturn(), learningActive = useLearningActive();
@@ -103,7 +103,7 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted }:
     const freeNavigation = activeReveal === "submit" || allowsQuizNavigation(currentMode);
     const feedbackVisible = immediateFeedback && answerRevealed;
     return <ActivityViewport ref={activityFocus} className="activity-screen activity-quiz" aria-label={activeQuiz.title}>
-      <PageNavigation quickActions back={<BackButton onClick={leaveQuiz}>{language === "vi" ? "Danh sách Quiz" : "Quiz list"}</BackButton>} title={activeQuiz.title}
+      <PageNavigation quickActions back={<BackButton onClick={leaveQuiz}>{workspaceQuizId ? (language === "vi" ? "Về Quiz" : "Back to Quiz") : (language === "vi" ? "Danh sách Quiz" : "Quiz list")}</BackButton>} title={activeQuiz.title}
         context={<><span>{modeLabel(t, currentMode)} · {t(activeReveal === "instant" ? "quizRevealInstant" : "quizRevealSubmit")}</span><b>{questionIndex + 1} / {activeQuiz.questions.length}</b>{currentMode === "exam" && !result && <strong className="quiz-exam-clock">{formatTimerTime(examSeconds, true)}</strong>}</>}
         actions={<WorkspaceShareButton item={{kind:"quiz",id:activeQuiz.id,title:activeQuiz.title}} friends={{plan:accountPlan}} available={!!owner && activeQuiz.source === "cloud"}/>}/>
       {result ? <div className="activity-content">
@@ -115,26 +115,28 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted }:
     </ActivityViewport>;
   }
 
-  const folderQuizzes = store.quizzes.filter(quiz => studyFolders.itemFolder(quiz.id) === studyFolders.folderId);
+  const folderQuizzes = store.quizzes.filter(quiz => workspaceQuizId
+    ? quiz.id === workspaceQuizId
+    : studyFolders.itemFolder(quiz.id) === studyFolders.folderId);
   const visibleQuizzes = quizFilter === "all" ? folderQuizzes : folderQuizzes.filter(quiz => quiz.savedFrom);
   const savedQuizCount = folderQuizzes.filter(quiz => quiz.savedFrom).length;
   const vi = language === "vi";
-  const listTitle = studyFolders.folderId ? (vi ? "Quiz trong thư mục" : "Quiz in this folder")
+  const listTitle = workspaceQuizId ? t("quiz") : studyFolders.folderId ? (vi ? "Quiz trong thư mục" : "Quiz in this folder")
     : (vi ? "Quiz ngoài thư mục" : "Quiz outside folders");
 
   return <section className="quiz-page">
-    <header className="quiz-heading">
+    {!workspaceQuizId && <><header className="quiz-heading">
       <div><h2>{t("quiz")}</h2><p>{t("quizHint")}</p></div>
       <button data-guide-target="quiz-create" className="primary-button" onClick={() => setDialog(true)}><FileUp size={17}/>{t("createQuiz")}</button>
     </header>
-    <StudyFolderControls store={studyFolders} items={folderItems} area="quiz" owner={owner} plan={accountPlan}/>
+    <StudyFolderControls store={studyFolders} items={folderItems} area="quiz" owner={owner} plan={accountPlan}/></>}
     <section className="quiz-library" aria-labelledby="quiz-library-heading">
       <div className="quiz-library-heading">
         <h3 id="quiz-library-heading">{listTitle}</h3>
-        <div className="learning-copy-filter" aria-label={vi ? "Lọc Quiz" : "Filter quizzes"}>
+        {!workspaceQuizId && <div className="learning-copy-filter" aria-label={vi ? "Lọc Quiz" : "Filter quizzes"}>
           <button aria-pressed={quizFilter === "all"} onClick={() => setQuizFilter("all")}>{vi ? "Tất cả" : "All"} <small>{folderQuizzes.length}</small></button>
           <button aria-pressed={quizFilter === "saved"} onClick={() => setQuizFilter("saved")}>{vi ? "Đã lưu" : "Saved"} <small>{savedQuizCount}</small></button>
-        </div>
+        </div>}
       </div>
       {store.error && <div className="flashcards-error" role="alert">
         <span>{store.error}</span><button className="icon-button" aria-label={t("close")} onClick={() => store.setError("")}><X size={15}/></button>
@@ -172,13 +174,13 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted }:
               {quiz.savedFrom && <small className="learning-copy-provenance">Bản lưu từ {quiz.savedFrom.ownerName} · {quiz.savedFrom.title}</small>}
             </div>
             <div className="quiz-card-actions">
-              <StudyFolderMoveButton store={studyFolders} item={quiz}/>
+              {!workspaceQuizId && <StudyFolderMoveButton store={studyFolders} item={quiz}/>}
               <WorkspaceShareButton item={{kind:"quiz",id:quiz.id,title:quiz.title}} friends={{plan:accountPlan}} available={!!owner && quiz.source === "cloud"} compact/>
               <button data-guide-target={quiz.id === createdQuizId ? "quiz-practice-open" : undefined} className="primary-button" onClick={() => {
                 startQuiz(quiz);
                 if (quiz.id === createdQuizId) emitGuideAction("quiz-guide:open");
               }}><Play size={16}/>{launchMode === "review" ? t("reviewQuiz") : t("startQuiz")}</button>
-              <button className="icon-button danger" aria-label={`${t("deleteQuiz")}: ${quiz.title}`} onClick={() => void store.removeQuiz(quiz)}><Trash2 size={16}/></button>
+              {!workspaceQuizId && <button className="icon-button danger" aria-label={`${t("deleteQuiz")}: ${quiz.title}`} onClick={() => void store.removeQuiz(quiz)}><Trash2 size={16}/></button>}
             </div>
           </article>;
         })}</div>

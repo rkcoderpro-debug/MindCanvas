@@ -80,15 +80,18 @@ function StorageBadge({ mode }: { mode: "cloud" | "local" }) {
   </span>;
 }
 
-export default function FlashcardsPage({ owner, projects, accountPlan, store }: { owner: string | null; projects: Project[]; accountPlan?: AccountPlan; store?: FlashcardStore }) {
+export default function FlashcardsPage({ owner, projects, accountPlan, store, workspaceDeckId }: { workspaceDeckId?: string; owner: string | null; projects: Project[]; accountPlan?: AccountPlan; store?: FlashcardStore }) {
   const { t, language } = useLanguage();
   const [outputLanguage, setOutputLanguage] = useContentLanguage("flashcards");
   const flashcardSourceFormId = useId();
   const navigation = useLearningTool();
   const listScroll = useListScrollReturn(), deckScroll = useListScrollReturn(), learningActive = useLearningActive();
   const backToCards = () => { if (panel !== "review") return; listScroll.restore(); setPanel("cards"); navigation?.back(); };
-  const localFlashcards = useFlashcards(owner);
+  const localFlashcards = useFlashcards(owner, !store);
   const flashcards = store ?? localFlashcards;
+  useEffect(() => {
+    if (workspaceDeckId) flashcards.setSelectedDeckId(workspaceDeckId);
+  }, [flashcards.setSelectedDeckId, workspaceDeckId]);
   const folderItems = flashcards.decks.map(deck => ({ id: deck.id, title: deck.name, cloud: deck.source === "cloud" }));
   const studyFolders = useStudyFolders(owner, "flashcard", folderItems.filter(item => item.cloud).map(item => item.id));
   const [panel, setPanel] = useState<"cards" | "review">("cards");
@@ -100,7 +103,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
   const [deckFilter, setDeckFilter] = useState<"all" | "saved">("all");
   const [deckQuery, setDeckQuery] = useState("");
   const [deckTotals, setDeckTotals] = useState<{ owner: string | null; items: Map<string, FlashcardDeckTotals> } | null>(null);
-  const libraryVisible = !navigation || !showDeck;
+  const libraryVisible = !workspaceDeckId && (!navigation || !showDeck);
   useEffect(() => {
     if (!learningActive || !libraryVisible || flashcards.loading || !flashcards.decks.length) return;
     let active = true;
@@ -448,15 +451,15 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
   const visibleDecks = flashcards.decks.filter(deck => studyFolders.itemFolder(deck.id) === studyFolders.folderId && (deckFilter === "all" || !!deck.savedFrom) && deckSearchKey(deck.name).includes(deckSearchKey(deckQuery)));
   const vi = language === "vi";
   const deckSearchLabel = vi ? "Tìm bộ thẻ" : "Search decks";
-  return <section className={`flashcards-page ${navigation ? deckOpened ? "deck-opened" : "deck-list-view" : ""}`}>
+  return <section className={`flashcards-page ${navigation || workspaceDeckId ? deckOpened ? "deck-opened" : "deck-list-view" : ""}`}>
     {navigation && <PageBack active={showDeck && panel !== "review"} onBack={backToDecks}>{t("flashcardDeckList")}</PageBack>}
-    <div className="flashcards-heading">
+    {!workspaceDeckId && <div className="flashcards-heading">
       <div><span className="eyebrow">STUDY TOOLS</span><h1>{t("flashcards")}</h1><p>{t("flashcardsHint")}</p></div>
       <div className="actions"><StorageBadge mode={flashcards.storageMode}/><button data-guide-target="flash-deck-new" className="primary-button" onClick={openCreateDeck}><Plus size={17}/>{t("newDeck")}</button></div>
-    </div>
+    </div>}
     {(flashcards.error || formError) && <div className="flashcards-error" role="alert"><span>{flashcards.error || formError}</span><button className="icon-button" aria-label={t("close")} onClick={() => { flashcards.setError(""); setFormError(""); }}><X size={16}/></button></div>}
     <div className="flashcards-layout">
-      <aside className="flashcards-decks">
+      {!workspaceDeckId && <aside className="flashcards-decks">
         <StudyFolderControls store={studyFolders} items={folderItems} area="flashcard" owner={owner} plan={accountPlan}/>
         <div className="deck-library-tools">
           <div className="learning-copy-filter compact" role="group" aria-label={vi ? "Lọc bộ thẻ" : "Filter decks"}><button type="button" aria-pressed={deckFilter === "all"} onClick={() => setDeckFilter("all")}>{vi ? "Tất cả" : "All"} <small>{flashcards.decks.length}</small></button><button type="button" aria-pressed={deckFilter === "saved"} onClick={() => setDeckFilter("saved")}>{vi ? "Đã lưu" : "Saved"} <small>{savedDeckCount}</small></button></div>
@@ -474,8 +477,8 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
             <button type="button" className="icon-button deck-action" title={t("renameDeck")} aria-label={`${t("renameDeck")}: ${deck.name}`} onClick={() => openRenameDeck(deck)}><Pencil size={15}/></button>
           </article>;
         })}</div> : <div className="flashcards-empty-small"><BookOpen size={26}/><span>{!flashcards.decks.length ? t("noDecks") : deckFilter === "saved" && !savedDeckCount ? (vi ? "Chưa có bộ thẻ nào được lưu từ mục chia sẻ." : "No decks saved from sharing yet.") : t("noResults")}</span></div>}
-      </aside>
-      <section className="flashcards-content" hidden={!deckOpened}>
+      </aside>}
+      <section className="flashcards-content" hidden={!deckOpened || (!!workspaceDeckId && flashcards.selectedDeckId !== workspaceDeckId)}>
         {!flashcards.selectedDeck ? <div className="flashcards-empty"><BookOpen size={48}/><h2>{t("chooseDeck")}</h2><p>{t("chooseDeckHint")}</p><button data-guide-target="flash-deck-new" className="primary-button" onClick={openCreateDeck}><Plus size={17}/>{t("newDeck")}</button></div> : <>
           <header className="flashcards-content-heading">
             <div><div className="flashcards-title-line"><BookOpen size={21}/><h2>{flashcards.selectedDeck.name}</h2></div>{flashcards.selectedDeck.savedFrom && <small className="learning-copy-provenance">Đã lưu từ {flashcards.selectedDeck.savedFrom.ownerName} · {flashcards.selectedDeck.savedFrom.title}</small>}<div className="flashcards-meta"><span>{t("cardCount", { count: flashcards.cards.length })}</span><span>·</span><span>{t("dueCount", { count: due.length })}</span>{flashcards.selectedDeck.projectId && <><span>·</span><span><FileText size={13}/>{availableProjects.find(project => project.id === flashcards.selectedDeck?.projectId)?.title ?? t("linkedProject")}</span></>}</div></div>

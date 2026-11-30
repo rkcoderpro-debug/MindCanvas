@@ -663,7 +663,7 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
     filesBrowse.current.set(key, browseState);
     return <div className="workspace-folder-browser">
       <WorkspaceFolderArea key={key} owner={user?.id ?? null} accountPlan={accountPlan} current={current} folders={ws.folders}
-        view={view} browseState={browseState} onView={next => {
+        view={view} browseState={browseState} includeLearning={!inLearning} projects={ws.projects} onView={next => {
           if (next === view) return;
           if (next === "folder") manageFolders();
           else openDocumentLibrary(next === "recent" ? FOLDER_RECENT : null);
@@ -671,7 +671,7 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
         repository={workspaceFiles} onOpenFile={openWorkspaceFile} documents={documents} onDocumentsChanged={refreshDocuments}
         onFolder={openFolder} onRoot={manageFolders} onNewFolder={() => askName("folder",current?.id ?? null)}
         onNewProject={() => askName("project")} onImportProject={() => fileInput.current?.click()}
-        projectList={(query, sort) => <FolderProjectList folderId={current?.id ?? null} projects={ws.projects} folders={ws.folders} loading={ws.loading}
+        projectList={(query, sort, listView) => <FolderProjectList folderId={listView === "folder" ? current?.id ?? null : undefined} onFolder={openFolder} projects={ws.projects} folders={ws.folders} loading={ws.loading}
           query={query} sort={sort} onOpen={project => void ws.open(project)} onManage={ws.manageProject} onDuplicate={ws.duplicateProject}
           onSignIn={!user && isSupabaseConfigured ? () => void auth() : undefined}
           prepareSharing={user ? async project => {

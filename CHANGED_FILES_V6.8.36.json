@@ -1,0 +1,102 @@
+{
+  "version": "6.8.36",
+  "baseVersion": "6.8.35",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "38ac3974d00c77335f69cfd92c062e23374c59ddd7445fe6a280e5de6050537e"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "ea15edac20aca837309eeee504badab5eabf79abf558579cd21c0191c6702366"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 144007,
+      "sha256": "e49b08aa569f1ee71ec5870168b738791696ce08f488075dc13cfbad58ebce23"
+    },
+    {
+      "path": "apps/web/scripts/responsive/fixture.tsx",
+      "bytes": 19070,
+      "sha256": "6f21bccf8d3c611561e92d0fc3c6f4e55470e9dfdf6186e58d08395cd5c2a16c"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "bytes": 78973,
+      "sha256": "2b2a88c02628e5053b277fbaa66304c28e18b4e4e5c7006c4109a237b6a6454b"
+    },
+    {
+      "path": "apps/web/src/components/FlashcardsPage.tsx",
+      "bytes": 59850,
+      "sha256": "ba87de6df6e29169742c0cbae3e7c695e0f52fc57b750d6b18bec2f48965ed8a"
+    },
+    {
+      "path": "apps/web/src/components/FolderProjectList.tsx",
+      "bytes": 7223,
+      "sha256": "73c7fde00f2607cc933d0e4f40bd3e644fac6a320716a372ff0534f78d21c8fc"
+    },
+    {
+      "path": "apps/web/src/components/QuizCreateDialog.tsx",
+      "bytes": 18980,
+      "sha256": "ca2cc00d510615d8b87f527938e56f99f6c8d398787bc3f0792a3aff06972b6d"
+    },
+    {
+      "path": "apps/web/src/components/QuizPage.tsx",
+      "bytes": 15256,
+      "sha256": "69e67dcfe2e8a7e52d8de17d586348634904a47d7b5a6a8d87c594479564e06c"
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceFolderArea.tsx",
+      "bytes": 32802,
+      "sha256": "9a567e036b1ea44df356234abe0720decf71738f931754410d8db8c9cd2fd578"
+    },
+    {
+      "path": "apps/web/src/components/workspaceFolders.css",
+      "bytes": 11365,
+      "sha256": "8b964386ac0d62650a211d95c5ddd0d41050e1ec7c609283eb025a1399463494"
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceLocation.tsx",
+      "bytes": 603,
+      "sha256": "b2e38d90c1b34c4d01921c1e19a602fa589b2a5d00e8d47a86e151d40113ff77"
+    },
+    {
+      "path": "apps/web/src/hooks/useFlashcards.ts",
+      "bytes": 18442,
+      "sha256": "a7cd104d1424dc9843bfb055ceef3af67d1b4d5c68db9f021cb06d42d23844fe"
+    },
+    {
+      "path": "apps/web/src/hooks/useQuizzes.ts",
+      "bytes": 3825,
+      "sha256": "6282b1ec676f3f00cb07bd5827cfdfe5b2e8e05d07ab3458abcd68b9df0adc8d"
+    },
+    {
+      "path": "apps/web/src/hooks/useWorkspaceLearningPlaces.ts",
+      "bytes": 4053,
+      "sha256": "e69a73c3a9c2752bb6f7a7fcd2550155bf4b255da570945ac5d2921bf08e2a48"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "c0cf91fb25237a526aa987cdaecc030915d1d9d48ea6c9ca0fec5bcb1d47f1d4"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "4415eaad763d103f478c5a2a692203154114f0fbf5ab587ef35f7f8beffaa752"
+    },
+    {
+      "path": "RELEASE_V6.8.36.md",
+      "bytes": 1373,
+      "sha256": "f7bc67604f16d522aa1295008402a5ac2c50f329aaa41aae1d2fe2594cef219c"
+    },
+    {
+      "path": "supabase/migrations/0050_workspace_learning_placements.sql",
+      "bytes": 3095,
+      "sha256": "fd7ed382a7bd0b358a5fd1abd0d218520d562162d5360dcc3354c29352b22720"
+    }
+  ]
+}

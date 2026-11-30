@@ -252,6 +252,34 @@ async function main() {
     </div></main></LanguageProvider>);
     return;
   }
+  if (location.pathname === "/qa/my-files-learning") {
+    saveGuideAutoplay(null, false);
+    if (!localStorage.getItem("mindcanvas:qa-workspace-learning")) {
+      const first = await addFolder(null, "Thư mục 1");
+      const second = await addFolder(null, "Thư mục 2", first.id);
+      const third = await addFolder(null, "Thư mục 3", second.id);
+      const pdf = await samplePdf();
+      await saveDocument(null, { name: "Bài đọc trong thư mục.pdf", kind: "pdf", mimeType: "application/pdf", dataUrl: pdf, size: pdf.length, folderId: third.id });
+      const project = { ...blankBoard("Project trong thư mục"), id: crypto.randomUUID() };
+      cacheProject(null, { board: project, id: project.id, title: project.title, updatedAt: project.updatedAt, folderId: third.id, pending: false });
+      await waitForProjectCache(null);
+      const deck = createDeck("Bộ thẻ có thư mục riêng");
+      await upsertFlashcardDeck(null, deck);
+      const quizId = crypto.randomUUID(), now = new Date().toISOString();
+      await upsertQuizTest(null, { id: quizId, title: "Quiz có thư mục riêng", description: "", sourceDocumentId: null, createdAt: now, updatedAt: now, source: "local",
+        questions: [{ id: "first", prompt: "2 + 2?", options: ["4", "5", "6", "7"], correctIndex: 0, explanation: "", sourcePage: null }],
+      });
+      for (const [kind, id] of [["quiz", quizId], ["flashcard", deck.id]]) {
+        const oldFolder = { id: crypto.randomUUID(), name: "Thư mục riêng " + kind, parentId: null };
+        localStorage.setItem(`mindcanvas:study-folders:v1:guest:${kind}`, JSON.stringify({
+          folders: [oldFolder], placements: { [id]: oldFolder.id }, pending: {},
+        }));
+      }
+      localStorage.setItem("mindcanvas:qa-workspace-learning", third.id);
+    }
+    root.render(<App/>);
+    return;
+  }
   if (location.pathname === "/qa/guide-workflows") {
     if (new URLSearchParams(location.search).has("guest")) {
       saveGuideAutoplay(null, false);

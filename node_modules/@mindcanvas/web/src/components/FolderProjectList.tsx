@@ -1,3 +1,4 @@
+import WorkspaceLocation from "./WorkspaceLocation";
 import { useState } from "react";
 import { FileText, MoreHorizontal, Share2, Trash2 } from "lucide-react";
 import { useLanguage } from "../lib/i18n";
@@ -8,7 +9,8 @@ import type { FileSort } from "./WorkspaceFolderArea";
 import { WorkspaceShareSettings } from "./WorkspaceShareDialog";
 
 type Props = {
-  folderId: string | null;
+  folderId: string | null | undefined;
+  onFolder?: (id: string) => void;
   projects: Project[];
   folders: ProjectFolder[];
   loading: boolean;
@@ -20,14 +22,14 @@ type Props = {
   prepareSharing?: (project: Project) => Promise<void>;
   onSignIn?: () => void;
 };
-export default function FolderProjectList({folderId,projects,folders,loading,query,sort,onOpen,onManage,onDuplicate,prepareSharing,onSignIn}: Props) {
+export default function FolderProjectList({folderId,projects,folders,loading,query,sort,onOpen,onFolder,onManage,onDuplicate,prepareSharing,onSignIn}: Props) {
   const {t,language} = useLanguage();
   const [action,setAction] = useState<{project: Project; kind: "rename" | "move" | "duplicate" | "delete"} | null>(null);
   const [sharing,setSharing] = useState<Project | null>(null);
   const [value,setValue] = useState("");
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
-  const list = projects.filter(p => !p.deletedAt && !p.shared && (p.folderId ?? null) === folderId &&
+  const list = projects.filter(p => !p.deletedAt && !p.shared && (folderId === undefined || (p.folderId ?? null) === folderId) &&
     p.title.toLocaleLowerCase().includes(query)).sort((a, b) => {
       const name = a.title.localeCompare(b.title, language, { numeric: true, sensitivity: "base" });
       if (sort === "name" || sort === "name-desc") return sort === "name" ? name : -name;
@@ -39,7 +41,7 @@ export default function FolderProjectList({folderId,projects,folders,loading,que
     if (!action || busy || (needsName && !value.trim())) return;
     setBusy(true); setError("");
     try {
-      if (action.kind === "duplicate") await onDuplicate(action.project,value.trim(),folderId);
+      if (action.kind === "duplicate") await onDuplicate(action.project,value.trim(),folderId === undefined ? action.project.folderId ?? null : folderId);
       else if (action.kind === "delete") await onManage(action.project, { deletedAt: new Date().toISOString() });
       else await onManage(action.project,action.kind === "move" ? {folderId:value || null} : {title:value.trim()});
       setAction(null);
@@ -50,10 +52,13 @@ export default function FolderProjectList({folderId,projects,folders,loading,que
     {loading ? <p role="status">{t("loading")}</p> : list.length === 0 ? <p className="files-no-projects">{language === "vi" ? "Không có project phù hợp." : "No matching projects."}</p> :
       <ul className="workspace-file-list">{list.map(project => <li key={project.id}>
         <FileText size={18} aria-hidden="true"/>
-        <button className="workspace-file-open workspace-file-name" type="button" onClick={() => onOpen(project)}>
+        <div className="files-row-body"><button className="workspace-file-open workspace-file-name" type="button" onClick={() => onOpen(project)}>
           <strong title={project.title}>{project.title}{(project.thumbnail?.format === "a4" || project.board?.a4) && <span className="project-a4-badge">A4</span>}</strong>
           <small>{new Date(project.updatedAt).toLocaleDateString(language === "vi" ? "vi-VN" : "en-US")}</small>
         </button>
+        {project.folderId && onFolder && <WorkspaceLocation names={folderAncestors(folders, project.folderId).map(folder => folder.name)}
+          onOpen={() => onFolder(project.folderId!)}/>}
+        </div>
         <span className="document-browse-type">Project</span>
         <details className="folder-more-menu">
           <summary className="icon-button" aria-label={`${t("projectActions")}: ${project.title}`}><MoreHorizontal size={17}/></summary>

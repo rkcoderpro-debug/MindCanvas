@@ -40,7 +40,7 @@ function readPromptLimit(raw: string, max: number) {
 }
 
 export default function QuizCreateDialog({ owner, store, accountPlan, open = true, onClose, onCreated }: {
-  owner: string | null; store: QuizStore; accountPlan?: AccountPlan; open?: boolean; onClose: () => void; onCreated?: (id: string) => void;
+  owner: string | null; store: QuizStore; accountPlan?: AccountPlan; open?: boolean; onClose: () => void; onCreated?: (id: string, source?: "local" | "cloud", title?: string) => void;
 }) {
   const { t, language } = useLanguage();
   const dialogId = useId();
@@ -189,7 +189,7 @@ export default function QuizCreateDialog({ owner, store, accountPlan, open = tru
         ? await store.createQuiz({ ...savable, sourceDocumentId: autoDraft?.sourceDocumentId })
         : await store.createStudioQuiz(savable, mode, saveIds.current[mode] ??= crypto.randomUUID());
       if (created) emitGuideAction("quiz-guide:save");
-      if (onCreated) onCreated(created?.id);
+      if (onCreated && created) onCreated(created.id, created.source, created.title);
       else onClose();
     } catch (err) {
       if (err instanceof QuizQuestionLimitError) {

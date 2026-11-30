@@ -38,7 +38,7 @@ import { listMyLearningCopySources } from "../lib/learningShare";
 
 export type FlashcardPatch = Partial<Pick<Flashcard, "front" | "back" | "sourcePage">>;
 
-export function useFlashcards(owner: string | null) {
+export function useFlashcards(owner: string | null, enabled = true) {
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   const [cards, setCards] = useState<Flashcard[]>([]);
@@ -62,6 +62,7 @@ export function useFlashcards(owner: string | null) {
   const streak = useMemo(() => computeStreak(studyDays, new Date(), activeStudyPlan?.id ?? null), [activeStudyPlan?.id, studyDays, today]);
 
   const refreshDecks = useCallback(async () => {
+    if (!enabled) return;
     setLoading(true);
     setError("");
     try {
@@ -78,11 +79,12 @@ export function useFlashcards(owner: string | null) {
     } finally {
       setLoading(false);
     }
-  }, [owner]);
+  }, [enabled, owner]);
 
   useEffect(() => { void refreshDecks(); }, [refreshDecks]);
 
   const refreshStudy = useCallback(async () => {
+    if (!enabled) return;
     setStudyLoading(true);
     try {
       const [plans, days] = await Promise.all([fetchStudyPlans(owner), fetchStudyDays(owner)]);
@@ -92,7 +94,7 @@ export function useFlashcards(owner: string | null) {
     } finally {
       setStudyLoading(false);
     }
-  }, [owner]);
+  }, [enabled, owner]);
 
   useEffect(() => { void refreshStudy(); }, [refreshStudy]);
 
@@ -116,9 +118,10 @@ export function useFlashcards(owner: string | null) {
     try {
       const source = await upsertFlashcardDeck(owner, deck);
       setStorageMode(source);
-      setDecks(items => [{ ...deck, source }, ...items]);
-      setSelectedDeckId(deck.id);
-      return deck;
+      const saved = { ...deck, source };
+      setDecks(items => [saved, ...items]);
+      setSelectedDeckId(saved.id);
+      return saved;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create deck.");
       throw err;

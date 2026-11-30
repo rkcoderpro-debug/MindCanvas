@@ -121,7 +121,7 @@
 .workspace-folder-area .document-library-list { display: block; }
 .files-row-body { flex: 1; min-width: 0; }
 .files-row-body > .workspace-file-open { width: 100%; }
-.files-row-body .files-location { padding: 0 3px 4px; justify-content: flex-start; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-row-body .files-location { padding: 0 3px 4px; justify-content: flex-start; display: flex; align-items: center; gap: .3em; max-width: 100%; white-space: nowrap; }
 .files-row-menu > div > button { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .workspace-library-box:not(:has([data-tool-tab="project"][aria-pressed="true"])) .files-no-projects,
 .workspace-library-box:has(.folder-project-list li) .files-empty { display: none; }
@@ -145,3 +145,7 @@
   .workspace-folder-area .folder-more-menu > summary { min-width: 44px; }
   .files-filters { align-items: flex-start; }
 }
+
+.files-location-parent, .files-location-leaf { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files-location-leaf { flex-shrink: 0; max-width: 70%; }
+.files-location-leaf:only-child { max-width: 100%; }

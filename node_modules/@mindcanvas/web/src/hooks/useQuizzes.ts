@@ -3,7 +3,7 @@ import { createQuizTest, type QuizAttempt, type QuizQuestion, type QuizTest } fr
 import { deleteQuizTest, fetchQuizAttempts, fetchQuizTests, recordQuizAttempt, saveQuizStudio, upsertQuizTest } from "../lib/quizStore";
 import { listMyLearningCopySources } from "../lib/learningShare";
 
-export function useQuizzes(owner: string | null) {
+export function useQuizzes(owner: string | null, enabled = true) {
   const [quizzes, setQuizzes] = useState<QuizTest[]>([]);
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [loading, setLoading] = useState(true);
@@ -12,6 +12,7 @@ export function useQuizzes(owner: string | null) {
   const [source, setSource] = useState<"cloud" | "local">(owner ? "cloud" : "local");
 
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     setLoading(true);
     setError("");
     try {
@@ -28,7 +29,7 @@ export function useQuizzes(owner: string | null) {
     } finally {
       setLoading(false);
     }
-  }, [owner]);
+  }, [enabled, owner]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 

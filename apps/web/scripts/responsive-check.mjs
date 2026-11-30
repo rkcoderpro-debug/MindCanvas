@@ -313,6 +313,111 @@ async function runChromium() {
       assert.fail(label + ": " + dimensions.join("/") + " " + JSON.stringify(outside));
     };
 
+    if (process.argv.includes("--my-files-learning-only")) {
+      const rootPath = "/qa/my-files-learning?folders=all";
+      const row = '.workspace-file-open[data-workspace-study-kind=';
+      const filter = kind => `.workspace-folder-area [data-tool-tab="${kind}"]`;
+      const readPath = selector => `${dom(selector)}?.closest("li")?.querySelector(".files-location")?.getAttribute("title")`;
+      const chain = "Thư mục 1 › Thư mục 2 › Thư mục 3";
+      const named = async (selector, title) => {
+        const found = await evaluate(`(() => {
+          const item = [...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.textContent.trim() === ${JSON.stringify(title)});
+          if (!item) return false;
+          item.dataset.qaFilesTarget = "1";
+          return true;
+        })()`);
+        assert(found, title);
+        try { await click('[data-qa-files-target="1"]'); }
+        finally { await evaluate('document.querySelector("[data-qa-files-target]")?.removeAttribute("data-qa-files-target")'); }
+      };
+      const type = async (selector, value) => {
+        await click(selector);
+        await page("Input.insertText", { text: value });
+      };
+      await resize(1366, 850);
+      await open(rootPath, ".workspace-folder-area");
+      await click(filter("flashcard"));
+      await wait(`${dom(row + '"flashcard"]')}?.textContent.includes("Bộ thẻ có thư mục riêng")`, "Existing flashcard deck appears at root");
+      assert.equal(await evaluate(`Boolean(${readPath(row + '"flashcard"]')})`), false);
+      await click(filter("quiz"));
+      const quiz = row + '"quiz"]';
+      await wait(`${dom(quiz)}?.textContent.includes("Quiz có thư mục riêng")`, "Existing quiz appears at root");
+      assert.equal(await evaluate(`Boolean(${readPath(quiz)})`), false);
+      assert(!await evaluate('document.querySelector(".workspace-folder-area").textContent.includes("Thư mục riêng quiz")'));
+      await type(".workspace-file-search input", "Quiz có");
+      await click(quiz);
+      await wait(`${dom(".quiz-test-card")}?.textContent.includes("Quiz có thư mục riêng")`, "Opens only the chosen quiz");
+      await click(".quiz-test-card .primary-button");
+      await wait(`${dom(".activity-quiz")}?.getAttribute("aria-label") === "Quiz có thư mục riêng"`, "Quiz runner opens");
+      await click(".activity-quiz .page-back-button");
+      await click(".topbar .shell-back");
+      await wait(`${dom(filter("quiz"))}?.getAttribute("aria-pressed") === "true" && ${dom(".workspace-file-search input")}?.value === "Quiz có"`, "Back restores search and filter");
+      await click('.workspace-file-list li:has(' + quiz + ') .files-row-menu summary');
+      await click(".workspace-file-list .files-row-menu[open] button");
+      await click(".workspace-move-study .folder-tree-trigger");
+      await click('.workspace-move-study [aria-label="Mở rộng Thư mục 1"]');
+      await click('.workspace-move-study [aria-label="Mở rộng Thư mục 2"]');
+      await named(".workspace-move-study .folder-tree-choice", "Thư mục 3");
+      await click(".workspace-move-study footer .primary-button");
+      await wait(`!${dom(".workspace-move-study")} && !${dom(quiz)}`, "Moved quiz leaves root results");
+      await click(".manager-documents");
+      await wait(`${dom(".workspace-folder-area")}?.dataset.guideFilesView === "all"`, "All documents");
+      await click(filter("quiz"));
+      await wait(`${readPath(quiz)} === ${JSON.stringify(chain)}`, "The aggregate list shows the three-level quiz path").catch(async cause => {
+        const details = await evaluate(`({ path: ${readPath(quiz)}, saved: localStorage.getItem("mindcanvas:workspace-learning-places:v1:guest"), list: document.querySelector(".workspace-file-list")?.textContent })`);
+        throw new Error(JSON.stringify(details), { cause });
+      });
+      const studyScopes = await evaluate(`["quiz","flashcard"].map(kind => localStorage.getItem("mindcanvas:study-folders:v1:guest:" + kind))`);
+      assert(studyScopes.every(value => JSON.parse(value).folders.length === 1));
+      assert(Object.keys(JSON.parse(studyScopes[0]).placements).length === 1);
+      assert(Object.keys(JSON.parse(studyScopes[1]).placements).length === 1);
+
+      await click(filter("pdf"));
+      const pdf = '.workspace-file-open[data-document-kind="pdf"]';
+      await wait(`${readPath(pdf)} === ${JSON.stringify(chain)}`, "PDF path is shown too");
+      await click(filter("project"));
+      await wait(`${readPath(".folder-project-list .workspace-file-open")} === ${JSON.stringify(chain)}`, "Project path is shown too");
+      const nestedId = await evaluate('localStorage.getItem("mindcanvas:qa-workspace-learning")');
+      const nested = `/qa/my-files-learning?folders=${nestedId}`;
+      await open(nested, ".workspace-folder-area");
+      await click(".files-new-menu > summary");
+      await click('[data-workspace-create-study="flashcard"]');
+      await type(".workspace-new-flashcard input", "Bộ thẻ tạo trong Tệp");
+      await click(".workspace-new-flashcard button[type=submit]");
+      const flashcard = row + '"flashcard"]';
+      await wait(`${dom(flashcard)}?.textContent.includes("Bộ thẻ tạo trong Tệp") && ${readPath(flashcard)} === ${JSON.stringify(chain)}`, "A new deck appears in the current nested folder");
+      await click(flashcard);
+      await wait(`${dom(".flashcards-content-heading h2")}?.textContent === "Bộ thẻ tạo trong Tệp"`, "Open the new deck directly");
+      await page("Page.getNavigationHistory").then(history => page("Page.navigateToHistoryEntry", { entryId: history.entries[history.currentIndex - 1].id }));
+      await wait(`!!${dom(flashcard)}`, "Browser Back restores the folder");
+
+      await click(".files-new-menu > summary");
+      await click('[data-workspace-create-study="quiz"]');
+      const quizDialog = ".quiz-studio-dialog";
+      await wait(`!!${dom(quizDialog + " .quiz-preview-form")}`, "Reuse the Quiz creator");
+      await type(quizDialog + " .quiz-preview-form input", "Quiz tạo trong Tệp");
+      await type(quizDialog + " .quiz-editor-question-fields textarea", "2 + 3?");
+      for (let index = 0; index < 4; index++) {
+        await type(`${quizDialog} .quiz-option-draft:nth-child(${index + 1}) textarea`, String(index + 5));
+      }
+      await evaluate(`(() => {
+        const select = ${dom(quizDialog + " .quiz-preview-form select")};
+        select.value = "0";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      await wait(`${dom('[data-guide-target="quiz-save"]')} && !${dom('[data-guide-target="quiz-save"]')}.disabled`, "Quiz is ready to save");
+      await click('[data-guide-target="quiz-save"]');
+      await wait(`[...document.querySelectorAll('button[data-workspace-study-kind="quiz"]')].some(el => el.textContent.includes("Quiz tạo trong Tệp"))`, "New Quiz is placed in the nested folder");
+
+      await open(nested, ".workspace-folder-area");
+      await click(filter("flashcard"));
+      await wait(`${readPath(flashcard)} === ${JSON.stringify(chain)}`, "Placement survives reload");
+      await resize(390, 780, true);
+      await wait('document.documentElement.scrollWidth <= innerWidth + 1', "File paths do not widen mobile layout");
+      console.log("My files passed Quiz and Flashcard creation, move, direct open, Back, filtering, nested paths, mobile width and reload.");
+      return;
+    }
+
     if (process.argv.includes("--guide-workflows")) {
       const guide = ".feature-guide-root";
       const next = ".feature-guide-next";
