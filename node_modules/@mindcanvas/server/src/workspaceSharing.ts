@@ -126,6 +126,19 @@ workspaceSharing.post("/submit",optionalUser,route(async(req,res)=>{
   const input=accessSchema.extend({revision:plain(64),answers:z.array(z.number().int().min(0).max(3).nullable()).max(100)}).parse(req.body);
   res.json(await rpc("ws_share_read",{...actors(req,input.token),p_kind:input.kind,p_id:input.id,p_op:"submit",p_payload:{revision:input.revision,answers:input.answers}}));
 }));
+workspaceSharing.post("/quiz-feedback",optionalUser,route(async(req,res)=>{
+  const input=accessSchema.extend({
+    kind:z.literal("quiz"),revision:plain(64),questionIndex:z.number().int().min(0),
+    questionCount:z.number().int().min(1).max(100),answer:z.number().int().min(0).max(3),
+  }).refine(value=>value.questionIndex<value.questionCount).parse(req.body);
+  // The existing grading RPC verifies the grant and revision without recording an attempt.
+  const answers=Array<number|null>(input.questionCount).fill(null);
+  answers[input.questionIndex]=input.answer;
+  const result=await rpc<{answers:Array<{correct:number;explanation?:string}>}>("ws_share_read",{
+    ...actors(req,input.token),p_kind:"quiz",p_id:input.id,p_op:"submit",p_payload:{revision:input.revision,answers},
+  });
+  res.json(result.answers[input.questionIndex]);
+}));
 workspaceSharing.post("/invite",requireUser,route(async(req,res)=>{
   const {token}=z.object({token:tokenSchema}).strict().parse(req.body);
   const {url}=mailConfig();

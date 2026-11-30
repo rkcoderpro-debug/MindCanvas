@@ -6,19 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { ClipboardList, FileUp, Play, Trash2, X } from "lucide-react";
 import type { AccountPlan } from "../lib/account";
 import { useLanguage } from "../lib/i18n";
-import { allowsQuizNavigation, prepareQuizQuestions, scoreQuiz, type QuizMode, type QuizOrder, type QuizTest } from "../lib/quiz";
+import { allowsQuizNavigation, prepareQuizQuestions, quizExamDuration, scoreQuiz, type QuizAnswerReveal, type QuizMode, type QuizOrder, type QuizTest } from "../lib/quiz";
 import { formatTimerTime } from "../lib/timer";
 import type { QuizStore } from "../hooks/useQuizzes";
 import { ActivityViewport, BackButton, PageNavigation, useActivityFocus, useListScrollReturn } from "./PageNavigation";
 import QuizRunner, { QuizResult } from "./QuizRunner";
 import QuizCreateDialog from "./QuizCreateDialog";
+import QuizModePanel, { quizModeLabel } from "./QuizModePanel";
 import { emitGuideAction } from "../lib/featureGuides";
-
-type AnswerReveal = "instant" | "submit";
-
-function modeLabel(t: ReturnType<typeof useLanguage>["t"], mode: QuizMode) {
-  return mode === "learn" ? t("quizModeLearn") : mode === "practice" ? t("quizModePractice") : mode === "exam" ? t("quizModeExam") : t("quizModeReview");
-}
 
 export default function QuizPage({ owner, store, accountPlan, onQuizCompleted, workspaceQuizId }: { workspaceQuizId?: string; owner: string | null; store: QuizStore; accountPlan?: AccountPlan; onQuizCompleted?: (quizId: string) => Promise<void> }) {
   const { t, language } = useLanguage();
@@ -36,10 +31,10 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted, w
   const [activeQuiz, setActiveQuiz] = useState<QuizTest | null>(null);
   const [activeMode, setActiveMode] = useState<QuizMode | null>(null);
   const [activeOrder, setActiveOrder] = useState<QuizOrder>("sequential");
-  const [activeReveal, setActiveReveal] = useState<AnswerReveal>("instant");
+  const [activeReveal, setActiveReveal] = useState<QuizAnswerReveal>("instant");
   const [launchMode, setLaunchMode] = useState<QuizMode>("learn");
   const [launchOrder, setLaunchOrder] = useState<QuizOrder>("sequential");
-  const [launchReveal, setLaunchReveal] = useState<AnswerReveal>("instant");
+  const [launchReveal, setLaunchReveal] = useState<QuizAnswerReveal>("instant");
   const [answers, setAnswers] = useState<Array<number | null>>([]);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [answerRevealed, setAnswerRevealed] = useState(false);
@@ -57,7 +52,7 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted, w
     if (!sessionVisible) listScroll.remember();
     const session = { ...quiz, questions };
     const initialAnswers = Array.from({ length: questions.length }, () => null as number | null);
-    const examDuration = requestedMode === "exam" ? Math.max(60, questions.length * 60) : 0;
+    const examDuration = requestedMode === "exam" ? quizExamDuration(questions.length) : 0;
     if (navigation) navigation.open("quiz-session", () => setSessionVisible(true), () => { setSessionVisible(false); listScroll.restore(); }); else setSessionVisible(true);
     setActiveQuiz(session); setActiveMode(requestedMode); setActiveOrder(requestedOrder); setActiveReveal(launchReveal); setAnswers(initialAnswers); answersRef.current = initialAnswers; setQuestionIndex(0); setAnswerRevealed(false); setStartedAt(Date.now()); setExamSeconds(examDuration); setExamEndsAt(examDuration ? Date.now() + examDuration * 1_000 : 0); examSubmittingRef.current = false; setResult(null); setError(""); store.setError("");
   };
@@ -104,7 +99,7 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted, w
     const feedbackVisible = immediateFeedback && answerRevealed;
     return <ActivityViewport ref={activityFocus} className="activity-screen activity-quiz" aria-label={activeQuiz.title}>
       <PageNavigation quickActions back={<BackButton onClick={leaveQuiz}>{workspaceQuizId ? (language === "vi" ? "Về Quiz" : "Back to Quiz") : (language === "vi" ? "Danh sách Quiz" : "Quiz list")}</BackButton>} title={activeQuiz.title}
-        context={<><span>{modeLabel(t, currentMode)} · {t(activeReveal === "instant" ? "quizRevealInstant" : "quizRevealSubmit")}</span><b>{questionIndex + 1} / {activeQuiz.questions.length}</b>{currentMode === "exam" && !result && <strong className="quiz-exam-clock">{formatTimerTime(examSeconds, true)}</strong>}</>}
+        context={<><span>{t(quizModeLabel[currentMode])} · {t(activeReveal === "instant" ? "quizRevealInstant" : "quizRevealSubmit")}</span><b>{questionIndex + 1} / {activeQuiz.questions.length}</b>{currentMode === "exam" && !result && <strong className="quiz-exam-clock">{formatTimerTime(examSeconds, true)}</strong>}</>}
         actions={<WorkspaceShareButton item={{kind:"quiz",id:activeQuiz.id,title:activeQuiz.title}} friends={{plan:accountPlan}} available={!!owner && activeQuiz.source === "cloud"}/>}/>
       {result ? <div className="activity-content">
         <QuizResult questions={activeQuiz.questions} score={result.score} answers={answers} onRetake={() => startQuiz(activeQuiz, currentMode, activeOrder)}/>
@@ -146,23 +141,9 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted, w
         <h3>{quizFilter === "saved" ? (vi ? "Chưa có Quiz đã lưu ở đây" : "No saved quizzes here") : t("noQuizzes")}</h3>
         {quizFilter === "all" && <p>{t("noQuizzesHint")}</p>}
       </div> : <>
-        <section className="quiz-mode-panel">
-          <div><strong>{t("quizHowToStudy")}</strong><small>{launchMode === "review" ? t("quizReviewModeHint") : t("quizModesHint")}</small></div>
-          <label>{t("quizMode")}<select value={launchMode} onChange={event => {
-            const next = event.target.value as QuizMode;
-            setLaunchMode(next);
-            setLaunchReveal(next === "learn" || next === "review" ? "instant" : "submit");
-          }}>
-            <option value="learn">{t("quizModeLearn")}</option><option value="practice">{t("quizModePractice")}</option>
-            <option value="exam">{t("quizModeExam")}</option><option value="review">{t("quizModeReview")}</option>
-          </select></label>
-          <label>{t("quizOrder")}<select value={launchOrder} onChange={event => setLaunchOrder(event.target.value as QuizOrder)}>
-            <option value="sequential">{t("quizOrderSequential")}</option><option value="random">{t("quizOrderRandom")}</option>
-          </select></label>
-          <label>{t("quizRevealWhen")}<select value={launchReveal} onChange={event => setLaunchReveal(event.target.value as AnswerReveal)}>
-            <option value="instant">{t("quizRevealInstant")}</option><option value="submit">{t("quizRevealSubmit")}</option>
-          </select></label>
-        </section>
+        <QuizModePanel includeReview mode={launchMode} order={launchOrder} reveal={launchReveal}
+          onMode={mode => { setLaunchMode(mode); setLaunchReveal(mode === "learn" || mode === "review" ? "instant" : "submit"); }}
+          onOrder={setLaunchOrder} onReveal={setLaunchReveal}/>
         <div className="quiz-list">{visibleQuizzes.map(quiz => {
           const attempts = store.attempts.filter(attempt => attempt.quizId === quiz.id);
           const best = attempts.reduce((value, attempt) => Math.max(value, attempt.total ? Math.round(attempt.score / attempt.total * 100) : 0), 0);

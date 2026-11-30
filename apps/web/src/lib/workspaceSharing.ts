@@ -64,8 +64,12 @@ export const shareEdit=(token:string,item:Pick<ShareItem,"kind"|"id">,op:"rename
   request("/edit",{body:{...targetBody(token,item),op,payload},requireLogin:true,token});
 export const shareSaveCanvas=(token:string,id:string,revision:string,board:BoardState)=>
   request("/canvas",{body:new Blob([JSON.stringify({token,id,revision,board})]),raw:true,requireLogin:true,token});
-export const shareSubmit=(token:string,id:string,revision:string,answers:Array<number|null>):Promise<{score:number;total:number;answers:{correct:number;explanation?:string}[]}> =>
-  request("/submit",{body:{token,kind:"quiz",id,revision,answers},token});
+export type ShareQuizFeedback = {correct:number;explanation?:string};
+export type ShareQuizResult = {score:number;total:number;answers:ShareQuizFeedback[]};
+export const shareSubmit=(token:string,id:string,revision:string,answers:Array<number|null>,signal?:AbortSignal):Promise<ShareQuizResult> =>
+  request("/submit",{body:{token,kind:"quiz",id,revision,answers},token,signal});
+export const shareQuizFeedback=(token:string,id:string,revision:string,questionIndex:number,questionCount:number,answer:number,signal:AbortSignal):Promise<ShareQuizFeedback> =>
+  request("/quiz-feedback",{body:{token,kind:"quiz",id,revision,questionIndex,questionCount,answer},token,signal});
 export const listShareAttachments=(id:string):Promise<{id:string;embed:string;title:string}[]>=>
   request("/attachments",{body:{id},requireLogin:true});
 export const listMissingFolderAttachments=(id:string):Promise<{canvas:string;embed:string;name:string;document:string|null}[]>=>

@@ -7,6 +7,7 @@ export const MAX_QUIZ_IMPORT_BYTES = 2 * 1024 * 1024;
 
 export type QuizMode = "learn" | "practice" | "exam" | "review";
 export type QuizOrder = "sequential" | "random";
+export type QuizAnswerReveal = "instant" | "submit";
 
 export type QuizQuestion = {
   id: string;
@@ -155,7 +156,11 @@ export function buildQuizPrompt(input: { requirements?: string; maxQuestions: nu
   ].join("\n\n");
 }
 
-export function shuffleQuizQuestions(questions: QuizQuestion[], random: () => number = Math.random) {
+export function quizExamDuration(questionCount: number) {
+  return Math.max(60, questionCount * 60);
+}
+
+export function shuffleQuizQuestions<T>(questions: readonly T[], random: () => number = Math.random) {
   const shuffled = [...questions];
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const other = Math.floor(random() * (index + 1));

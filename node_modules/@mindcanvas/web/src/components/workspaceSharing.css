@@ -29,7 +29,10 @@
 .workspace-shared-quiz legend { overflow-wrap:anywhere; max-width:100%; }
 .workspace-shared-quiz-edit fieldset input { width:100%; }
 .workspace-shared-study { display:flex; flex-direction:column; min-height:min(460px, 68dvh); min-width:0; padding:clamp(10px, 2.2vw, 22px); border:1px solid var(--line); border-radius:16px; }
-.workspace-shared-study .quiz-question-scroll { flex:1 1 auto; overflow:visible; }
+.workspace-share-view .quiz-mode-panel { margin:0; }
+.workspace-shared-quiz-start { grid-column:1 / -1; align-items:center; justify-content:flex-end; margin:0; }
+.workspace-shared-quiz-start .primary-button { min-height:44px; }
+.workspace-shared-quiz-start small { color:var(--muted); }
 .workspace-shared-study .review-card-scene { min-height:clamp(210px, 42dvh, 400px); }
 .workspace-shared-study .review-card-text { max-height:50dvh; }
 .workspace-shared-study .review-swipe-actions button { width:100%; }
@@ -72,3 +75,10 @@
 .workspace-shared-items li > button:hover { background: var(--hover); border-radius: 8px; }
 .workspace-shared-items li > button > span { flex: 1; min-width: 0; color: var(--text); font-weight: 650; }
 .workspace-shared-items li > button small { display: block; margin-top: 2px; color: var(--muted); font-weight: 400; }
+
+@media (max-width: 520px) {
+  .workspace-share-view .quiz-mode-panel { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .workspace-share-view .quiz-mode-panel label,
+  .workspace-share-view .quiz-mode-panel select { min-width:0; }
+  .workspace-share-view .quiz-mode-panel select { width:100%; }
+}

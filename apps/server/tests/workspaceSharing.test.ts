@@ -16,7 +16,7 @@ test("sharing gateway authenticates writes, streams only the authorized fixed St
   const request=globalThis.fetch;
   const rpc:Array<{url:string;args:Record<string,unknown>}>=[];
   const messages:Array<Record<string,unknown>>=[];
-  let downloadAllowed=true;
+  let downloadAllowed=true,quizAllowed=true;
   t.mock.method(globalThis,"fetch",async(input,init)=>{
     const url=String(input),auth=new Headers(init?.headers).get("Authorization");
     if(url.endsWith("/auth/v1/user")){
@@ -32,6 +32,9 @@ test("sharing gateway authenticates writes, streams only the authorized fixed St
       if(url.endsWith("ws_share_mail"))return Response.json({email:"target@example.test",role:"viewer",title:"Lecture"});
       if(args.p_op==="download")return downloadAllowed ? Response.json({owner:uid,object:resource,title:"lecture.cpp",size:3}) : Response.json({message:"SHARE_FORBIDDEN"},{status:400});
       if(url.endsWith("ws_share_open"))return Response.json({state:"ok",kind:"file",id:resource,title:"Lecture",role:"viewer"});
+      if(args.p_op==="submit")return quizAllowed
+        ? Response.json({score:1,total:2,answers:[{correct:0,explanation:"First answer"},{correct:2,explanation:"Second answer"}]})
+        : Response.json({message:"SHARE_FORBIDDEN"},{status:400});
       return Response.json({ok:true});
     }
     assert.equal(url,`https://share.unit.test/storage/v1/object/authenticated/workspace-files/${uid}/${resource}`);
@@ -51,6 +54,17 @@ test("sharing gateway authenticates writes, streams only the authorized fixed St
   assert.equal((await post("open",{token},"verified")).status,200);
   assert.match(rpc.at(-1)?.url??"",/\/ws_share_open$/);
   assert.equal(rpc.at(-1)?.args.p_actor,uid);
+  const quizAnswer={token,kind:"quiz",id:resource,revision:"r1",questionIndex:1,questionCount:2,answer:2};
+  const feedback=await post("quiz-feedback",quizAnswer,"verified");
+  assert.equal(feedback.status,200);
+  assert.deepEqual(await feedback.json(),{correct:2,explanation:"Second answer"});
+  assert.equal(rpc.at(-1)?.args.p_actor,uid);
+  assert.deepEqual(rpc.at(-1)?.args.p_payload,{revision:"r1",answers:[null,2]});
+  const countBeforeInvalid=rpc.length;
+  assert.equal((await post("quiz-feedback",{...quizAnswer,questionIndex:2})).status,400);
+  assert.equal(rpc.length,countBeforeInvalid);
+  quizAllowed=false;
+  assert.equal((await post("quiz-feedback",quizAnswer)).status,404);
   const change={token,kind:"file",id:resource,op:"rename",payload:{title:"new"}};
   assert.equal((await post("edit",change)).status,401);
   assert.equal((await post("edit",{...change,actor:uid},"verified")).status,400);

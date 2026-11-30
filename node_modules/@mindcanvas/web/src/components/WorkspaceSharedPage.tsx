@@ -1,15 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, ChevronRight, File, FileText, Folder, Link2, LogIn, Pencil, RefreshCw, Upload } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronRight, File, FileText, Folder, Link2, LogIn, Pencil, Play, RefreshCw, Upload } from "lucide-react";
 import type { BoardState } from "@mindcanvas/shared";
 import { useLanguage } from "../lib/i18n";
 import { unpackCloudCanvas } from "../lib/canvasCloudMedia";
 import { parseBoard } from "../lib/board";
-import { shareCanvasAsset, shareChallenge, shareDownload, shareEdit, shareErrorText, shareOpen, shareSaveCanvas, shareSubmit, shareUpload, shareVerify, type ShareItem, type ShareView, type SharedCard } from "../lib/workspaceSharing";
+import { shareCanvasAsset, shareChallenge, shareDownload, shareEdit, shareErrorText, shareOpen, shareSaveCanvas, shareUpload, shareVerify, type ShareItem, type ShareView, type SharedCard } from "../lib/workspaceSharing";
 import { sharedInboxUrl, SHARED_ROUTE_EVENT, workspaceShareTarget,workspaceShareUrl } from "../lib/workspaceShareLinks";
 import SharedDocumentReader from "./SharedDocumentReader";
 import type { ReaderAction } from "./DocumentReaderBar";
 import FlashcardReview from "./FlashcardReview";
-import QuizRunner, { QuizResult } from "./QuizRunner";
+import QuizModePanel from "./QuizModePanel";
+import SharedQuizSession from "./SharedQuizSession";
+import type { QuizAnswerReveal, QuizMode, QuizOrder } from "../lib/quiz";
 import FormulaText from "./FormulaText";
 import { cleanLabViewer } from "../lib/labModes";
 import "./workspaceSharing.css";
@@ -223,14 +225,46 @@ function SharedCanvas({item,ctx}:{item:StateByKind<"canvas">;ctx:Context}){
   </section>;
 }
 function SharedQuiz({item,ctx}:{item:StateByKind<"quiz">;ctx:Context}){
-  const [index,setIndex]=useState(0);
-  const [answers,setAnswers]=useState<Array<number|null>>(()=>item.data.questions.map(()=>null));
-  const [result,setResult]=useState<Awaited<ReturnType<typeof shareSubmit>>|null>(null);
+  const [mode,setMode]=useState<QuizMode>("learn");
+  const [order,setOrder]=useState<QuizOrder>("sequential");
+  const [reveal,setReveal]=useState<QuizAnswerReveal>("instant");
+  const [attempt,setAttempt]=useState<number | null>(null);
+  const returning=useRef(false);
   const [editing,setEditing]=useState(false),[title,setTitle]=useState(item.title),[description,setDescription]=useState(item.data.description);
   const [qs,setQs]=useState(item.data.questions);
   const {tr,act,token,pending}=ctx;
   const update=(index:number,patch:Partial<typeof qs[number]>)=>setQs(xs=>xs.map((q,i)=>i===index?{...q,...patch}:q));
+  const historyKey="mindcanvasSharedQuizSession";
+  const sessionId=`${token}:${item.id}`;
+
+  useEffect(()=>{
+    const onBack=()=>{
+      if(window.history.state?.[historyKey]===sessionId)return;
+      returning.current=false;
+      setAttempt(null);
+    };
+    window.addEventListener("popstate",onBack);
+    return ()=>window.removeEventListener("popstate",onBack);
+  },[sessionId]);
+
+  const start=()=>{
+    if(window.history.state?.[historyKey]!==sessionId) {
+      window.history.pushState({...window.history.state,[historyKey]:sessionId},"",window.location.href);
+    }
+    setAttempt(0);
+  };
+  const leave=()=>{
+    if(returning.current)return;
+    if(window.history.state?.[historyKey]===sessionId) {
+      returning.current=true;
+      window.history.back();
+    } else {
+      setAttempt(null);
+    }
+  };
   return <>
+    {attempt!==null && <SharedQuizSession key={attempt} item={item} token={token} mode={mode} order={order}
+      reveal={reveal} onBack={leave} onRetake={()=>setAttempt(value=>(value ?? 0)+1)}/>}
     {item.data.description && <p>{item.data.description}</p>}
     {ctx.editable&&<button type="button" className="secondary-button" onClick={()=>setEditing(v=>!v)}><Pencil size={16}/>{editing?tr("Về làm quiz","Back to quiz"):tr("Chỉnh sửa quiz","Edit quiz")}</button>}
     {editing&&ctx.editable?<form className="workspace-shared-quiz workspace-shared-quiz-edit" onSubmit={e=>{e.preventDefault();act(()=>shareEdit(token,item,"quiz",{title,description,revision:item.data.revision,questions:qs}),true);}}>
@@ -245,17 +279,14 @@ function SharedQuiz({item,ctx}:{item:StateByKind<"quiz">;ctx:Context}){
       </fieldset>)}
       <button type="button" className="secondary-button" disabled={qs.length>=100} onClick={()=>setQs(prev=>[...prev,{id:crypto.randomUUID(),prompt:"",options:["","","",""],correctIndex:0}])}>{tr("Thêm câu","Add question")}</button>
       <button className="primary-button" disabled={pending}>{tr("Lưu quiz","Save quiz")}</button>
-    </form> : item.data.questions.length > 0 && <section className="workspace-shared-study activity-quiz" aria-label={item.title}>
-      {result ? <QuizResult score={result.score} total={result.total} answers={answers}
-        questions={item.data.questions.map((question, position) => {
-          const feedback = result.answers[position];
-          return { ...question, correctIndex: feedback?.correct ?? -1, explanation: feedback?.explanation };
-        })}
-        onRetake={() => { setResult(null); setIndex(0); setAnswers(item.data.questions.map(() => null)); }}/>
-        : <QuizRunner questions={item.data.questions} answers={answers} index={index} freeNavigation busy={pending} lockAnswer={pending}
-            onPick={option => setAnswers(current => current.map((answer, position) => position === index ? option : answer))}
-            onNavigate={setIndex} onSubmit={() => act(async () => setResult(await shareSubmit(token,item.id,item.data.revision,answers)))}/>}
-    </section>}
+    </form> : item.data.questions.length ? <QuizModePanel mode={mode} order={order} reveal={reveal}
+      onMode={next=>{setMode(next);setReveal(next==="learn"?"instant":"submit");}} onOrder={setOrder} onReveal={setReveal}
+      actions={<footer className="actions workspace-shared-quiz-start">
+        <small>{tr(`${item.data.questions.length} câu hỏi`,`${item.data.questions.length} questions`)}</small>
+        <button type="button" className="primary-button" disabled={pending} onClick={start}>
+          <Play size={16}/>{tr("Bắt đầu quiz","Start quiz")}
+        </button>
+      </footer>}/> : <p>{tr("Quiz này chưa có câu hỏi.","This quiz has no questions.")}</p>}
   </>;
 }
 function SharedFlashcards({item,ctx}:{item:StateByKind<"flashcard">;ctx:Context}){

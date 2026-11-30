@@ -6,10 +6,10 @@ import { LanguageProvider } from "../lib/i18n";
 import { WorkspaceShareError } from "../lib/workspaceSharing";
 import WorkspaceSharedPage from "./WorkspaceSharedPage";
 import { workspaceShareToken,workspaceShareTarget,workspaceShareUrl,rememberWorkspaceShareSignIn,restoreWorkspaceShareSignIn } from "../lib/workspaceShareLinks";
-const stubs=vi.hoisted(()=>({open:vi.fn(),submit:vi.fn(),challenge:vi.fn(),verify:vi.fn(),edit:vi.fn(),download:vi.fn()}));
+const stubs=vi.hoisted(()=>({open:vi.fn(),submit:vi.fn(),feedback:vi.fn(),challenge:vi.fn(),verify:vi.fn(),edit:vi.fn(),download:vi.fn()}));
 vi.mock("../lib/workspaceSharing",async(original)=>{
   const impl=await original<typeof import("../lib/workspaceSharing")>();
-  return {...impl,shareOpen:stubs.open,shareSubmit:stubs.submit,shareChallenge:stubs.challenge,shareVerify:stubs.verify,shareEdit:stubs.edit,shareDownload:stubs.download};
+  return {...impl,shareOpen:stubs.open,shareSubmit:stubs.submit,shareQuizFeedback:stubs.feedback,shareChallenge:stubs.challenge,shareVerify:stubs.verify,shareEdit:stubs.edit,shareDownload:stubs.download};
 });
 const token="a".repeat(48),resource="66000000-0000-4000-8000-000000000001";
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
@@ -20,20 +20,92 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();window.history.replaceState({},"","/");});
 const button=(title:string)=>[...host.querySelectorAll("button")].find(b=>b.textContent?.trim()===title || b.getAttribute("aria-label")===title)!;
-it("lets a guest submit a public quiz without showing answers before submission",async()=>{
-  stubs.open.mockResolvedValue({state:"ok",kind:"quiz",id:resource,title:"Abacus",role:"viewer",data:{questions:[{id:"a",prompt:"2+2?",options:["4","3","7","11"]}],description:"",revision:"r"}});
-  stubs.submit.mockResolvedValue({score:1,total:1,answers:[{correct:0,explanation:"Answer explanation"}]});
+const changeSetting=async(position:number,value:string)=>{
+  const select=host.querySelectorAll("select")[position];
+  await act(async()=>{select.value=value;select.dispatchEvent(new Event("change",{bubbles:true}));});
+};
+const quiz={
+  state:"ok",kind:"quiz",id:resource,title:"Abacus",role:"viewer",
+  data:{questions:[
+    {id:"a",prompt:"2+2?",options:["4","3","7","11"]},
+    {id:"b",prompt:"3+3?",options:["4","6","7","11"]},
+  ],description:"Shared arithmetic quiz",revision:"r"},
+};
+const answerAt=(position:number)=>document.querySelectorAll<HTMLButtonElement>(".quiz-options button")[position];
+const fullQuiz=()=>document.querySelector("body > .activity-screen.activity-quiz");
+const sessionButton=(label:string)=>[...fullQuiz()!.querySelectorAll("button")].find(b=>b.textContent?.trim()===label)!;
+const result={
+  score:2,total:2,answers:[{correct:0,explanation:"First explanation"},{correct:1,explanation:"Second explanation"}],
+};
+
+it("opens on quiz settings and starts a shuffled guest quiz fullscreen with answers revealed after submitting",async()=>{
+  stubs.open.mockResolvedValue(quiz);
+  stubs.submit.mockResolvedValue(result);
+  const random=vi.spyOn(Math,"random").mockReturnValue(0);
   const login=vi.fn();
-  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn={false} onSignIn={login}/></LanguageProvider>));
-  expect(host.textContent).toContain("Abacus");
-  expect(host.textContent).not.toContain("Answer explanation");
-  expect(button("Chỉnh sửa quiz")).toBeUndefined();
-  expect(host.querySelector(".workspace-shared-study .quiz-question-card")).not.toBeNull();
-  await act(async()=>host.querySelector<HTMLButtonElement>(".quiz-options button")!.click());
-  await act(async()=>button("Nộp bài").click());
-  expect(stubs.submit).toHaveBeenCalledWith(token,resource,"r",[0]);
-  expect(host.textContent).toContain("Answer explanation");
-  expect(login).not.toHaveBeenCalled();
+  try {
+    await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn={false} onSignIn={login}/></LanguageProvider>));
+    expect(host.textContent).toContain("Abacus");
+    expect(host.textContent).toContain("Chọn cách học");
+    expect(button("Chỉnh sửa quiz")).toBeUndefined();
+    expect(document.querySelector(".quiz-question-card")).toBeNull();
+    await changeSetting(0,"practice");
+    await changeSetting(1,"random");
+    await act(async()=>button("Bắt đầu quiz").click());
+    expect(fullQuiz()?.querySelector(".quiz-question-card h2")?.textContent).toBe("3+3?");
+    expect(fullQuiz()?.textContent).toContain("Luyện tập");
+    await act(async()=>answerAt(1).click());
+    await act(async()=>sessionButton("Câu tiếp").click());
+    await act(async()=>answerAt(0).click());
+    expect(stubs.feedback).not.toHaveBeenCalled();
+    expect(fullQuiz()?.textContent).not.toContain("First explanation");
+    await act(async()=>sessionButton("Nộp bài").click());
+    expect(stubs.submit).toHaveBeenCalledWith(token,resource,"r",[0,1],expect.any(AbortSignal));
+    expect(fullQuiz()?.querySelector(".quiz-answer-review article")?.textContent).toContain("Second explanation");
+    expect(login).not.toHaveBeenCalled();
+  } finally { random.mockRestore(); }
+});
+
+it("reveals only the selected question in learn mode and returns to settings on Back",async()=>{
+  stubs.open.mockResolvedValue(quiz);
+  stubs.feedback.mockResolvedValue({correct:0,explanation:"First explanation"});
+  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn={true} onSignIn={vi.fn()} inWorkspace/></LanguageProvider>));
+  await act(async()=>button("Bắt đầu quiz").click());
+  expect(sessionButton("Câu tiếp").disabled).toBe(true);
+  await act(async()=>answerAt(1).click());
+  expect(stubs.feedback).toHaveBeenCalledWith(token,resource,"r",0,2,1,expect.any(AbortSignal));
+  expect(stubs.submit).not.toHaveBeenCalled();
+  expect(fullQuiz()?.textContent).toContain("First explanation");
+  expect(fullQuiz()?.textContent).not.toContain("Second explanation");
+  expect(answerAt(1).disabled).toBe(true);
+  expect(sessionButton("Câu tiếp").disabled).toBe(false);
+  await act(async()=>{
+    const popped=new Promise(resolve=>window.addEventListener("popstate",resolve,{once:true}));
+    sessionButton("Về Quiz").click();
+    await popped;
+  });
+  expect(fullQuiz()).toBeNull();
+  expect(button("Bắt đầu quiz")).toBeTruthy();
+  expect((host.querySelector("select") as HTMLSelectElement).value).toBe("learn");
+});
+
+it("automatically submits the current answers once when a shared mock exam expires",async()=>{
+  stubs.open.mockResolvedValue(quiz);
+  stubs.submit.mockResolvedValue(result);
+  const now=Date.now();
+  const clock=vi.spyOn(Date,"now").mockReturnValue(now);
+  try {
+    await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn={false} onSignIn={vi.fn()}/></LanguageProvider>));
+    await changeSetting(0,"exam");
+    await act(async()=>button("Bắt đầu quiz").click());
+    expect(fullQuiz()?.querySelector(".quiz-exam-clock")?.textContent).toBe("00:02:00");
+    await act(async()=>answerAt(0).click());
+    clock.mockReturnValue(now+120_001);
+    await act(async()=>new Promise(resolve=>setTimeout(resolve,310)));
+    expect(stubs.submit).toHaveBeenCalledOnce();
+    expect(stubs.submit).toHaveBeenCalledWith(token,resource,"r",[0,null],expect.any(AbortSignal));
+    expect(fullQuiz()?.querySelector(".quiz-result")).not.toBeNull();
+  } finally { clock.mockRestore(); }
 });
 it("asks for sign-in and withholds edit controls even on a public editor link",async()=>{
   stubs.open.mockResolvedValue({state:"ok",kind:"file",id:resource,title:"lecture.cpp",role:"viewer",signInToEdit:true,data:{size:123,revision:"r"}});

@@ -19,6 +19,13 @@ const require = createRequire(import.meta.url);
 const token = "ab".repeat(24);
 const htmlShareToken = "cd".repeat(24);
 const readerShareToken = "ef".repeat(24);
+const quizShareToken = "a5".repeat(24);
+const quizShareId = "33333333-3333-4333-8333-333333333338";
+const sharedQuizQuestions = Array.from({ length: 45 }, (_, position) => ({
+  id: `quiz-question-${position}`, prompt: `Câu hỏi kiểm tra ${position + 1}?`,
+  options: ["Lựa chọn A", "Lựa chọn B", "Lựa chọn C", "Lựa chọn D"].map(option =>
+    `${option}: ${"Nội dung đáp án đủ dài để kiểm tra cuộn trên màn hình nhỏ. ".repeat(4)}`),
+}));
 const shareFixtureFiles = [
   { kind: "file", id: "33333333-3333-4333-8333-333333333335", title: "de-thi-hoc-ki-1-vat-li-11-nam-2025-2026-truong-thpt-binh-chieu-ma-de-113.pdf",
     mime: "application/pdf", bytes: Buffer.from((await samplePdf()).split(",")[1], "base64") },
@@ -133,6 +140,21 @@ function fixtureResponse(url, postData) {
   if (url.origin !== origin) return { status: 404, mime: "text/plain", body: "" };
   if (url.pathname === "/api/ai/manual/usage/consume" && postData) {
     return { status: 200, mime: "application/json", body: JSON.stringify({ ok: true, requestId: JSON.parse(postData).requestId }) };
+  }
+  if (postData && url.pathname.startsWith("/api/workspace-shares/") && JSON.parse(postData).token === quizShareToken) {
+    const request = JSON.parse(postData);
+    const grades = sharedQuizQuestions.map(() => ({ correct: 3, explanation: "Giải thích đáp án" }));
+    let body;
+    if (url.pathname.endsWith("/open")) body = {
+      state: "ok", role: "viewer", kind: "quiz", id: quizShareId, title: "Quiz chia sẻ 45 câu",
+      data: { revision: "qa", description: "Đề dùng để kiểm tra bố cục.", questions: sharedQuizQuestions },
+    };
+    if (url.pathname.endsWith("/quiz-feedback")) body = grades[request.questionIndex];
+    if (url.pathname.endsWith("/submit")) body = {
+      score: request.answers.filter((answer, index) => answer === grades[index].correct).length,
+      total: sharedQuizQuestions.length, answers: grades,
+    };
+    if (body) return { status: 200, mime: "application/json", body: JSON.stringify(body) };
   }
   if (postData && /^\/api\/workspace-shares\/(open|download)$/.test(url.pathname)) {
     const request = JSON.parse(postData);
@@ -312,6 +334,45 @@ async function runChromium() {
       const outside = await evaluate("(() => {const main=document.querySelector('.main-area'); const end=main?.getBoundingClientRect().right??innerWidth; return [...(main??document.body).querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right > end+1).slice(0,6).map(e=>e.tagName+'.'+e.getAttribute('class'));})()");
       assert.fail(label + ": " + dimensions.join("/") + " " + JSON.stringify(outside));
     };
+
+    if (process.argv.includes("--shared-quiz-only")) {
+      const route = "/?view=shared#share=" + quizShareToken;
+      const start = ".workspace-shared-quiz-start button";
+      const viewport = "body > .activity-quiz[data-learning-viewport]";
+      for (const [width, height] of [[1440, 800], [390, 625]]) {
+        await resize(width, height);
+        await open(route, start);
+        assert.equal(await evaluate(dom(".quiz-question-card") + " !== null"), false);
+        await evaluate(`(() => {
+          const mode = document.querySelector(".quiz-mode-panel select");
+          mode.value = "practice";
+          mode.dispatchEvent(new Event("change", { bubbles: true }));
+        })()`);
+        await click(start);
+        await wait("!!" + dom(viewport) + "?.getClientRects().length", "Quiz opens in the full viewport");
+        await wait(`(() => {
+          const full = ${dom(viewport)};
+          const box = full.getBoundingClientRect();
+          const scroller = full.querySelector(".quiz-question-scroll");
+          const footer = full.querySelector(".quiz-runner-actions");
+          return Math.abs(box.left) <= 1 && Math.abs(box.top) <= 1 &&
+            Math.abs(box.width - innerWidth) <= 1 && Math.abs(box.height - innerHeight) <= 1 &&
+            scroller.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 1 &&
+            footer.getBoundingClientRect().bottom <= innerHeight + 1;
+        })()`, "Question scroll area and footer stay separate");
+        await evaluate(`(() => {const content=${dom(viewport + " .quiz-question-scroll")}; content.scrollTop=content.scrollHeight; })()`);
+        await click(viewport + " .quiz-options button:last-child");
+        assert(await evaluate(dom(viewport + " .quiz-options button:last-child[aria-pressed=true]") + " !== null"));
+        if (width < 480) await evaluate("history.back()");
+        else await click(viewport + " .page-back-button");
+        await wait("!!" + dom(start) + " && !" + dom(viewport), "Back returns to mode selection");
+        assert(await evaluate("location.hash.includes('share=')"));
+        assert.equal(await evaluate(dom(".quiz-mode-panel select") + ".value"), "practice");
+        await checkWidth("Shared quiz launch at " + width);
+      }
+      console.log("Shared quiz mode selection, fullscreen, answer scrolling and Back work on desktop and phone.");
+      return;
+    }
 
     if (process.argv.includes("--my-files-learning-only")) {
       const rootPath = "/qa/my-files-learning?folders=all";
