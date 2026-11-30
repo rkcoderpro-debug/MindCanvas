@@ -57,7 +57,7 @@ import FeatureGuideManager from "./components/FeatureGuideManager";
 import PageHelpPanel from "./components/PageHelpPanel";
 import NotificationBell from "./components/NotificationBell";
 import type { ActivityNotification } from "./lib/activityNotifications";
-import { emitGuideAction, GUIDE_PROGRESS_EVENT, GUIDE_REQUEST_EVENT, guideAutoplayEnabled, guideIdForHelpScope, pageHelpIsUnlocked, readGuideProgress, saveGuideAutoplay, type PageHelpScope } from "./lib/featureGuides";
+import { emitGuideAction, GUIDE_PROGRESS_EVENT, guideAutoplayEnabled, guideIdForHelpScope, pageHelpIsUnlocked, readGuideProgress, saveGuideAutoplay, type PageHelpScope } from "./lib/featureGuides";
 const CanvasBoard = lazy(() => import("./components/CanvasBoard"));
 const A4CanvasEditor = lazy(() => import("./components/A4CanvasEditor"));
 const WorkspaceFolderArea = lazy(() => import("./components/WorkspaceFolderArea"));
@@ -472,8 +472,8 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); window.addEventListener("pointercancel", stop);
   };
-  const openInbox = (replace = false) => {
-    shared.inbox(replace);
+  const openInbox = (replace = false, fromLearning = false) => {
+    shared.inbox(replace, fromLearning);
     if (mainArea.current) mainArea.current.scrollTop = 0;
     setActiveFileId(null);
     setNotificationDestination(null);
@@ -554,11 +554,11 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
       if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
       void ws.home();
       setActiveFileId(null); writeFolderRoute(null,"replace");
-      openLearningTool(tab);
+      if (learningTabFromUrl()) enterLearningSpace(tab, "replace");
+      else openLearningTool(tab);
       setFilter("__learning"); setRecent(false); setCanvasFullscreen(false); setNotificationDestination(null);
     }
     emitGuideAction(`learning:tab:${tab}`);
-    if (tab === "tools") window.dispatchEvent(new CustomEvent(GUIDE_REQUEST_EVENT, { detail: { guideId: "document-tools" } }));
   };
   const openAdmin = () => { shared.leave(); setActiveFileId(null); writeFolderRoute(null,"replace"); leaveLearningSpace(); void ws.home(); setFilter("__admin"); setRecent(false); };
   const runGuide = (guideId: string) => {
@@ -574,11 +574,9 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
         void ws.home(); setFilter("__lab");
         break;
       case "document-library":
+      case "document-tools":
       case "pdf-annotation":
         manageFolders();
-        break;
-      case "document-tools":
-        void ws.home(); setFilter("__learning");
         break;
       case "canvas-controls":
         if (ws.board && !readOnly) break;
@@ -593,7 +591,15 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
         // is not mounted on the guide page.
         void ws.home(); setFilter(null); setRecent(false);
         break;
-      case "ai-workflow":
+      case "create-quiz":
+        openQuickLearning("quiz");
+        break;
+      case "create-flashcards":
+        openQuickLearning("flashcards");
+        break;
+      case "create-takenote":
+        openQuickLearning("exams");
+        break;
       case "tool-hold-shortcuts":
       default:
         void ws.home(); setFilter(null);
@@ -694,9 +700,11 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
       <header className={`topbar ${showBoard ? "canvas-desktop-topbar" : ""}`}><div className="topbar-location">{sharedDetail ? <BackButton className="shell-back" buttonRef={sharedBackButton} onClick={backFromShare}>
         {shareBackLabel}
         </BackButton> : <ShellBack fallback={ws.board ? { label: canvasBackLabel, run: backFromCanvas }
-        : activeFileId ? { label: selectedFolder?.name ?? t("manageFolders"), run: closeWorkspaceFile }
+        : activeFileId ? { label: selectedFolder?.name ?? t("manageFolders"), run: closeWorkspaceFile, guideTarget: "document-back" }
         : filter === "__documents" ? { label: ws.folders.find(folder => folder.id === libraryScope)?.name ?? t("manageFolders"), run: backFromLibrary }
-        : filter || recent ? { label: workspaceBackLabel, run: home } : undefined}/>}
+        : filter === "__shared" && window.history.state?.mindcanvasInboxFromLearning
+          ? { label: t("learningHub"), run: () => { enterLearningSpace("overview", "replace"); setFilter("__learning"); }, guideTarget: "learning-inbox-back" }
+          : filter || recent ? { label: workspaceBackLabel, run: home } : undefined}/>}
         {showBoard && ws.board && <span className="topbar-canvas-title" title={ws.board.title}>{ws.board.title}</span>}</div>
         <div className="actions"><button className="icon-button command-trigger" aria-label={t("commandPalette")} title={`${t("commandPalette")} · Ctrl/⌘ K`} onClick={showQuickActions}><Search size={18}/></button><button className={`icon-button focus-mode-toggle ${focusMode ? "active" : ""}`} aria-label={t(focusMode ? "exitFocusMode" : "focusMode")} aria-pressed={focusMode} title={`${t(focusMode ? "exitFocusMode" : "focusMode")} · Ctrl/⌘ Shift F`} onClick={() => setFocusMode(value => !value)}><Focus size={18}/></button>{showBoard && ws.board && <><CollaboratorPresence projectId={ws.board.id} user={user} role={readOnly ? "viewer" : currentProject?.accessRole ?? "owner"}/><button role="status" className={`save-status ${ws.status}`} title={ws.conflict?.error || t("syncCenter")} onClick={() => setModal("sync")}>{t(ws.status)}{ws.pendingCount > 0 && <span>{ws.pendingCount}</span>}</button>{!readOnly && <><button className="icon-button" aria-label={t("save")} title={t("save")} onClick={() => void ws.flush(ws.board?.id)}><Save size={18}/></button><button className="icon-button" aria-label={t("versionHistory")} title={t("versionHistory")} onClick={() => { setModal("versions"); void ws.loadVersions(); }}><History size={18}/></button><button className="icon-button" aria-label={t("undo")} title={t("undo")} disabled={!ws.canUndo} onClick={ws.undo}><Undo2 size={18}/></button><button className="icon-button" aria-label={t("redo")} title={t("redo")} disabled={!ws.canRedo} onClick={ws.redo}><Redo2 size={18}/></button></>}</>}
         {!ws.board && <button className="icon-button" aria-label={t("refresh")} onClick={() => void ws.refresh()}><RefreshCw size={18}/></button>}
@@ -771,7 +779,7 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
           : workspaceFiles.loading ? <RouteLoading/> : <div className="empty-state"><p role="status">{language === "vi" ? "Không mở được tệp. Hãy kiểm tra tệp còn tồn tại và bạn đang dùng đúng tài khoản." : "Could not open the file. Check that it exists and you are using the right account."}</p>
             {!user && isSupabaseConfigured && <button type="button" className="primary-button" onClick={() => void auth()}>{t("login")}</button>}
             {workspaceFiles.error != null && <button type="button" className="secondary-button" onClick={workspaceFiles.refresh}>{t("retry")}</button>}</div>}
-      </section> : filter === "__documents" && !folderUnavailable ? workspaceFolderArea(libraryFolder, libraryView) : filter === "__lab" ? <LearningHubPage owner={user?.id ?? null} projects={ws.projects} documents={documents} onDocumentsChanged={() => void listDocuments(user?.id ?? null).then(setDocuments).catch(err => ws.setError(errorMessage(err, "Không thể mở thư viện tài liệu.")))} accountPlan={accountPlan} initialTab="lab" inboxWorkspace={inboxWorkspace} onOpenInbox={() => openInbox()} onSignIn={isSupabaseConfigured ? () => void auth() : undefined}/> : filter === "__learning" || filter === "__flashcards" ? <LearningHubPage key={notificationDestination?.nonce ?? "learning"} owner={user?.id ?? null} projects={ws.projects} documents={documents} onDocumentsChanged={() => void listDocuments(user?.id ?? null).then(setDocuments).catch(err => ws.setError(errorMessage(err, "Không thể mở thư viện tài liệu.")))} accountPlan={accountPlan} initialTab={notificationDestination?.tab ?? (connectionInviteState === "accepted" ? "connections" : undefined)} initialPeerId={notificationDestination?.peerId} initialClassId={notificationDestination?.classId} renderFiles={() => workspaceFolderArea(null, "all", true)} inboxWorkspace={inboxWorkspace} onOpenInbox={() => openInbox()} onSignIn={isSupabaseConfigured ? () => void auth() : undefined}/> : folderUnavailable && !ws.loading ? <div className="empty-state workspace-folder-unavailable"><h1>{language === "vi" ? "Không mở được thư mục" : "Folder unavailable"}</h1><p>{language === "vi" ? "Thư mục không còn tồn tại hoặc không thuộc tài khoản này." : "This folder is missing or does not belong to this account."}</p><div className="actions"><button className="secondary-button" onClick={manageFolders}>{t("manageFolders")}</button>{!user && isSupabaseConfigured && <button className="primary-button" onClick={() => void auth()}>{language === "vi" ? "Đăng nhập" : "Sign in"}</button>}</div></div> : (folderView || filter === "__documents") ? (folderUnavailable ? <RouteLoading/> : workspaceFolderArea(selectedFolder ?? null)) : filter === "__shared" ? null : <WorkspaceHome projects={visible} title={pageTitle} loading={ws.loading} folders={ws.folders} onManage={ws.manageProject} onDuplicate={ws.duplicateProject} onLoadThumbnails={ws.loadThumbnails} trash={filter === "__trash"} onOpen={p => void ws.open(p)} onCreate={() => askName("project")} onImport={() => fileInput.current?.click()}/>}</Suspense>
+      </section> : filter === "__documents" && !folderUnavailable ? workspaceFolderArea(libraryFolder, libraryView) : filter === "__lab" ? <LearningHubPage owner={user?.id ?? null} projects={ws.projects} documents={documents} onDocumentsChanged={() => void listDocuments(user?.id ?? null).then(setDocuments).catch(err => ws.setError(errorMessage(err, "Không thể mở thư viện tài liệu.")))} accountPlan={accountPlan} initialTab="lab" inboxWorkspace={inboxWorkspace} onOpenInbox={() => openInbox(false, true)} onSignIn={isSupabaseConfigured ? () => void auth() : undefined}/> : filter === "__learning" || filter === "__flashcards" ? <LearningHubPage key={notificationDestination?.nonce ?? "learning"} owner={user?.id ?? null} projects={ws.projects} documents={documents} onDocumentsChanged={() => void listDocuments(user?.id ?? null).then(setDocuments).catch(err => ws.setError(errorMessage(err, "Không thể mở thư viện tài liệu.")))} accountPlan={accountPlan} initialTab={notificationDestination?.tab ?? (connectionInviteState === "accepted" ? "connections" : undefined)} initialPeerId={notificationDestination?.peerId} initialClassId={notificationDestination?.classId} renderFiles={() => workspaceFolderArea(null, "all", true)} inboxWorkspace={inboxWorkspace} onOpenInbox={() => openInbox(false, true)} onSignIn={isSupabaseConfigured ? () => void auth() : undefined}/> : folderUnavailable && !ws.loading ? <div className="empty-state workspace-folder-unavailable"><h1>{language === "vi" ? "Không mở được thư mục" : "Folder unavailable"}</h1><p>{language === "vi" ? "Thư mục không còn tồn tại hoặc không thuộc tài khoản này." : "This folder is missing or does not belong to this account."}</p><div className="actions"><button className="secondary-button" onClick={manageFolders}>{t("manageFolders")}</button>{!user && isSupabaseConfigured && <button className="primary-button" onClick={() => void auth()}>{language === "vi" ? "Đăng nhập" : "Sign in"}</button>}</div></div> : (folderView || filter === "__documents") ? (folderUnavailable ? <RouteLoading/> : workspaceFolderArea(selectedFolder ?? null)) : filter === "__shared" ? null : <WorkspaceHome projects={visible} title={pageTitle} loading={ws.loading} folders={ws.folders} onManage={ws.manageProject} onDuplicate={ws.duplicateProject} onLoadThumbnails={ws.loadThumbnails} trash={filter === "__trash"} onOpen={p => void ws.open(p)} onCreate={() => askName("project")} onImport={() => fileInput.current?.click()}/>}</Suspense>
       </LearningVisibility>
       {sharedDetail && <Suspense fallback={<RouteLoading/>}>
         {sharedDetail.token ? <WorkspaceSharedPage key={sharedDetail.token} token={sharedDetail.token} inWorkspace
@@ -788,7 +796,14 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
     <input ref={fileInput} hidden type="file" accept=".json,.mindcanvas" onChange={e => void importFile(e.target.files?.[0])}/>
     <FloatingTimer visible={timerVisible}/>
     <PersonalMusicIsland/>
-    <FeatureGuideManager key={`feature-guide:${guideOwner ?? "guest"}`} ownerId={guideOwner} trigger={guideTrigger} autoplay={guideAutoplay} activeBoardId={ws.board?.id ?? null} manualGuideId={manualGuideId} onManualConsumed={() => setManualGuideId(null)} onOpenPractice={() => askName("project")} onPracticeDecision={decideCanvasPractice} paused={chatVisible} blocked={focusMode || modal !== null || profileOpen || pageHelpOpen || mobileProjectMenuOpen}/>
+    <FeatureGuideManager key={`feature-guide:${guideOwner ?? "guest"}`} ownerId={guideOwner} trigger={guideTrigger} autoplay={guideAutoplay} activeBoardId={ws.board?.id ?? null} manualGuideId={manualGuideId} onManualConsumed={() => setManualGuideId(null)} onOpenPractice={() => askName("project")} onRecover={(id, route) => {
+      if (id === "learning-hub") openQuickLearning(route ?? "overview");
+      else if (id === "pdf-annotation" || id === "document-library") manageFolders();
+      else if (id === "lab-simulation") openQuickLearning("lab");
+      else if (id === "create-quiz") openQuickLearning("quiz");
+      else if (id === "create-flashcards") openQuickLearning("flashcards");
+      else if (id === "create-takenote") openQuickLearning("exams");
+    }} onPracticeDecision={decideCanvasPractice} paused={chatVisible} blocked={focusMode || modal !== null || profileOpen || pageHelpOpen || mobileProjectMenuOpen}/>
     {pageHelpOpen && pageHelpScope && pageHelpUnlocked && <PageHelpPanel scope={pageHelpScope} onClose={() => setPageHelpOpen(false)} guideAutoplay={guideAutoplay} onGuideAutoplayChange={setGuideAutoplay}
       onRunGuide={pageHelpScope === "workspace" || pageHelpScope === "canvas" ? () => { setPageHelpOpen(false); runGuide(guideIdForHelpScope(pageHelpScope)); } : undefined}/>}
    {trialOpen && plusTrial && <PlusTrialPopup trial={plusTrial} working={trialWorking} activated={trialActivated} error={trialError} onActivate={() => void startTrial()} onClose={closeTrial}/>}

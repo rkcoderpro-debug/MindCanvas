@@ -1,0 +1,162 @@
+{
+  "version": "6.8.34",
+  "baseVersion": "6.8.33",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "b1cd39eeb0dd1577fc4638e0f66e0480f8addd91fe1273496bb97f73874fd2ad"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "dc89ad1e2e6bf9e31624ce81897844fbf1b6ab0a0c105e709677caa6bf9368d7"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 133603,
+      "sha256": "494b9690238b9bd5f69476ae62d5df8d9018b96277c0dd2ddf2edeb4afbddcdc"
+    },
+    {
+      "path": "apps/web/scripts/responsive/fixture.tsx",
+      "bytes": 17213,
+      "sha256": "f6db32e05d9f81386e3392ee3c40585eec84880e53dc094428fece51ff1c2d80"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "bytes": 78852,
+      "sha256": "4b4489305ba62f791a461e8d3083cb54dffd344655fdfca9bb5d20df3f162a39"
+    },
+    {
+      "path": "apps/web/src/components/AiModeSwitch.tsx",
+      "bytes": 2389,
+      "sha256": "08de12bb8530197dd2deddc77e78c093afa1d3806681aa16dad72bb12a168f84"
+    },
+    {
+      "path": "apps/web/src/components/DocumentCreatorPage.tsx",
+      "bytes": 12331,
+      "sha256": "c00acfcc7359d6021971ead9854991b3bb3a87de773db8edc182f030ea4f4281"
+    },
+    {
+      "path": "apps/web/src/components/DocumentToolsPage.tsx",
+      "bytes": 26733,
+      "sha256": "f10f013a4827ab80aa0de03ffec305b29fa1124c190c0602dbabf084277d4348"
+    },
+    {
+      "path": "apps/web/src/components/DocumentViewer.tsx",
+      "bytes": 46996,
+      "sha256": "0ffaf9a0b4f7c1cc261d0aa20f8a3bd000635ccc5a096ffb4ecca0047e5947c2"
+    },
+    {
+      "path": "apps/web/src/components/ExamModeSwitch.tsx",
+      "bytes": 1421,
+      "sha256": "9bce84c7bcd3d4a467f0dc3ebff94c9214b13cfdd6b818f634cb4737affff9e8"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuideManager.tsx",
+      "bytes": 10427,
+      "sha256": "c5bd42cfc5a6556478bbb77e18af71237a952aeb56da25f94772b5ee53acfdab"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuideOverlay.test.tsx",
+      "bytes": 16556,
+      "sha256": "060c5cff50cf1e8b2c2354a31dfb0268c5c4633f877828bcff01ff289c7714c5"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuideOverlay.tsx",
+      "bytes": 35378,
+      "sha256": "50205d17555e8ddc1475431634ea41fd4fb5baec2f4738b10ab23b24d1850ff6"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuidePage.tsx",
+      "bytes": 5592,
+      "sha256": "5a8e23bb7d99a7a1c172e6b1fd256dccb32f61aba62e47d80a3a68c286c8678d"
+    },
+    {
+      "path": "apps/web/src/components/FlashcardsPage.tsx",
+      "bytes": 59495,
+      "sha256": "cb666f27a20532943966a3189ee636f5c4a5829fc11e36672e31d049a1e560d0"
+    },
+    {
+      "path": "apps/web/src/components/LabEditorDialog.tsx",
+      "bytes": 18523,
+      "sha256": "b43c02e4067017d0d10abfeb45d33605fc7f0cfe2a901dfb8c6a0da02c822757"
+    },
+    {
+      "path": "apps/web/src/components/LearningHubPage.tsx",
+      "bytes": 32569,
+      "sha256": "bfd9b1e1ad949db2895c8ce20e73234e1dc886da394db3a84c41a18f2b6cb9fb"
+    },
+    {
+      "path": "apps/web/src/components/PageNavigation.tsx",
+      "bytes": 7398,
+      "sha256": "3b7b677b5a1a83a068ca67513c7148161bf5e64ae59ff2134232f02673d2cf46"
+    },
+    {
+      "path": "apps/web/src/components/QuizCreateDialog.tsx",
+      "bytes": 18895,
+      "sha256": "0a4a706b23e8a9d58f82fd1acb87243ccfd6459b0ed6d725ddcadefaea856be9"
+    },
+    {
+      "path": "apps/web/src/components/QuizPage.tsx",
+      "bytes": 14936,
+      "sha256": "d000e6407bb5bbda14246864c0350ff4e8bae458441fe98f70d269636d74bf7a"
+    },
+    {
+      "path": "apps/web/src/components/TakenoteBuilderPage.tsx",
+      "bytes": 31232,
+      "sha256": "4016f7c767546c3c729c5785044a33840b1dd20063e4ac63c1c428df3a28a4df"
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceFolderArea.tsx",
+      "bytes": 21487,
+      "sha256": "7c87f14331aefcb73ceba067ffe0d7aaa28f91187efee8c00f4c46a7ffbc87b7"
+    },
+    {
+      "path": "apps/web/src/hooks/useSharedRoute.ts",
+      "bytes": 3415,
+      "sha256": "607d15dd1bd0dda4ecb6309e63947f3fb5a8448f13515371877cbf9a7dd8d30c"
+    },
+    {
+      "path": "apps/web/src/lib/featureGuideExamples.ts",
+      "bytes": 1353,
+      "sha256": "2fe4ae754038748616b229f7daaffcacb247861cb7d0863a6a9bf498debab37a"
+    },
+    {
+      "path": "apps/web/src/lib/featureGuides.test.ts",
+      "bytes": 6246,
+      "sha256": "42f0ec437b0d407266087d36382435842b442cc0ecd7588a4c88b9cd1f5b06fe"
+    },
+    {
+      "path": "apps/web/src/lib/featureGuides.ts",
+      "bytes": 64800,
+      "sha256": "5067e82dc31af6b8583658c095cdbe5e64f37481eada6cd8fbe88ebee9210652"
+    },
+    {
+      "path": "apps/web/src/lib/learningNavigation.tsx",
+      "bytes": 9834,
+      "sha256": "27897ef99b56751f708d9d783227b9cf438c74b7d4cef69b416022574c19ab79"
+    },
+    {
+      "path": "apps/web/src/styles.css",
+      "bytes": 519621,
+      "sha256": "cc63921441c22210e04a40f6bc12170557b4c2713397b404c6fdc74cd3eb090b"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "3306b6695d31fae86e051f2cff8bb57ca2635b64168185870ad0e8386b747b27"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "4bb4949b299811451b6375e3e663b01bf330e75567773e897e4dd8d0fa5291a8"
+    },
+    {
+      "path": "RELEASE_V6.8.34.md",
+      "bytes": 924,
+      "sha256": "122641a086e1e1535e0f4eb699be64fb2b3793801e57aedd8e21615fee1a1879"
+    }
+  ]
+}

@@ -87,6 +87,15 @@ const compiled = await build({
           }
         `,
       }));
+      plugin.onResolve({ filter: /\/lib\/quizStore$/ }, () => ({ path: "quiz-store", namespace: "fixture-quiz" }));
+      plugin.onLoad({ filter: /^quiz-store$/, namespace: "fixture-quiz" }, () => ({
+        resolveDir: web,
+        contents: `import { saveQuizStudio as save, upsertQuizTest } from "./src/lib/quizStore.ts";
+          export * from "./src/lib/quizStore.ts";
+          export function saveQuizStudio(owner, quiz, mode) {
+            return location.pathname === "/qa/guide-workflows" ? upsertQuizTest(owner, quiz) : save(owner, quiz, mode);
+          }`,
+      }));
       plugin.onResolve({ filter: /\/lib\/connections$/ }, () => ({ path: "contacts", namespace: "fixture-contacts" }));
       plugin.onLoad({ filter: /^contacts$/, namespace: "fixture-contacts" }, () => ({
         resolveDir: web,
@@ -122,6 +131,9 @@ function fixtureResponse(url, postData) {
     </script>` };
   }
   if (url.origin !== origin) return { status: 404, mime: "text/plain", body: "" };
+  if (url.pathname === "/api/ai/manual/usage/consume" && postData) {
+    return { status: 200, mime: "application/json", body: JSON.stringify({ ok: true, requestId: JSON.parse(postData).requestId }) };
+  }
   if (postData && /^\/api\/workspace-shares\/(open|download)$/.test(url.pathname)) {
     const request = JSON.parse(postData);
     if (request.token === readerShareToken) {
@@ -301,6 +313,249 @@ async function runChromium() {
       assert.fail(label + ": " + dimensions.join("/") + " " + JSON.stringify(outside));
     };
 
+    if (process.argv.includes("--guide-workflows")) {
+      const guide = ".feature-guide-root";
+      const next = ".feature-guide-next";
+      const visible = selector => `${dom(selector)}?.getClientRects().length > 0`;
+      const target = id => `[data-guide-target="${id}"]`;
+      const step = (id, n) => wait(`${dom(guide)}?.dataset.guideId === "${id}" && ${dom(guide)}?.dataset.guideStep === "${n}"`, `${id} step ${n}`, 8000).catch(async cause => {
+        const details = await evaluate(`({ title: ${dom(guide)}?.getAttribute("aria-label"), panel: ${dom(guide)}?.textContent,
+          errors: [...document.querySelectorAll("dialog[open] [role=alert]")].map(el => el.textContent),
+          name: document.querySelector("[data-guide-target=lab-name]")?.value,
+          button: ${dom(next)}?.disabled, native: document.fullscreenElement?.className })`);
+        throw new Error(`${id} step ${n}: ${JSON.stringify(details)}`, { cause });
+      });
+      let touch = false;
+      const tap = (selector) => click(selector, touch);
+      const enterText = async (selector, value) => {
+        await tap(selector);
+        await page("Input.insertText", { text: value });
+      };
+      const runGuide = async id => {
+        await open("/qa/guide-workflows" + (id === "document-library" ? "?guest=1" : ""), ".workspace-home");
+        await evaluate('void Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.qaClipboard = text; } } })');
+        await tap('.nav-list button[title="Hướng dẫn tính năng"]');
+        await wait(visible(".feature-guide-grid"), "Wiki loads");
+        assert.deepEqual(await evaluate('[...document.querySelectorAll(".feature-guide-card")].slice(0,3).map(card => card.dataset.guideCard)'),
+          ["create-quiz", "create-flashcards", "create-takenote"]);
+        assert.equal(await evaluate(`document.querySelectorAll('[data-guide-card="pdf-annotation"],[data-guide-card="document-tools"]').length`), 1);
+        await tap(`[data-guide-card="${id}"] .primary-button`);
+      };
+      await resize(1366, 900);
+      if (process.env.QA_WORKFLOW !== "pdf" && process.env.QA_WORKFLOW !== "ai") {
+        const id = "learning-hub";
+        await runGuide(id);
+        await step(id, 1);
+        await tap(".nav-learning");
+        await step(id, 2);
+        await tap(next);
+        await step(id, 3);
+        await tap('[data-guide-tab="flashcards"]');
+        await step(id, 4);
+        await tap(next);
+        await step(id, 5);
+        await tap(target("learning-overview"));
+        await step(id, 6);
+        await wait('new URL(location.href).searchParams.get("learn") === "overview"', "One Back stays inside Learning Space");
+        await tap('[data-guide-tab="quiz"]');
+        await step(id, 7);
+        await tap(next);
+        await step(id, 8);
+        await page("Page.getNavigationHistory").then(history => {
+          const entry = history.entries[history.currentIndex - 1];
+          return page("Page.navigateToHistoryEntry", { entryId: entry.id });
+        });
+        await step(id, 9);
+        for (const [tab, entryStep, backTarget] of [
+          ["plan", 9, "learning-overview"], ["progress", 12, "learning-overview"], ["lab", 15, "learning-overview"],
+          ["shared", 18, "learning-inbox-back"], ["music", 21, "learning-overview"],
+        ]) {
+          await tap(`[data-guide-tab="${tab}"]`);
+          await step(id, entryStep + 1);
+          await wait(`${dom(next)} && !${dom(next)}.disabled`, `${tab} is visible`);
+          await tap(next);
+          await step(id, entryStep + 2);
+          await tap(target(backTarget));
+          await step(id, entryStep + 3);
+        }
+        await tap('[data-guide-tab="tools"]');
+        await step(id, 25);
+        await wait(`${dom(next)} && !${dom(next)}.disabled`, "Document area is reachable from Learning");
+        await tap(next);
+        await wait(`!${dom(guide)}`, "All Learning steps finish");
+        console.log("Learning guide accepts a single app or browser Back and stays in Learning Space.");
+
+        const lab = "lab-simulation";
+        await runGuide(lab);
+        await step(lab, 3);
+        await wait(`${dom(".lab-add-button")} && !${dom(".lab-add-button")}.disabled`, "Lab library is ready");
+        await tap(".lab-add-button");
+        await step(lab, 4);
+        await tap(target("lab-ai"));
+        await step(lab, 5);
+        await enterText(target("lab-name"), "Guide Lab QA");
+        await wait(`${dom(next)} && !${dom(next)}.disabled`, "The Lab name unlocks Continue");
+        await tap(next);
+        await step(lab, 6);
+        await enterText(".lab-ai-setup > label textarea", "Demonstrate addition");
+        await tap(target("lab-prompt"));
+        await step(lab, 7);
+        await tap(".lab-input-switch button:nth-child(2)");
+        await enterText(".lab-html-code", "<!doctype html><html><body><button>Hello Lab</button></body></html>");
+        await step(lab, 8);
+        await wait(`!!${dom(".feature-guide-cursor")}`, "Preview button highlighted");
+        assert.equal(await evaluate(`${dom(target("lab-preview"))}.textContent.trim()`), "Xem thử");
+        await tap(target("lab-preview"));
+        await step(lab, 9);
+        await wait(visible(".lab-editor-preview iframe"), "Lab preview opens");
+        await tap(target("lab-save"));
+        await step(lab, 10);
+        console.log("Lab opens Preview and saves an HTML simulation without using Cancel.");
+      }
+
+      if (process.env.QA_WORKFLOW !== "lab" && process.env.QA_WORKFLOW !== "ai") {
+        for (const device of ["desktop", "phone"]) {
+          touch = device === "phone";
+          // Use a desktop-sized layout for Wiki launches. Verify the real
+          // phone-sized reader after opening the same document.
+          await resize(1366, 900);
+          await page("Emulation.setTouchEmulationEnabled", { enabled: false });
+          touch = false;
+          const library = "document-library";
+          await runGuide(library);
+          await step(library, 1);
+          await tap(".manager-documents");
+          await step(library, 2);
+          await wait(visible('.document-library-list button[data-document-kind="pdf"]'), "PDF in complete library");
+          await tap('.document-library-list button[data-document-kind="pdf"]');
+          await step(library, 3);
+          await wait(`${dom('.document-viewer[data-guide-viewer="ready"]')} !== null`, "Selected viewer is ready");
+          if (device === "phone") {
+            touch = true;
+            await resize(390, 780, true);
+            await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+          }
+          await tap(".feature-guide-popover > .secondary-button");
+          const pdf = "pdf-annotation";
+          await step(pdf, 4);
+          await tap(".document-fullscreen-toggle");
+          await step(pdf, 5);
+          await wait(`(${dom(".document-viewer")}.dataset.fullscreenFallback === "true" || document.fullscreenElement?.matches(".document-viewer")) && ${visible(guide)}`, "Guide survives fullscreen");
+          if (!touch) assert(await evaluate(`document.fullscreenElement?.contains(${dom(guide)})`), "Native fullscreen contains the guide");
+          await tap(".document-draw-toggle");
+          await step(pdf, 6);
+          await tap(target("pdf-pen"));
+          await step(pdf, 7);
+          const point = await evaluate(`(() => {
+            const area = document.querySelector(".document-pdf-body").getBoundingClientRect();
+            return { x: Math.round(area.left + area.width / 2), y: Math.round(area.top + 110) };
+          })()`);
+          if (touch) {
+            await page("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+            await page("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: point.x + 24, y: point.y + 22 }] });
+            await page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          } else {
+            await page("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", buttons: 1, clickCount: 1 });
+            await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x + 24, y: point.y + 22, button: "left", buttons: 1 });
+            await page("Input.dispatchMouseEvent", { type: "mouseReleased", x: point.x + 24, y: point.y + 22, button: "left", buttons: 0, clickCount: 1 });
+          }
+          await step(pdf, 8);
+          await wait(visible(".document-export-pdf"), "Export action is available");
+          const exportIsReachable = await evaluate(`(() => {
+            const button = ${dom(".document-export-pdf")};
+            const rect = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+          })()`);
+          assert(exportIsReachable, "The guide leaves the PDF export action available");
+          await evaluate(`${dom(".document-export-pdf")}.click()`);
+          await wait(`${dom(next)} && !${dom(next)}.disabled`, "Annotated PDF exported").catch(async cause => {
+            const details = await evaluate(`({ panel: ${dom(guide)}?.textContent, errors: [...document.querySelectorAll(".document-viewer .form-error")].map(el => el.textContent) })`);
+            throw new Error(JSON.stringify(details), { cause });
+          });
+          await evaluate(`${dom(".document-fullscreen-toggle")}.click()`);
+          await wait(`!document.fullscreenElement && !${dom(".document-viewer.is-fullscreen")}`, "Exit fullscreen");
+          await step(pdf, 8);
+          await evaluate(`${dom(next)}.click()`);
+          await wait(`!${dom(guide)}`, "PDF guide completes");
+        }
+        console.log("Library viewer, native fullscreen, mobile expanded view, drawing and PDF export passed.");
+      }
+
+      if (process.env.QA_WORKFLOW !== "lab" && process.env.QA_WORKFLOW !== "pdf") {
+        touch = false;
+        await resize(1366, 900);
+        await page("Emulation.setTouchEmulationEnabled", { enabled: false });
+        const quiz = "create-quiz";
+        await runGuide(quiz);
+        await step(quiz, 1);
+        await tap(target("quiz-create"));
+        await step(quiz, 2);
+        await tap(target("quiz-ai-manual"));
+        await step(quiz, 3);
+        await tap(target("quiz-copy"));
+        await step(quiz, 4);
+        await tap('[data-guide-example="create-quiz"]');
+        await wait(`${dom(next)} && !${dom(next)}.disabled`, "A sample unlocks Continue");
+        await tap(next);
+        await step(quiz, 5);
+        await tap(target("quiz-validate"));
+        await step(quiz, 6);
+        await tap(target("quiz-save"));
+        await step(quiz, 7);
+        await wait(visible(target("quiz-practice-open")), "New Quiz appears in the library");
+        await tap(target("quiz-practice-open"));
+        await tap(next);
+        console.log("Quiz practice sample validates, saves and opens.");
+
+        const flash = "create-flashcards";
+        await runGuide(flash);
+        await step(flash, 1);
+        await tap('[data-guide-target="flash-deck-new"]');
+        await step(flash, 2);
+        await enterText(".flashcard-deck-dialog input", "Guide deck QA");
+        await tap(target("flash-deck-save"));
+        await step(flash, 3);
+        await tap(".flashcards-ai-trigger");
+        await step(flash, 4);
+        await tap(`.flashcard-studio ${target("ai-manual")}`);
+        await step(flash, 5);
+        await tap(target("flash-copy"));
+        await step(flash, 6);
+        await tap('[data-guide-example="create-flashcards"]');
+        await wait(`${dom(next)} && !${dom(next)}.disabled`, "A sample unlocks Continue");
+        await tap(next);
+        await step(flash, 7);
+        await tap(target("flash-validate"));
+        await step(flash, 8);
+        await tap(target("flash-save"));
+        await step(flash, 9);
+        await tap(target("flash-study-menu"));
+        await step(flash, 10);
+        await tap(target("flash-study"));
+        await tap(next);
+        console.log("Flashcard practice sample validates, saves to a deck and opens review.");
+
+        const note = "create-takenote";
+        await runGuide(note);
+        await step(note, 1);
+        await tap(target("takenote-create"));
+        await step(note, 2);
+        await tap(next);
+        if (await evaluate(`${dom(guide)}?.dataset.guideStep === "3"`)) await tap(`.takenote-builder ${target("ai-manual")}`);
+        await step(note, 4);
+        await tap(target("note-copy"));
+        await step(note, 5);
+        await tap('[data-guide-example="create-takenote"]');
+        await tap('.note-import-panel button.primary-button');
+        await step(note, 6);
+        await tap(target("note-save"));
+        await wait(`${dom(next)} && !${dom(next)}.disabled`, "Takenote saved to Documents");
+        await tap(next);
+        console.log("Takenote practice sample previews and saves to Documents.");
+      }
+      return;
+    }
+
     if (process.argv.includes("--guide-only")) {
       const overlay = ".feature-guide-root";
       const next = ".feature-guide-next";
@@ -417,7 +672,11 @@ async function runChromium() {
         await draw(touch);
         await step(canvas, 5);
         try {
-          await wait(`!!${dom(".feature-guide-cursor")}`, "Rectangle or More tools highlighted");
+          await wait(`!!${dom(".feature-guide-cursor")} || !!${dom(".feature-guide-scroll-hint")}`, "Rectangle or scroll direction");
+          if (await evaluate(`!!${dom(".feature-guide-scroll-hint")}`)) {
+            await evaluate(`${visible('.drawing-toolbar [data-tool="rect"]')}?.scrollIntoView({block:"nearest",inline:"nearest"})`);
+            await wait(`!!${dom(".feature-guide-cursor")}`, "Rectangle highlighted after scrolling");
+          }
         } catch (error) {
           const layout = await evaluate(`[...document.querySelectorAll('.feature-guide-focus, .feature-guide-popover, .drawing-toolbar, .drawing-toolbar-tools, [data-tool="rect"], .canvas-more-tools-trigger')].map(el => ({
             element: el.getAttribute("class"), box: el.getBoundingClientRect().toJSON(), scrollWidth: el.scrollWidth, display: getComputedStyle(el).display
@@ -428,6 +687,11 @@ async function runChromium() {
         await step(canvas, 6);
         const keep = ".feature-guide-practice-decision .primary-button";
         assert(await evaluate(`${dom(keep)}.disabled`));
+        assert(await evaluate(`(() => {
+          const panel = ${dom(".feature-guide-popover")}.getBoundingClientRect();
+          const action = ${dom(keep)}.getBoundingClientRect();
+          return action.bottom <= panel.bottom && action.top >= panel.top;
+        })()`), "Canvas choices stay visible within the panel");
         await draw(touch);
         await wait(`!${dom(keep)}?.disabled`, "Rectangle drawing unlocks Keep");
         await click(keep, touch);
@@ -459,7 +723,7 @@ async function runChromium() {
       await wait(`!${dom(overlay)}`, "Escape dismisses a manual replay");
       await click('.nav-list button[title="Hướng dẫn tính năng"]');
       await wait(`!!${dom(".feature-guide-card")}`, "Wiki list");
-      await click(".feature-guide-card .primary-button");
+      await click('.feature-guide-card[data-guide-card="workspace-navigation"] .primary-button');
       await step(workspace, 1);
       console.log("Both production guides passed across six desktop, Android and emulated Apple viewports. Skip, reload, Help and Wiki replay passed.");
       return;

@@ -1,3 +1,4 @@
+import type { HubTab } from "../lib/learningNavigation";
 import { useEffect, useRef, useState } from "react";
 import FeatureGuideOverlay from "./FeatureGuideOverlay";
 import FeatureGuideCelebration from "./FeatureGuideCelebration";
@@ -14,6 +15,7 @@ type Props = {
   autoplay?: boolean;
   activeBoardId?: string | null;
   onOpenPractice?: () => void;
+  onRecover?: (guideId: string, tab?: HubTab) => void;
 };
 
 type ViewerContext = { documentId: string; viewerSessionId: string; kind: string };
@@ -26,7 +28,7 @@ function isViewerMounted(context: ViewerContext) {
   );
 }
 
-export default function FeatureGuideManager({ ownerId, trigger = null, manualGuideId = null, onManualConsumed, onPracticeDecision, blocked = false, paused = false, autoplay = true, activeBoardId, onOpenPractice }: Props) {
+export default function FeatureGuideManager({ ownerId, trigger = null, manualGuideId = null, onManualConsumed, onPracticeDecision, blocked = false, paused = false, autoplay = true, activeBoardId, onOpenPractice, onRecover }: Props) {
   const [activeGuideId, setActiveGuideId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeManual, setActiveManual] = useState(false);
@@ -56,10 +58,10 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
   useEffect(() => {
     const request = (event: Event) => {
       const detail = (event as CustomEvent<Partial<ViewerContext> & { guideId?: string }>).detail;
-      const id = detail?.guideId;
+      const id = guideForId(detail?.guideId)?.id;
       if (!id || activeGuideId || activeManual) return;
-      if (id === "pdf-annotation") {
-        if (detail.kind !== "pdf" || !detail.documentId || !detail.viewerSessionId) return;
+      if (id === "pdf-annotation" && detail?.guideId !== "document-tools") {
+        if (detail?.kind !== "pdf" || !detail.documentId || !detail.viewerSessionId) return;
         const context = { documentId: detail.documentId, viewerSessionId: detail.viewerSessionId, kind: detail.kind };
         if (!isViewerMounted(context)) return;
         setRequestedViewerContext(context);
@@ -182,7 +184,18 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
   const celebrationGuide = guideForId(celebrationGuideId);
   if (!guide && !celebrationGuide) return null;
   return <>
-    {guide && <FeatureGuideOverlay key={activeSessionId} guide={guide} paused={paused} onOpenPractice={onOpenPractice} activeBoardId={activeBoardId} guideSessionId={activeSessionId} currentRoute={trigger} practiceResourceId={practiceResourceId} expectedDocumentId={activeViewerContext?.documentId ?? null} expectedViewerSessionId={activeViewerContext?.viewerSessionId ?? null} expectedDocumentKind={activeViewerContext?.kind ?? null} onPracticeDecision={onPracticeDecision} onComplete={() => close("completed")} onSkip={() => close("skipped")}/>} 
+    {guide && <FeatureGuideOverlay key={activeSessionId} guide={guide} paused={paused}
+      initialStep={activeViewerContext ? Math.max(0, guide.steps.findIndex(step => step.id === "pdf-viewer")) : 0}
+      onRecover={onRecover ? step => onRecover(guide.id, step.learningTab) : undefined}
+      onOpenPdfGuide={guide.id === "document-library" ? element => {
+        const { documentId, viewerSessionId, documentKind } = element.dataset;
+        if (!documentId || !viewerSessionId || documentKind !== "pdf") return;
+        endGuideSession(activeSessionId);
+        markGuideStarted(ownerId, "pdf-annotation");
+        setActiveSessionId(beginGuideSession());
+        setActiveViewerContext({ documentId, viewerSessionId, kind: documentKind });
+        setActiveGuideId("pdf-annotation");
+      } : undefined} onOpenPractice={onOpenPractice} activeBoardId={activeBoardId} guideSessionId={activeSessionId} currentRoute={trigger} practiceResourceId={practiceResourceId} expectedDocumentId={activeViewerContext?.documentId ?? null} expectedViewerSessionId={activeViewerContext?.viewerSessionId ?? null} expectedDocumentKind={activeViewerContext?.kind ?? null} onPracticeDecision={onPracticeDecision} onComplete={() => close("completed")} onSkip={() => close("skipped")}/>} 
     {celebrationGuide && !paused && <FeatureGuideCelebration guide={celebrationGuide} onClose={() => setCelebrationGuideId(null)}/>} 
   </>;
 }

@@ -8,7 +8,7 @@ export default function ExamModeSwitch({ mode, disabled, onChange, documentMode 
       <span className="studio-choice-icon"><Sparkles size={17} aria-hidden="true"/></span><span>AI Auto<small>{vi ? documentMode ? "Tạo tài liệu trên MindCanvas" : "Tạo đề trên MindCanvas" : "Generate on MindCanvas"}</small></span>
       {mode === "auto" && <Check className="studio-choice-check" size={15} aria-hidden="true"/>}
     </button>
-    <button type="button" aria-label="AI Manual" aria-pressed={mode === "manual"} disabled={disabled} onClick={() => onChange("manual")}>
+    <button type="button" data-guide-target="ai-manual" aria-label="AI Manual" aria-pressed={mode === "manual"} disabled={disabled} onClick={() => onChange("manual")}>
       <span className="studio-choice-icon"><Copy size={17} aria-hidden="true"/></span><span>AI Manual<small>{vi ? "Dùng AI bạn chọn" : "Use an AI of your choice"}</small></span>
       {mode === "manual" && <Check className="studio-choice-check" size={15} aria-hidden="true"/>}
     </button>

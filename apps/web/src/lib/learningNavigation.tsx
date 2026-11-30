@@ -85,6 +85,7 @@ export function LearningNavigationProvider({ owner, initialTab, children }: { ow
     write(next, false, routeRef.current);
   }, [write]);
   const backToOverview = useCallback(() => {
+    if (routeRef.current.tab === "overview") return;
     const parent: Route = { tab: "overview", detail: null };
     const entry = window.history.state?.[STATE] as Entry | undefined;
     if (entry?.owner === identity && entry.parent?.tab === "overview") {

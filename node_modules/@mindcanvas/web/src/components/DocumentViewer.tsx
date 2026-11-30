@@ -132,10 +132,15 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   const kind = kindFor(source);
   const viewerSessionId = useMemo(() => typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `viewer-${Date.now()}-${Math.random().toString(36).slice(2)}`, [source.dataUrl, source.id]);
   useEffect(() => {
-    if (!shouldRequestPdfGuide(kind, enableGuide, dedicated, embedded)) return;
+    if (readOnly || !shouldRequestPdfGuide(kind, enableGuide, dedicated, embedded)) return;
     const timer = window.setTimeout(() => window.dispatchEvent(new CustomEvent(GUIDE_REQUEST_EVENT, { detail: { guideId: "pdf-annotation", viewerSessionId, documentId: source.id, kind } })), 0);
     return () => window.clearTimeout(timer);
-  }, [dedicated, embedded, enableGuide, kind, source.dataUrl, source.id, viewerSessionId]);
+  }, [dedicated, embedded, enableGuide, kind, readOnly, source.dataUrl, source.id, viewerSessionId]);
+  const [readySession, setReadySession] = useState<string>();
+  const markReady = () => {
+    setReadySession(viewerSessionId);
+    onReady?.({ sessionId: viewerSessionId, documentId: source.id, kind });
+  };
   const [page, setPage] = useState(1);
   const [pageCount, setPageCount] = useState(0);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -209,7 +214,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
       return task.promise.then(document => {
         if (!alive) return;
         setPdf(document); setPageCount(document.numPages);
-        onReady?.({ sessionId: viewerSessionId, documentId: source.id, kind });
+        markReady();
       });
     }).catch((cause: unknown) => { if (alive) setError(cause instanceof Error ? cause.message : "Không thể mở PDF."); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; void task?.destroy?.().catch(() => {}); };
@@ -641,7 +646,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   );
   const annotationControls = (<>
       <div className="document-annotation-tools" role="toolbar" aria-label={t("pdfAnnotationTools")}>
-        <button type="button" className={annotationMode === "pen" ? "active" : ""} aria-pressed={annotationMode === "pen"} title={t("pdfPen")} onClick={() => chooseAnnotationMode("pen")}><PenLine size={14} /><span>{t("pdfPen")}</span></button>
+        <button type="button" data-guide-target="pdf-pen" className={annotationMode === "pen" ? "active" : ""} aria-pressed={annotationMode === "pen"} title={t("pdfPen")} onClick={() => chooseAnnotationMode("pen")}><PenLine size={14} /><span>{t("pdfPen")}</span></button>
         <button type="button" className={annotationMode === "highlight" ? "active" : ""} aria-pressed={annotationMode === "highlight"} title={t("pdfHighlight")} onClick={() => chooseAnnotationMode("highlight")}><Highlighter size={14} /><span>{t("pdfHighlight")}</span></button>
         <button type="button" className={annotationMode === "eraser" ? "active" : ""} aria-pressed={annotationMode === "eraser"} title={t("pdfEraser")} onClick={() => chooseAnnotationMode("eraser")}><Eraser size={14} /><span>{t("pdfEraser")}</span></button>
       </div>
@@ -678,6 +683,10 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
   ];
   return (
     <section ref={viewer} className={`document-viewer ${reader ? "document-reader" : ""} ${embedded ? "document-viewer-embedded" : ""} ${fullscreen ? "is-fullscreen" : ""}`}
+      data-guide-viewer={error && readySession !== viewerSessionId ? "error" : readySession === viewerSessionId ? "ready" : "loading"}
+      data-guide-read-only={readOnly || undefined}
+      data-guide-pdf-tools={kind === "pdf" && (fullscreen || dedicated) || undefined}
+      data-guide-pdf-drawing={kind === "pdf" && annotationActive || undefined}
       data-reader-scroll-guard={guardReaderScroll || undefined}
       data-reader-overlay={fullscreenMode === "fallback" || undefined}
       data-fullscreen-fallback={fullscreenMode === "fallback" || undefined} data-document-id={source.id} data-document-kind={kind} data-viewer-session-id={viewerSessionId} aria-label={`${t("documentViewer")} ${source.name}`}>
@@ -715,7 +724,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
           )}
           {kind === "html" && <a className="secondary-button" href={source.dataUrl} download={source.name}><Download size={15}/>Tải HTML</a>}
           {fullscreenControl}
-          {onClose && <button title={t("close")} onClick={onClose}><X size={16} /></button>}
+          {onClose && <button data-guide-target="document-close" title={t("close")} onClick={onClose}><X size={16} /></button>}
         </div>
       </header>}
       {reader && kind === "pdf" && drawing && (fullscreen || dedicated) && <div className="document-reader-annotation">
@@ -756,9 +765,9 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
           </div>
           {!loading && !error && pageCount > 0 && <footer className="document-reader-footer">{pager}</footer>}
         </div>
-      ) : kind === "docx" ? <DocxViewer dataUrl={source.dataUrl} onReady={() => onReady?.({ sessionId: viewerSessionId, documentId: source.id, kind })}/>
-        : kind === "html" ? <StoredHtmlViewer source={source} owner={owner} onReady={() => onReady?.({ sessionId: viewerSessionId, documentId: source.id, kind })}/>
-        : <OfficeViewer source={source} onReady={() => onReady?.({ sessionId: viewerSessionId, documentId: source.id, kind })} />}
+      ) : kind === "docx" ? <DocxViewer dataUrl={source.dataUrl} onReady={markReady}/>
+        : kind === "html" ? <StoredHtmlViewer source={source} owner={owner} onReady={markReady}/>
+        : <OfficeViewer source={source} onReady={markReady} />}
     </section>
   );
 }

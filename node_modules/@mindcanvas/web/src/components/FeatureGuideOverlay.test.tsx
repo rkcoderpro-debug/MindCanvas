@@ -173,6 +173,36 @@ describe("FeatureGuideOverlay strict completion", () => {
     expect(skip).toHaveBeenCalledOnce();
   });
 
+  it("indicates the scrolling direction until the control is visible in its panel", async () => {
+    const scroller = document.createElement("div");
+    scroller.style.overflowY = "auto";
+    scroller.getBoundingClientRect = () => ({ ...rect(), top: 80, bottom: 160, height: 80 });
+    const button = document.createElement("button");
+    button.className = "scroll-target";
+    let top = 190;
+    button.getBoundingClientRect = () => ({ ...rect(), top, bottom: top + 36 });
+    scroller.append(button);
+    const definition = guide([{ target: ".scroll-target", titleVi: "Đi tới nút", titleEn: "Find the button", bodyVi: "", bodyEn: "" }]);
+    await act(async () => root.render(createElement(FeatureGuideOverlay, { guide: definition, onComplete: vi.fn(), onSkip: vi.fn() })));
+    await act(async () => {
+      host.append(scroller);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    const edge = () => document.querySelector<HTMLElement>(".feature-guide-scroll-edge");
+    expect(edge()?.dataset.direction).toBe("down");
+    await act(async () => {
+      top = 20;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(edge()?.dataset.direction).toBe("up");
+    await act(async () => {
+      top = 92;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(edge()).toBeNull();
+    expect(document.querySelector(".feature-guide-cursor")).not.toBeNull();
+  });
+
   it("points to More tools until the real tool is visible and selected", async () => {
     const complete = vi.fn();
     const hidden = document.createElement("button");

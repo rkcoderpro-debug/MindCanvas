@@ -45,7 +45,10 @@ export function useSharedRoute(area: RefObject<HTMLElement | null>, backButton: 
     if (String(url) !== window.location.href) window.history[mode](state, "", url);
     setDetail(readDetail());
   };
-  const inbox = (replace = false) => change(sharedInboxUrl(), replace ? "replaceState" : "pushState");
+  const inbox = (replace = false, fromLearning = false) => change(
+    sharedInboxUrl(), replace ? "replaceState" : "pushState",
+    { mindcanvasInboxFromLearning: fromLearning || (replace && !!window.history.state?.mindcanvasInboxFromLearning) },
+  );
   return {
     detail,
     canReturnToChat: detail?.source === "chat" && !!position.current,

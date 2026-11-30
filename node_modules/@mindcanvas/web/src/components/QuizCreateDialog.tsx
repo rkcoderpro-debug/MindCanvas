@@ -20,6 +20,9 @@ import Dialog from "./Dialog";
 import ManualAiProviderLinks from "./ManualAiProviderLinks";
 import QuizDraftEditor, { blankQuizQuestion, type QuizDraft } from "./QuizDraftEditor";
 
+import { emitGuideAction } from "../lib/featureGuides";
+import { quizGuideExample } from "../lib/featureGuideExamples";
+
 const tabs = [
   { id: "auto", label: "aiAuto", icon: Sparkles },
   { id: "ai_manual", label: "aiManual", icon: ClipboardPaste },
@@ -135,6 +138,7 @@ export default function QuizCreateDialog({ owner, store, accountPlan, open = tru
         setImported({ source: json, draft: parseQuizImport(json) });
       }
       setCheckingDraft(true);
+      emitGuideAction("quiz-guide:validate");
       requestAnimationFrame(() => editorHeading.current?.focus());
     } catch (err) {
       setInputError(err instanceof QuizQuestionLimitError
@@ -149,6 +153,7 @@ export default function QuizCreateDialog({ owner, store, accountPlan, open = tru
     try {
       await writeClipboardText(prompt);
       setCopied(true);
+      emitGuideAction("quiz-guide:copy");
       window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
     } catch { setPromptError(t("clipboardWriteError")); }
@@ -183,6 +188,7 @@ export default function QuizCreateDialog({ owner, store, accountPlan, open = tru
       const created = mode === "auto"
         ? await store.createQuiz({ ...savable, sourceDocumentId: autoDraft?.sourceDocumentId })
         : await store.createStudioQuiz(savable, mode, saveIds.current[mode] ??= crypto.randomUUID());
+      if (created) emitGuideAction("quiz-guide:save");
       if (onCreated) onCreated(created?.id);
       else onClose();
     } catch (err) {
@@ -219,7 +225,7 @@ export default function QuizCreateDialog({ owner, store, accountPlan, open = tru
         event.preventDefault(); switchMode(canUseTabs[next].id);
         document.getElementById(`${dialogId}-tab-${canUseTabs[next].id}`)?.focus();
       }}>
-        {tabs.map(({ id, label, icon: Icon }) => <button key={id} id={`${dialogId}-tab-${id}`} role="tab" type="button"
+        {tabs.map(({ id, label, icon: Icon }) => <button key={id} id={`${dialogId}-tab-${id}`} data-guide-target={id === "ai_manual" ? "quiz-ai-manual" : undefined} role="tab" type="button"
           aria-controls={`${dialogId}-panel`} aria-selected={mode === id} tabIndex={mode === id ? 0 : -1}
           className={mode === id ? "active" : ""} disabled={busy || (id === "auto" && !owner)} onClick={() => switchMode(id)}>
           <Icon size={16} aria-hidden="true"/><span>{t(label)}</span>
@@ -240,10 +246,10 @@ export default function QuizCreateDialog({ owner, store, accountPlan, open = tru
           if (mode === "auto") setAutoDraft(null);
           else { setCheckingDraft(false); requestAnimationFrame(() => jsonInput.current?.focus()); }
         }}><ArrowLeft size={16}/>{t(mode === "auto" ? "backToSource" : "quizBackToJson")}</button>}
-        {draft ? <button type="button" className="primary-button" disabled={busy || !savable} onClick={() => void save()}>
+        {draft ? <button data-guide-target="quiz-save" type="button" className="primary-button" disabled={busy || !savable} onClick={() => void save()}>
           <Check size={16}/>{t(busy ? "saving" : mode === "auto" ? "saveQuiz" : "createQuiz")}
         </button> : mode === "auto" ? <button className="primary-button" form={formId} disabled={busy || !autoDocument} type="submit">{t(busy ? "generating" : "generateQuiz")}</button>
-          : <button className="primary-button" type="button" disabled={reading || !json.trim() || !canCheck} onClick={checkJson}>{t("validateResult")}</button>}
+          : <button data-guide-target="quiz-validate" className="primary-button" type="button" disabled={reading || !json.trim() || !canCheck} onClick={checkJson}>{t("validateResult")}</button>}
       </div>
     </footer>}>
     <div key={mode} id={`${dialogId}-panel`} role="tabpanel" aria-labelledby={`${dialogId}-tab-${mode}`} className={mode === "ai_manual" ? "quiz-studio-panes" : "quiz-studio-single"}>
@@ -269,7 +275,7 @@ export default function QuizCreateDialog({ owner, store, accountPlan, open = tru
             {quality}
             <label>{t("quizRequirements")}<textarea rows={4} value={requirements} onChange={event => setRequirements(event.target.value)} placeholder={t("quizRequirementsHint")}/></label>
             {countField}
-            <button type="button" className="secondary-button quiz-copy-prompt" disabled={!prompt} onClick={() => void copyPrompt()}>
+            <button type="button" data-guide-target="quiz-copy" className="secondary-button quiz-copy-prompt" disabled={!prompt} onClick={() => void copyPrompt()}>
               {copied ? <Check size={16}/> : <ClipboardList size={16}/>} {t(copied ? "copiedPrompt" : "copyPrompt")}
             </button>
             {!existingJson && <details className="quiz-editor-help"><summary>{t("aiManualPrompt")}</summary>
@@ -287,8 +293,9 @@ export default function QuizCreateDialog({ owner, store, accountPlan, open = tru
                 setExistingJson(event.target.checked); setInputError(""); setPromptError(""); setSaveError("");
               }}/>{t("quizReadyJson")}
             </label>
-            <label>{t(existingJson ? "quizJsonContent" : "aiManualJsonLabel")}<textarea ref={jsonInput} rows={10} spellCheck={false} className="quiz-json-input" value={json}
+            <label>{t(existingJson ? "quizJsonContent" : "aiManualJsonLabel")}<textarea data-guide-target="quiz-json" ref={jsonInput} rows={10} spellCheck={false} className="quiz-json-input" value={json}
               onChange={event => { fileRead.current++; setReading(false); updateJson(event.target.value); }} placeholder={t("quizJsonPlaceholder")}/></label>
+            {!json.trim() && <button type="button" className="secondary-button guide-example" data-guide-example="create-quiz" onClick={() => updateJson(quizGuideExample)}>{language === "vi" ? "Dùng JSON mẫu" : "Use sample JSON"}</button>}
             {existingJson && <FilePicker layout="inline" label={t("quizChooseJson")} accept=".json,application/json" disabled={reading}
               fileNames={jsonFilename ? [jsonFilename] : []} description={`${t("filePickerJson")} · ${t("filePickerMaxFile", { size: "2 MB" })}`}
               onChange={event => { const next = event.target.files?.[0]; if (next) void readFile(next); }}/>}

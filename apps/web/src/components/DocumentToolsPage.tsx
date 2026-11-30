@@ -253,7 +253,7 @@ export default function DocumentToolsPage({ owner, documents, onDocumentsChanged
 
   return <section ref={root} className={"document-tools-page " + (hasPreview ? "document-reading-view" : "document-browse-view")}>
     {hasPreview ? <>
-      <PageBack className="reader-back" onBack={closeDocument}>{initialDocument ? t("manageFolders") : currentFolder?.name ?? label("Danh sách tài liệu", "Document list")}</PageBack>
+      <PageBack className="reader-back" guideTarget="document-back" onBack={closeDocument}>{initialDocument ? t("manageFolders") : currentFolder?.name ?? label("Danh sách tài liệu", "Document list")}</PageBack>
       <div className="document-reader-notices">
         {error && <p className="form-error" role="alert">{error}</p>}
         {notice && <p className="lab-notice" role="status">{notice}</p>}

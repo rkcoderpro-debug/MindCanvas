@@ -1,3 +1,5 @@
+import type { HubTab } from "./learningNavigation";
+
 export type GuideCategory =
   "workspace" | "canvas" | "learning" | "documents" | "tools" | "ai";
 
@@ -21,12 +23,18 @@ export type GuideStepCompletion =
   | { type: "manual"; actions?: GuideRequiredAction[] };
 
 export type GuideStep = {
+  id?: string;
   target?: string;
   kind?: GuideStepKind;
   pointer?: boolean;
   unobstructed?: boolean;
   preferToolbarScroll?: boolean;
   preparePractice?: boolean;
+  advanceWhenReady?: boolean;
+  acceptExistingResult?: boolean;
+  viewer?: boolean;
+  context?: string;
+  learningTab?: HubTab;
   alternatives?: Array<{ target: string; titleVi: string; titleEn: string; bodyVi: string; bodyEn: string }>;
   completion?: GuideStepCompletion;
   /** Let a navigation step be acknowledged when the requested route is already active. */
@@ -74,10 +82,10 @@ export function saveGuideAutoplay(ownerId: string | null, enabled: boolean) {
   catch { /* Storage can be unavailable in private browsing. */ }
 }
 
-export function guideTarget(selector?: string, allowClipped = false) {
+export function guideTarget(selector?: string, allowClipped = false, root: ParentNode = document) {
   if (!selector) return null;
   try {
-    return Array.from(document.querySelectorAll<HTMLElement | SVGElement>(selector)).find(element => {
+    return Array.from(root.querySelectorAll<HTMLElement | SVGElement>(selector)).find(element => {
       const rect = element.getBoundingClientRect();
       const style = window.getComputedStyle(element);
       if (!rect.width || !rect.height || style.visibility !== "visible" ||
@@ -235,10 +243,6 @@ export function practiceActionsForGuide(
         labelEn: "Return to the list",
       },
     ],
-    "document-tools": [
-      { id: "pdf:draw", labelVi: "Vẽ một nét trên PDF", labelEn: "Draw on the PDF" },
-      { id: "pdf:export", labelVi: "Xuất PDF mới", labelEn: "Export a new PDF" },
-    ],
     "pdf-annotation": [
       {
         id: "pdf:draw",
@@ -249,18 +253,6 @@ export function practiceActionsForGuide(
         id: "pdf:export",
         labelVi: "Xuất PDF mới",
         labelEn: "Export a new PDF",
-      },
-    ],
-    "ai-workflow": [
-      {
-        id: "ai:search",
-        labelVi: "Tìm một thao tác AI",
-        labelEn: "Search for an AI action",
-      },
-      {
-        id: "ai:action",
-        labelVi: "Mở kết quả AI",
-        labelEn: "Open an AI result",
       },
     ],
     "tool-hold-shortcuts": [
@@ -285,7 +277,92 @@ export function practiceActionsForGuide(
  * generated React structure. A guide can therefore survive a small layout
  * refactor and still focus the control that the user needs to click.
  */
+const fileLibraryStep: GuideStep = {
+  target: ".manager-documents",
+  context: ".workspace-folder-area",
+  completion: { type: "state", selector: '[data-guide-files-view="all"]' },
+  advanceWhenReady: true, pointer: true,
+  titleVi: "Mở Tất cả tài liệu", titleEn: "Open All documents",
+  bodyVi: "Trong Tệp của tôi, bấm Tất cả tài liệu để xem các tệp bạn đã tải lên.",
+  bodyEn: "In My files, choose All documents to see your uploaded files.",
+};
+
+function guideStep(target: string, titleVi: string, titleEn: string, bodyVi: string, bodyEn: string, options: Partial<GuideStep> = {}): GuideStep {
+  return { target, titleVi, titleEn, bodyVi, bodyEn, ...options };
+}
+
+const stepState = (selector: string): Partial<GuideStep> => ({
+  completion: { type: "state", selector }, advanceWhenReady: true, pointer: true,
+});
+
+const stepInput = (selector: string): Partial<GuideStep> => ({
+  completion: { type: "input", selector },
+});
+
+const stepAction = (id: string, labelVi: string, labelEn: string): Partial<GuideStep> => ({
+  completion: { type: "action", actions: [{ id, labelVi, labelEn }] }, pointer: true,
+});
+
+function createQuizGuide(): GuideDefinition {
+  return {
+    id: "create-quiz", category: "ai", demo: "ai",
+    titleVi: "Tạo Quiz", titleEn: "Create a Quiz",
+    summaryVi: "Soạn prompt, kiểm tra câu hỏi và mở Quiz vừa tạo.",
+    summaryEn: "Compose a prompt, validate questions, and launch the new Quiz.",
+    steps: [
+      guideStep('[data-guide-target="quiz-create"]', "Mở trình tạo Quiz", "Open the Quiz creator", "Bấm Tạo Quiz ở góc trên danh sách.", "Choose Create Quiz above the library.", { context: '[data-guide-learning-tab="quiz"]' }),
+      guideStep('[data-guide-target="quiz-ai-manual"]', "Chọn AI Manual", "Select AI Manual", "Dùng chế độ nhận kết quả JSON từ AI của bạn.", "Use the mode that imports JSON from your AI tool.", stepState('[data-guide-target="quiz-ai-manual"][aria-selected="true"]')),
+      guideStep('[data-guide-target="quiz-copy"]', "Thiết lập và sao chép prompt", "Set up and copy the prompt", "Chọn số câu, ngôn ngữ và thêm yêu cầu. Bấm Sao chép prompt. Bạn có thể dùng JSON mẫu ở bước sau.", "Set the question count and language, then copy the prompt. Sample JSON is available in the next step.", { ...stepAction("quiz-guide:copy", "Sao chép prompt", "Copy the prompt"), acceptExistingResult: true }),
+      guideStep("dialog.quiz-studio-dialog .quiz-studio-json", "Nhập JSON", "Import JSON", "Dán nội dung hoặc dùng JSON mẫu bên dưới. Bấm Tiếp tục khi ô đã có nội dung.", "Paste the results or use the sample JSON below. Continue once the field contains JSON.", stepInput('[data-guide-target="quiz-json"]')),
+      guideStep('[data-guide-target="quiz-validate"]', "Kiểm tra kết quả", "Validate results", "Bấm Kiểm tra kết quả để mở bản xem trước và kiểm tra đáp án.", "Validate the result to preview the questions and their answers.", stepAction("quiz-guide:validate", "Kiểm tra kết quả", "Validate results")),
+      guideStep('[data-guide-target="quiz-save"]', "Lưu Quiz", "Save the Quiz", "Chỉnh câu hỏi hoặc đáp án nếu cần rồi bấm Tạo Quiz.", "Edit the questions or answers if needed, then choose Create Quiz.", stepAction("quiz-guide:save", "Lưu Quiz", "Save the Quiz")),
+      guideStep('[data-guide-target="quiz-practice-open"]', "Mở Quiz vừa tạo", "Open the new Quiz", "Bấm Bắt đầu trên thẻ Quiz vừa lưu, rồi bấm Hoàn tất.", "Start the newly saved Quiz, then choose Done.", stepAction("quiz-guide:open", "Mở Quiz", "Open the Quiz")),
+    ],
+  };
+}
+
+function createFlashcardsGuide(): GuideDefinition {
+  return {
+    id: "create-flashcards", category: "ai", demo: "learning",
+    titleVi: "Tạo Flashcard", titleEn: "Create Flashcards",
+    summaryVi: "Tạo bộ thẻ, nhập kết quả JSON, xem trước hai mặt và ôn thử.",
+    summaryEn: "Create a deck, import JSON, preview both sides, and start reviewing.",
+    steps: [
+      guideStep('[data-guide-target="flash-deck-new"]', "Chọn bộ thẻ thực hành", "Choose a practice deck", "Mở một bộ thẻ hoặc bấm Bộ thẻ mới nếu bạn muốn tạo bộ riêng để thực hành.", "Open an existing deck or choose New deck to make a separate one.", stepState('.flashcard-deck-dialog[open], .flashcards-content:not([hidden]) .flashcards-ai-trigger')),
+      guideStep('[data-guide-target="flash-deck-save"]', "Mở bộ thẻ", "Open the deck", "Nếu đang tạo bộ mới, đặt tên rồi bấm Lưu.", "If you are creating a deck, name it and choose Save.", stepState(".flashcards-content:not([hidden]) .flashcards-ai-trigger")),
+      guideStep(".flashcards-ai-trigger", "Mở trình tạo thẻ", "Open the card generator", "Bấm nút tạo thẻ bằng AI trong bộ thẻ đang mở.", "Open the AI card generator for the selected deck."),
+      guideStep('.flashcard-studio [data-guide-target="ai-manual"]', "Chọn AI Manual", "Select AI Manual", "Chọn chế độ nhập kết quả JSON.", "Select the mode that imports JSON.", stepState('.flashcard-studio [data-guide-target="ai-manual"][aria-selected="true"]')),
+      guideStep('[data-guide-target="flash-copy"]', "Sao chép prompt", "Copy the prompt", "Chọn số thẻ, thêm yêu cầu rồi sao chép prompt. Có thể dùng JSON mẫu ở bước sau.", "Set the card count and requirements, then copy the prompt. Sample JSON is available in the next step.", { ...stepAction("flash-guide:copy", "Sao chép prompt", "Copy the prompt"), acceptExistingResult: true }),
+      guideStep("dialog.flashcard-studio .quiz-studio-json", "Nhập JSON", "Import JSON", "Dán kết quả hoặc dùng JSON mẫu. Bấm Tiếp tục khi ô có nội dung.", "Paste the results or use the sample JSON, then choose Continue.", stepInput('[data-guide-target="flash-json"]')),
+      guideStep('[data-guide-target="flash-validate"]', "Kiểm tra hai mặt thẻ", "Preview both sides", "Bấm Kiểm tra kết quả để xem mặt trước và mặt sau.", "Validate the results to see the front and back of each card.", stepAction("flash-guide:validate", "Mở bản xem trước", "Open the preview")),
+      guideStep('[data-guide-target="flash-save"]', "Thêm thẻ vào bộ", "Add the cards to the deck", "Kiểm tra bản xem trước rồi lưu thẻ vào bộ đang mở.", "Check the preview and add the cards to the selected deck.", stepAction("flash-guide:save", "Lưu thẻ", "Save the cards")),
+      guideStep('[data-guide-target="flash-study-menu"]', "Mở chế độ học", "Open study options", "Bấm Bắt đầu học để thấy các cách ôn tập.", "Open the study options for this deck."),
+      guideStep('[data-guide-target="flash-study"]', "Ôn thử", "Start reviewing", "Chọn học theo thứ tự để mở thẻ đầu tiên, rồi bấm Hoàn tất.", "Study in order to open the first card, then choose Done.", stepAction("flash-guide:review", "Bắt đầu ôn tập", "Start reviewing")),
+    ],
+  };
+}
+
+function createTakenoteGuide(): GuideDefinition {
+  return {
+    id: "create-takenote", category: "ai", demo: "ai",
+    titleVi: "Tạo Takenote", titleEn: "Create a Takenote",
+    summaryVi: "Tạo ghi chú kiến thức hoặc bài học HTML rồi lưu vào Tài liệu.",
+    summaryEn: "Create study notes or an HTML lesson and save it to Documents.",
+    steps: [
+      guideStep('[data-guide-target="takenote-create"]', "Mở Takenote", "Open Takenote", "Chọn Takenote trong trang Tạo tài liệu.", "Choose Takenote in Create documents.", stepState(".takenote-builder")),
+      guideStep(".note-format-options", "Chọn cách trình bày", "Choose a format", "Chọn Takenote kiến thức hoặc Learning Hub HTML rồi bấm Tiếp tục.", "Choose study notes or Learning Hub HTML, then continue.", { completion: { type: "manual" } }),
+      guideStep('.takenote-builder [data-guide-target="ai-manual"]', "Chọn AI Manual", "Select AI Manual", "Chọn chế độ nhập kết quả từ AI do bạn sử dụng.", "Choose the mode that imports the results from your AI tool.", stepState('.takenote-builder [data-guide-target="ai-manual"][aria-pressed="true"]')),
+      guideStep('[data-guide-target="note-copy"]', "Chuẩn bị và sao chép prompt", "Set up and copy the prompt", "Chọn thuộc tính và thêm nguồn nếu cần. Bấm sao chép prompt. Bước sau có mẫu Markdown và HTML để thực hành.", "Choose settings and add sources if needed. Copy the prompt. Markdown and HTML examples are available in the next step.", { ...stepAction("note-guide:copy", "Sao chép prompt", "Copy the prompt"), acceptExistingResult: true }),
+      guideStep(".note-import-panel", "Nhập và xem Takenote", "Import and preview the Takenote", "Chọn tệp đúng định dạng hoặc dán Markdown hay HTML. Với nội dung dán hoặc nội dung mẫu, bấm Nhập & xem để mở bản xem trước.", "Choose a file in the selected format or paste Markdown or HTML. For pasted or sample content, choose Import and preview.", stepState(".note-result:not([hidden])")),
+      guideStep('[data-guide-target="note-save"]', "Lưu vào Tài liệu", "Save to Documents", "Xem lại nội dung, bấm Lưu vào Tài liệu rồi Hoàn tất.", "Review the content, save it to Documents, then choose Done.", stepAction("note-guide:save", "Lưu vào Tài liệu", "Save to Documents")),
+    ],
+  };
+}
+
 export const GUIDE_DEFINITIONS: GuideDefinition[] = [
+  createQuizGuide(),
+  createFlashcardsGuide(),
+  createTakenoteGuide(),
   {
     id: "workspace-navigation",
     trigger: "workspace",
@@ -441,6 +518,8 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".learning-space-home-content",
+        learningTab: "overview",
+        context: '[data-guide-learning-tab="overview"]',
         completion: { type: "manual" },
         titleVi: "Tổng quan",
         titleEn: "Overview",
@@ -451,6 +530,8 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: '.learning-space button[data-guide-tab="flashcards"]',
+        learningTab: "overview",
+        context: '[data-guide-learning-tab="overview"]',
         titleVi: "Mở Flashcard",
         titleEn: "Open Flashcards",
         bodyVi: "Bấm Flashcard để xem khu vực tạo bộ thẻ và ôn tập.",
@@ -458,6 +539,8 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".flashcards-page",
+        learningTab: "flashcards",
+        context: '[data-guide-learning-tab="flashcards"]',
         completion: { type: "manual" },
         titleVi: "Flashcard",
         titleEn: "Flashcards",
@@ -467,14 +550,17 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "Create decks from a file or manually, edit cards and start a review session here.",
       },
       {
-        target: ".topbar .shell-back",
-        completion: { type: "action", actions: [{ id: "learning:tab:overview", labelVi: "Về trang học tập", labelEn: "Back to learning home" }] },
+        target: '[data-guide-target="learning-overview"], [data-guide-target="learning-inbox-back"]',
+        advanceWhenReady: true,
+        completion: { type: "state", selector: '[data-guide-learning-tab="overview"]' },
         titleVi: "Về trang học tập", titleEn: "Back to learning home",
         bodyVi: "Quay về trang chủ để chọn công cụ tiếp theo. Nội dung đang mở được giữ trong phiên này.",
         bodyEn: "Return home to choose another tool. Your open content stays in this visit.",
       },
       {
         target: '.learning-space button[data-guide-tab="quiz"]',
+        learningTab: "overview",
+        context: '[data-guide-learning-tab="overview"]',
         titleVi: "Mở Quiz",
         titleEn: "Open Quiz",
         bodyVi: "Bấm Quiz để xem khu vực bài kiểm tra.",
@@ -482,6 +568,8 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".quiz-page",
+        learningTab: "quiz",
+        context: '[data-guide-learning-tab="quiz"]',
         completion: { type: "manual" },
         titleVi: "Quiz",
         titleEn: "Quiz",
@@ -491,14 +579,17 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "Quiz supports question creation, study or exam modes and answer explanations.",
       },
       {
-        target: ".topbar .shell-back",
-        completion: { type: "action", actions: [{ id: "learning:tab:overview", labelVi: "Về trang học tập", labelEn: "Back to learning home" }] },
+        target: '[data-guide-target="learning-overview"], [data-guide-target="learning-inbox-back"]',
+        advanceWhenReady: true,
+        completion: { type: "state", selector: '[data-guide-learning-tab="overview"]' },
         titleVi: "Về trang học tập", titleEn: "Back to learning home",
         bodyVi: "Quay về trang chủ để chọn công cụ tiếp theo. Nội dung đang mở được giữ trong phiên này.",
         bodyEn: "Return home to choose another tool. Your open content stays in this visit.",
       },
       {
         target: '.learning-space button[data-guide-tab="plan"]',
+        learningTab: "overview",
+        context: '[data-guide-learning-tab="overview"]',
         titleVi: "Mở Kế hoạch học",
         titleEn: "Open Study plan",
         bodyVi: "Bấm Kế hoạch học để thiết kế lịch học theo ngày.",
@@ -506,6 +597,8 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".study-planner-panel",
+        learningTab: "plan",
+        context: '[data-guide-learning-tab="plan"]',
         completion: { type: "manual" },
         titleVi: "Kế hoạch học",
         titleEn: "Study plan",
@@ -515,14 +608,17 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "Choose decks, tasks, targets and rest days, or ask AI to suggest a plan.",
       },
       {
-        target: ".topbar .shell-back",
-        completion: { type: "action", actions: [{ id: "learning:tab:overview", labelVi: "Về trang học tập", labelEn: "Back to learning home" }] },
+        target: '[data-guide-target="learning-overview"], [data-guide-target="learning-inbox-back"]',
+        advanceWhenReady: true,
+        completion: { type: "state", selector: '[data-guide-learning-tab="overview"]' },
         titleVi: "Về trang học tập", titleEn: "Back to learning home",
         bodyVi: "Quay về trang chủ để chọn công cụ tiếp theo. Nội dung đang mở được giữ trong phiên này.",
         bodyEn: "Return home to choose another tool. Your open content stays in this visit.",
       },
       {
         target: '.learning-space button[data-guide-tab="progress"]',
+        learningTab: "overview",
+        context: '[data-guide-learning-tab="overview"]',
         titleVi: "Mở Tiến độ",
         titleEn: "Open Progress",
         bodyVi: "Bấm Tiến độ để xem kết quả học tập.",
@@ -530,6 +626,8 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".progress-panel",
+        learningTab: "progress",
+        context: '[data-guide-learning-tab="progress"]',
         completion: { type: "manual" },
         titleVi: "Tiến độ học",
         titleEn: "Learning progress",
@@ -539,14 +637,17 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "This area summarizes streaks, reviewed cards, Quiz scores and recent history.",
       },
       {
-        target: ".topbar .shell-back",
-        completion: { type: "action", actions: [{ id: "learning:tab:overview", labelVi: "Về trang học tập", labelEn: "Back to learning home" }] },
+        target: '[data-guide-target="learning-overview"], [data-guide-target="learning-inbox-back"]',
+        advanceWhenReady: true,
+        completion: { type: "state", selector: '[data-guide-learning-tab="overview"]' },
         titleVi: "Về trang học tập", titleEn: "Back to learning home",
         bodyVi: "Quay về trang chủ để chọn công cụ tiếp theo. Nội dung đang mở được giữ trong phiên này.",
         bodyEn: "Return home to choose another tool. Your open content stays in this visit.",
       },
       {
         target: '.learning-space button[data-guide-tab="lab"]',
+        learningTab: "overview",
+        context: '[data-guide-learning-tab="overview"]',
         titleVi: "Mở Lab",
         titleEn: "Open Lab",
         bodyVi: "Bấm Lab để tạo và chạy mô phỏng HTML tương tác.",
@@ -554,6 +655,8 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".lab-page",
+        learningTab: "lab",
+        context: '[data-guide-learning-tab="lab"]',
         completion: { type: "manual" },
         titleVi: "Lab tương tác",
         titleEn: "Interactive Lab",
@@ -563,14 +666,17 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "Lab creates prompts, accepts HTML files, runs them in a sandbox, and saves or downloads simulations.",
       },
       {
-        target: ".topbar .shell-back",
-        completion: { type: "action", actions: [{ id: "learning:tab:overview", labelVi: "Về trang học tập", labelEn: "Back to learning home" }] },
+        target: '[data-guide-target="learning-overview"], [data-guide-target="learning-inbox-back"]',
+        advanceWhenReady: true,
+        completion: { type: "state", selector: '[data-guide-learning-tab="overview"]' },
         titleVi: "Về trang học tập", titleEn: "Back to learning home",
         bodyVi: "Quay về trang chủ để chọn công cụ tiếp theo. Nội dung đang mở được giữ trong phiên này.",
         bodyEn: "Return home to choose another tool. Your open content stays in this visit.",
       },
       {
         target: '.learning-space button[data-guide-tab="shared"]',
+        learningTab: "overview",
+        context: '[data-guide-learning-tab="overview"]',
         titleVi: "Mở Được chia sẻ với tôi",
         titleEn: "Open Shared with me",
         bodyVi:
@@ -580,6 +686,8 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".shared-learning",
+        learningTab: "shared",
+        context: ".shared-learning",
         completion: { type: "manual" },
         titleVi: "Học liệu được chia sẻ",
         titleEn: "Shared learning",
@@ -589,8 +697,9 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "Open and study shared content without changing the owner's original.",
       },
       {
-        target: ".topbar .shell-back",
-        completion: { type: "action", actions: [{ id: "learning:tab:overview", labelVi: "Về trang học tập", labelEn: "Back to learning home" }] },
+        target: '[data-guide-target="learning-overview"], [data-guide-target="learning-inbox-back"]',
+        advanceWhenReady: true,
+        completion: { type: "state", selector: '[data-guide-learning-tab="overview"]' },
         titleVi: "Về trang học tập", titleEn: "Back to learning home",
         bodyVi: "Quay về trang chủ để chọn công cụ tiếp theo. Nội dung đang mở được giữ trong phiên này.",
         bodyEn: "Return home to choose another tool. Your open content stays in this visit.",
@@ -614,6 +723,8 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".music-page",
+        learningTab: "music",
+        context: '[data-guide-learning-tab="music"]',
         completion: { type: "manual" },
         titleVi: "Nhạc học tập",
         titleEn: "Study music",
@@ -623,21 +734,26 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "Add a file or YouTube, YouTube Music, Spotify or SoundCloud link, then use play, pause, volume, repeat and Dynamic Island.",
       },
       {
-        target: ".topbar .shell-back",
-        completion: { type: "action", actions: [{ id: "learning:tab:overview", labelVi: "Về trang học tập", labelEn: "Back to learning home" }] },
+        target: '[data-guide-target="learning-overview"], [data-guide-target="learning-inbox-back"]',
+        advanceWhenReady: true,
+        completion: { type: "state", selector: '[data-guide-learning-tab="overview"]' },
         titleVi: "Về trang học tập", titleEn: "Back to learning home",
         bodyVi: "Quay về trang chủ để chọn công cụ tiếp theo. Nội dung đang mở được giữ trong phiên này.",
         bodyEn: "Return home to choose another tool. Your open content stays in this visit.",
       },
       {
         target: '.learning-space button[data-guide-tab="tools"]',
+        learningTab: "overview",
+        context: '[data-guide-learning-tab="overview"]',
         titleVi: "Mở Công cụ",
         titleEn: "Open Tools",
         bodyVi: "Bấm Công cụ để mở trình xem tài liệu dùng chung thư viện đã tải lên.",
         bodyEn: "Click Tools to open the document viewer backed by the shared uploaded library.",
       },
       {
-        target: ".document-tools-page",
+        target: ".workspace-folder-area, .document-tools-page",
+        learningTab: "tools",
+        context: '[data-guide-learning-tab="tools"]',
         completion: { type: "manual" },
         titleVi: "Bộ công cụ tài liệu",
         titleEn: "Document tools",
@@ -765,6 +881,7 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       {
         target: ".nav-learning",
         skipWhenRoute: "lab",
+        advanceWhenReady: true,
         titleVi: "Đi tới Không gian học tập",
         titleEn: "Go to Learning Space",
         bodyVi:
@@ -775,6 +892,7 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       {
         target: '.learning-space button[data-guide-tab="lab"]',
         skipWhenRoute: "lab",
+        advanceWhenReady: true,
         titleVi: "Mở tab Lab",
         titleEn: "Open the Lab tab",
         bodyVi:
@@ -784,23 +902,25 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".lab-add-button",
-        completion: { type: "click", selector: ".lab-add-button" },
+        ...stepState("dialog.lab-editor-dialog[open]"),
         titleVi: "Thêm Lab", titleEn: "Add Lab",
         bodyVi: "Thư viện hiển thị các Lab đã lưu. Bấm Thêm Lab để mở hộp thoại tạo nội dung.",
         bodyEn: "The library shows saved Labs. Click Add Lab to open the editor.",
       },
       {
-        target: '.lab-editor-tabs button:nth-child(2)',
-        completion: { type: "click", selector: '.lab-editor-tabs button:nth-child(2)' },
+        target: '[data-guide-target="lab-ai"]',
+        context: "dialog.lab-editor-dialog[open]",
+        ...stepState('[data-guide-target="lab-ai"][aria-selected="true"]'),
         titleVi: "Tạo bằng AI", titleEn: "Create with AI",
         bodyVi: "Chọn Tạo bằng AI, rồi chọn chế độ và nhập yêu cầu. Nếu đã có HTML, bạn có thể nhập trực tiếp.",
         bodyEn: "Choose Create with AI, select a mode and enter your request. Existing HTML can also be imported directly.",
       },
       {
-        target: ".lab-step-card input",
+        target: '[data-guide-target="lab-name"]',
+        context: "dialog.lab-editor-dialog[open]",
         completion: {
           type: "input",
-          selector: ".lab-step-card input",
+          selector: '[data-guide-target="lab-name"]',
           minLength: 2,
         },
         titleVi: "Chuẩn bị yêu cầu",
@@ -811,7 +931,9 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "Enter a Lab name (at least 2 characters), then the guide allows the prompt step. You can also fill the subject, source and detailed request.",
       },
       {
-        target: ".lab-step-card .lab-actions .primary-button",
+        target: '[data-guide-target="lab-prompt"]',
+        context: "dialog.lab-editor-dialog[open]",
+        pointer: true,
         completion: {
           type: "action",
           actions: [
@@ -831,6 +953,7 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
       },
       {
         target: ".lab-run-card",
+        context: "dialog.lab-editor-dialog[open]",
         completion: {
           type: "action",
           actions: [
@@ -849,7 +972,9 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
           "Choose the returned .html file or paste the complete document into Simulation HTML. The guide advances only after real HTML is received.",
       },
       {
-        target: ".lab-editor-footer .secondary-button",
+        target: '[data-guide-target="lab-preview"]',
+        context: "dialog.lab-editor-dialog[open]",
+        pointer: true,
         completion: {
           type: "action",
           actions: [
@@ -865,10 +990,12 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
         bodyVi:
           "Bấm Xem thử để kiểm tra Lab trong khung xem. Lỗi HTML được hiển thị ngay trong hộp thoại.",
         bodyEn:
-          "Click Check and run to open the sandbox preview. Unsafe external resources are reported before execution.",
+          "Click Preview to open the preview panel. Unsafe external resources are reported before execution.",
       },
       {
-        target: ".lab-editor-footer .primary-button",
+        target: '[data-guide-target="lab-save"]',
+        context: "dialog.lab-editor-dialog[open]",
+        pointer: true,
         completion: {
           type: "action",
           actions: [
@@ -898,237 +1025,99 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
     category: "documents",
     titleVi: "Thư viện tài liệu",
     titleEn: "Document library",
-    summaryVi:
-      "Xem lại PDF, DOCX, PPTX và Excel đã tải lên ngay trong Quản lý thư mục.",
-    summaryEn:
-      "Reopen uploaded PDF, DOCX, PPTX and Excel files from Folder Manager.",
+    summaryVi: "Tìm tệp trong Tệp của tôi, mở đúng trình xem và quay lại danh sách.",
+    summaryEn: "Find a file in My files, open its viewer, and return to the list.",
     gifSrc: "/guides/document-library.gif",
     demo: "pdf",
-    outcomeVi: "Mở lại một tài liệu đã upload và chọn đúng viewer.",
-    outcomeEn: "Reopen an uploaded document in the right viewer.",
     steps: [
+      fileLibraryStep,
       {
-        target: ".manager-documents",
-        titleVi: "Mở thư viện tài liệu",
-        titleEn: "Open the document library",
-        bodyVi:
-          "Trong Tệp của tôi, bấm Tất cả tài liệu để xem lại các tệp đã tải lên.",
-        bodyEn:
-          "In My files, choose All documents to reopen uploaded files.",
+        target: '.document-library-list button:is([data-document-kind="pdf"], [data-document-kind="docx"], [data-document-kind="html"], [data-document-kind="pptx"], [data-document-kind="xlsx"])',
+        context: ".workspace-folder-area",
+        titleVi: "Chọn tài liệu", titleEn: "Choose a document",
+        bodyVi: "Chọn một tệp PDF, DOCX, HTML, PPTX hoặc Excel. Nếu danh sách trống, hãy bỏ bộ lọc hoặc tải tệp lên.",
+        bodyEn: "Choose a PDF, DOCX, HTML, PPTX, or Excel file. Clear the filter or upload a file if the list is empty.",
       },
       {
-        target: ".document-library-list",
-        titleVi: "Chọn một file",
-        titleEn: "Choose a file",
-        bodyVi:
-          "Bấm tên tệp để mở trình xem. Mỗi dòng cho biết định dạng và vị trí lưu.",
-        bodyEn:
-          "Click a file name to preview it. Each row shows the file type and its location.",
+        viewer: true, target: '.document-viewer[data-guide-viewer="ready"]',
+        completion: { type: "manual" },
+        titleVi: "Đọc trong trình xem", titleEn: "Read in the viewer",
+        bodyVi: "Cuộn để đọc. Dùng nút mở rộng ở thanh tiêu đề. Với PDF, bạn có thể thu phóng và chuyển trang. Các thao tác khác tùy định dạng tệp.",
+        bodyEn: "Scroll to read. Use the expand button in the title bar. PDF supports zoom and page navigation. Other controls depend on the file format.",
       },
       {
-        target: ".document-tool-workspace .document-viewer",
-        titleVi: "Làm việc trong viewer",
-        titleEn: "Work in the viewer",
-        bodyVi:
-          "Thanh đọc PDF có nút thu phóng, vẽ và toàn màn hình. Nút ba chấm có các thao tác với tệp, kể cả xuất bản PDF đã chú thích.",
-        bodyEn:
-          "The PDF toolbar has zoom, drawing and fullscreen controls. File actions, including exporting an annotated PDF, are in the three-dot menu.",
+        target: '[data-guide-target="document-back"], .document-viewer .document-viewer-actions [data-guide-target="document-close"]',
+        completion: { type: "state", selector: ".workspace-folder-area" },
+        advanceWhenReady: true, pointer: true,
+        titleVi: "Quay lại danh sách", titleEn: "Return to the list",
+        bodyVi: "Bấm nút quay lại để mở đúng thư mục hoặc danh sách vừa xem.", bodyEn: "Use Back to return to the folder or list you came from.",
       },
       {
-        target: ".topbar-location .shell-back, .document-reading-view .reader-back",
-        titleVi: "Quay lại danh sách",
-        titleEn: "Return to the list",
-        bodyVi:
-          "Bấm Danh sách tài liệu để đổi file mà không rời Quản lý thư mục.",
-        bodyEn:
-          "Click Back to documents to switch files without leaving Folder Manager.",
+        kind: "practice", completion: { type: "manual" },
+        titleVi: "Hoàn tất", titleEn: "Finish",
+        bodyVi: "Bạn đã mở và đọc một tệp trong Thư viện tài liệu.", bodyEn: "You opened and read a file in the Document library.",
       },
-      {
-        kind: "practice",
-        titleVi: "Tự xem lại tài liệu",
-        titleEn: "Review a document yourself",
-        bodyVi:
-          "Hãy chọn một file đã upload, kéo viewer để đọc và quay lại danh sách. Khi xong, bấm nút bên dưới.",
-        bodyEn:
-          "Open an uploaded file, read it in the viewer and return to the list. When finished, use the button below.",
-      },
-    ],
-  },
-  {
-    id: "document-tools",
-    category: "tools",
-    titleVi: "Công cụ tài liệu",
-    titleEn: "Document tools",
-    summaryVi: "Mở trình xem tài liệu và thực hành chú thích PDF.",
-    summaryEn: "Open the document viewer and complete a real PDF annotation.",
-    // Reuse the shipped PDF annotation animation; the Tools page is a viewer
-    // hub and no longer exposes the removed DOCX editor route.
-    gifSrc: "/guides/pdf-annotation.gif",
-    demo: "pdf",
-    steps: [
-      { target: '.learning-space button[data-guide-tab="tools"]', completion: { type: "action", actions: [{ id: "learning:tab:tools", labelVi: "Mở tab Công cụ", labelEn: "Open Tools" }] }, titleVi: "Mở tab Công cụ", titleEn: "Open Tools", bodyVi: "Trong Không gian học tập, bấm Tài liệu để mở thư viện. Bạn cũng có thể tìm Tài liệu qua Ctrl/⌘ + K.", bodyEn: "In Learning Space, open Documents. You can also find it with Ctrl/⌘ + K." },
-      { target: ".document-tools-tabs [data-tool-tab=\"pdf\"]", completion: { type: "click" }, titleVi: "Lọc tài liệu PDF", titleEn: "Filter PDF documents", bodyVi: "Chọn bộ lọc PDF để chỉ hiển thị những tài liệu có thể chú thích.", bodyEn: "Choose the PDF filter to show documents that can be annotated." },
-      { target: ".document-tool-list button[data-document-kind=\"pdf\"]", completion: { type: "click" }, titleVi: "Mở PDF từ thư viện", titleEn: "Open a PDF from the library", bodyVi: "Chọn một PDF trong danh sách. Nếu thư viện trống, hãy tải một file PDF lên trước.", bodyEn: "Choose a PDF from the list. If the library is empty, upload a PDF first." },
-      { target: ".document-tools-page .document-tool-workspace", completion: { type: "action", actions: [{ id: "tools:viewer-ready", labelVi: "Mở viewer tài liệu", labelEn: "Open the document viewer" }] }, titleVi: "Mở viewer tài liệu", titleEn: "Open the document viewer", bodyVi: "Viewer đã sẵn sàng. DOCX, PPTX và XLSX chỉ được xem; PDF có thể chú thích.", bodyEn: "The viewer is ready. DOCX, PPTX and XLSX are view-only; PDFs support annotation." },
-      { target: ".document-draw-toggle", completion: { type: "click" }, titleVi: "Bật vẽ trên PDF", titleEn: "Enable PDF drawing", bodyVi: "Bấm biểu tượng bút để hiện công cụ bút, tô sáng và tẩy.", bodyEn: "Enable Draw on PDF to reveal the pen, highlighter and eraser tools." },
-      { target: ".document-annotation-tools", completion: { type: "click" }, titleVi: "Chọn công cụ annotation", titleEn: "Choose an annotation tool", bodyVi: "Chọn bút hoặc highlight trong thanh công cụ annotation.", bodyEn: "Choose pen or highlighter from the annotation toolbar." },
-      { target: ".document-pdf-body", completion: { type: "action", actions: [{ id: "pdf:draw", labelVi: "Vẽ một nét trên PDF", labelEn: "Draw on the PDF" }] }, titleVi: "Chú thích PDF", titleEn: "Annotate the PDF", bodyVi: "Kéo trong trang PDF để tạo một nét. Bản gốc trong thư viện vẫn được giữ nguyên.", bodyEn: "Drag on the PDF page to create a stroke. The library original remains unchanged." },
-      { target: ".document-export-pdf", completion: { type: "action", actions: [{ id: "pdf:export", labelVi: "Xuất PDF mới", labelEn: "Export a new PDF" }] }, kind: "practice", titleVi: "Xuất bản sao PDF", titleEn: "Export a PDF copy", bodyVi: "Xuất bản sao sau khi chú thích xong. Khi tải xong, bấm nút hoàn thành.", bodyEn: "Export a copy after annotating. When the download finishes, complete the guide." },
     ],
   },
   {
     id: "pdf-annotation",
     category: "documents",
-    titleVi: "Vẽ trên PDF",
-    titleEn: "Annotate a PDF",
-    summaryVi:
-      "Bật toàn màn hình để viết trực tiếp, đổi bút/highlight/eraser và xuất PDF mới.",
-    summaryEn:
-      "Enter fullscreen to draw directly, switch pen/highlighter/eraser and export a new PDF.",
+    titleVi: "Đọc và chú thích PDF",
+    titleEn: "Read and annotate PDF",
+    summaryVi: "Mở PDF, bật công cụ vẽ trong chế độ mở rộng rồi xuất một bản sao đã chú thích.",
+    summaryEn: "Open a PDF, enable drawing in expanded view, and export an annotated copy.",
     gifSrc: "/guides/pdf-annotation.gif",
     demo: "pdf",
     steps: [
-      {
-        target: ".manager-documents",
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "documents:library",
-              labelVi: "Mở thư viện tài liệu",
-              labelEn: "Open the document library",
-            },
-          ],
-        },
-        titleVi: "Mở thư viện tài liệu",
-        titleEn: "Open the document library",
-        bodyVi:
-          "Trong Tệp của tôi, bấm Tất cả tài liệu để chọn PDF cần chú thích.",
-        bodyEn:
-          "In My files, choose All documents to select the PDF you want to annotate.",
-      },
+      fileLibraryStep,
       {
         target: '.document-library-list button[data-document-kind="pdf"]',
-        completion: {
-          type: "action",
-          actions: [
-            {
-              id: "documents:open:pdf",
-              labelVi: "Mở một file PDF",
-              labelEn: "Open a PDF file",
-            },
-          ],
-        },
-        titleVi: "Mở file PDF",
-        titleEn: "Open the PDF",
-        bodyVi:
-          "Bấm tên tệp PDF để mở trình xem.",
-        bodyEn:
-          "Click the PDF file name to open the viewer.",
+        context: ".workspace-folder-area",
+        titleVi: "Chọn PDF", titleEn: "Choose a PDF",
+        bodyVi: "Chọn PDF bạn có quyền chú thích. Nếu chưa thấy PDF, bỏ bộ lọc hoặc tải lên một tệp để thực hành.",
+        bodyEn: "Choose a PDF you can annotate. Clear the filter or upload a PDF if none are listed.",
       },
       {
-        target: ".document-fullscreen-toggle",
-        titleVi: "Bật toàn màn hình",
-        titleEn: "Enter fullscreen",
-        bodyVi:
-          "PDF chỉ cho viết trực tiếp khi viewer ở toàn màn hình. Bấm nút phóng to đang sáng.",
-        bodyEn:
-          "Direct PDF drawing is enabled in fullscreen. Click the highlighted maximize button.",
+        id: "pdf-viewer",
+        viewer: true, target: '.document-viewer[data-document-kind="pdf"]',
+        completion: { type: "state", selector: '.document-viewer[data-guide-viewer="ready"][data-document-kind="pdf"]' },
+        advanceWhenReady: true,
+        titleVi: "Mở trình xem PDF", titleEn: "Open the PDF viewer",
+        bodyVi: "Đợi PDF tải xong để tiếp tục.", bodyEn: "Wait for the PDF to finish loading.",
       },
       {
-        target: ".document-draw-toggle",
-        titleVi: "Bật Vẽ trên PDF",
-        titleEn: "Enable Draw on PDF",
-        bodyVi:
-          "Sau khi vào fullscreen, bật Vẽ trên PDF. Giữ Ctrl + kéo để zoom quanh vị trí bút.",
-        bodyEn:
-          "After entering fullscreen, enable Draw on PDF. Hold Ctrl and drag to zoom around the pen position.",
+        viewer: true, target: ".document-fullscreen-toggle",
+        completion: { type: "state", selector: '.document-viewer[data-guide-pdf-tools="true"]' },
+        advanceWhenReady: true, pointer: true,
+        titleVi: "Mở rộng trình xem", titleEn: "Expand the viewer",
+        bodyVi: "Bấm nút mở rộng để dùng công cụ chú thích.", bodyEn: "Expand the viewer to access annotation tools.",
       },
       {
-        target: ".document-annotation-tools",
-        titleVi: "Chọn bút, highlight hoặc eraser",
-        titleEn: "Choose pen, highlighter or eraser",
-        bodyVi:
-          "Nét hiện ngay khi đang viết. E dùng để xóa chính xác, Ctrl + Z/Y hoàn tác/làm lại, rồi bấm Xuất PDF.",
-        bodyEn:
-          "Strokes render while you write. E erases precisely, Ctrl + Z/Y undo or redo, then choose Export PDF.",
+        viewer: true, target: ".document-draw-toggle",
+        completion: { type: "state", selector: '.document-viewer[data-guide-pdf-drawing="true"]' },
+        advanceWhenReady: true, pointer: true,
+        titleVi: "Bật Vẽ trên PDF", titleEn: "Enable Draw on PDF",
+        bodyVi: "Bấm biểu tượng bút để hiện thanh chú thích.", bodyEn: "Click the pen icon to reveal the annotation toolbar.",
       },
       {
-        target: ".document-pdf-body",
-        titleVi: "Viết và kiểm tra nét",
-        titleEn: "Draw and check the stroke",
-        bodyVi:
-          "Kéo trong vùng PDF để thấy nét xuất hiện tức thời. Giữ Space để pan, Ctrl + lăn để zoom tại vị trí con trỏ.",
-        bodyEn:
-          "Drag in the PDF to see the stroke immediately. Hold Space to pan and use Ctrl + wheel to zoom around the pointer.",
+        viewer: true, target: '[data-guide-target="pdf-pen"]', pointer: true,
+        completion: { type: "action", actions: [{ id: "pdf:tool:pen", labelVi: "Chọn Bút", labelEn: "Choose Pen" }] },
+        titleVi: "Chọn Bút", titleEn: "Choose Pen",
+        bodyVi: "Bấm Bút để thực hành. Bạn cũng có thể đổi sang Tô sáng hoặc Tẩy sau khi vẽ.",
+        bodyEn: "Choose Pen to practice. You can switch to Highlighter or Eraser after drawing.",
       },
       {
-        kind: "practice",
-        titleVi: "Tự chú thích và xuất PDF",
-        titleEn: "Annotate and export your PDF",
-        bodyVi:
-          "Hãy viết một nét, thử highlight và tẩy một đoạn, hoàn tác một lần rồi bấm Xuất PDF. Khi file mới tải xong, bấm nút bên dưới.",
-        bodyEn:
-          "Draw a stroke, try a highlight and erase part of it, undo once and export the PDF. When the new file downloads, use the button below.",
-      },
-    ],
-  },
-  {
-    id: "ai-workflow",
-    category: "ai",
-    titleVi: "Quy trình AI an toàn",
-    titleEn: "Safe AI workflow",
-    summaryVi:
-      "Xem prompt, kiểm tra bản xem trước rồi mới áp dụng kết quả lên canvas.",
-    summaryEn:
-      "Review prompts and previews before applying AI output to your canvas.",
-    gifSrc: "/guides/ai-workflow.gif",
-    demo: "ai",
-    outcomeVi: "Tìm được một thao tác AI, kiểm tra kết quả rồi mới áp dụng.",
-    outcomeEn:
-      "Find an AI action, review its result and apply it deliberately.",
-    steps: [
-      {
-        target: ".topbar .command-trigger",
-        titleVi: "Mở thao tác nhanh",
-        titleEn: "Open quick actions",
-        bodyVi: "Bấm kính lúp để tìm nhanh tính năng AI, file hoặc cài đặt.",
-        bodyEn: "Click the search icon to find AI actions, files or settings.",
+        viewer: true, target: ".document-pdf-body", unobstructed: true,
+        completion: { type: "action", actions: [{ id: "pdf:draw", labelVi: "Vẽ một nét", labelEn: "Draw a stroke" }] },
+        titleVi: "Vẽ một nét trên PDF", titleEn: "Draw a stroke on the PDF",
+        bodyVi: "Kéo trên một trang PDF để tạo nét chú thích.", bodyEn: "Drag on a PDF page to draw an annotation.",
       },
       {
-        target: ".command-search",
-        titleVi: "Tìm theo từ khóa",
-        titleEn: "Search by keyword",
-        bodyVi:
-          "Gõ tên tính năng hoặc project. Kết quả cập nhật ngay khi bạn nhập.",
-        bodyEn: "Type a feature or project name. Results update as you type.",
-      },
-      {
-        target: ".command-results button:first-child",
-        titleVi: "Chọn một thao tác",
-        titleEn: "Choose an action",
-        bodyVi:
-          "Bấm kết quả cần dùng. Palette sẽ đóng và mở đúng khu vực thay vì tạo thay đổi âm thầm.",
-        bodyEn:
-          "Click the action you need. The palette closes and opens the relevant area instead of changing things silently.",
-      },
-      {
-        target: ".topbar .focus-mode-toggle",
-        titleVi: "Giữ sự tập trung",
-        titleEn: "Keep focus",
-        bodyVi:
-          "Bật Focus mode khi cần làm việc không bị sidebar che. Bấm lại để quay về giao diện đầy đủ.",
-        bodyEn:
-          "Use Focus mode when you need an uncluttered canvas. Click again to restore the full interface.",
-      },
-      {
-        kind: "practice",
-        titleVi: "Tự hoàn thành một quy trình AI",
-        titleEn: "Complete an AI workflow",
-        bodyVi:
-          "Hãy tìm một thao tác, đọc prompt hoặc preview, kiểm tra kết quả và chỉ áp dụng khi bạn chắc chắn. Khi xong, bấm nút bên dưới.",
-        bodyEn:
-          "Find an action, read its prompt or preview, check the result and apply it only when you are ready. When finished, use the button below.",
+        viewer: true, target: ".document-export-pdf", pointer: true,
+        completion: { type: "action", actions: [{ id: "pdf:export", labelVi: "Xuất PDF", labelEn: "Export PDF" }] },
+        titleVi: "Xuất bản sao PDF", titleEn: "Export a PDF copy",
+        bodyVi: "Bấm Xuất PDF. Sau khi bản sao được tải xuống, bấm Hoàn tất.",
+        bodyEn: "Click Export PDF. After the copy downloads, choose Done.",
       },
     ],
   },
@@ -1248,7 +1237,7 @@ export const GUIDE_DEFINITIONS: GuideDefinition[] = [
 
 export function guideForId(id: string | null | undefined) {
   return id
-    ? (GUIDE_DEFINITIONS.find((guide) => guide.id === id) ?? null)
+    ? (GUIDE_DEFINITIONS.find((guide) => guide.id === (id === "document-tools" ? "pdf-annotation" : id)) ?? null)
     : null;
 }
 
@@ -1307,6 +1296,15 @@ export function readGuideProgress(
         if (!Object.prototype.hasOwnProperty.call(merged, id)) merged[id] = entry;
       }
     }
+    if (merged["pdf-reading-v1"]) {
+      merged["pdf-annotation"] = merged["pdf-reading-v1"];
+    } else {
+      const oldAnnotation = merged["pdf-annotation"];
+      const oldTools = merged["document-tools"];
+      const completed = [oldAnnotation, oldTools].find(entry => entry?.status === "completed");
+      if (completed) merged["pdf-annotation"] = completed;
+      else if (oldAnnotation?.status !== "skipped" || oldTools?.status !== "skipped") delete merged["pdf-annotation"];
+    }
     return merged;
   } catch {
     return {};
@@ -1318,7 +1316,8 @@ function writeGuideProgress(
   progress: GuideProgress,
 ) {
   try {
-    localStorage.setItem(storageKey(ownerId), JSON.stringify(progress));
+    const pdf = progress["pdf-annotation"];
+    localStorage.setItem(storageKey(ownerId), JSON.stringify(pdf ? { ...progress, "pdf-reading-v1": pdf } : progress));
   } catch {}
   if (typeof window !== "undefined")
     window.dispatchEvent(

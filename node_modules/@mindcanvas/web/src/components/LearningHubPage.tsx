@@ -27,7 +27,7 @@ import { generateFlashcardsFromFile, recommendStudyPlan, type GeneratedFlashcard
 import { MAX_FILE_BYTES } from "../lib/board";
 import { saveDocumentToStorage } from "../lib/supabase";
 import type { AiGenerationOptions } from "../lib/aiOptions";
-import { emitGuideAction, GUIDE_REQUEST_EVENT } from "../lib/featureGuides";
+import { emitGuideAction } from "../lib/featureGuides";
 import DocumentToolsPage, { type LibraryWorkspace } from "./DocumentToolsPage";
 import type { UploadedDocument } from "../lib/documentStore";
 import { LEARNING_TABS, LearningNavigationProvider, LearningToolScope, useLearningNavigation, type HubTab } from "../lib/learningNavigation";
@@ -101,7 +101,6 @@ function LearningSpace({ owner, projects, documents = [], onDocumentsChanged = (
     if (id === "shared" && onOpenInbox) { onOpenInbox(); return; }
     navigation.go(id);
     emitGuideAction(`learning:tab:${id}`);
-    if (id === "tools") window.dispatchEvent(new CustomEvent(GUIDE_REQUEST_EVENT, { detail: { guideId: "document-tools" } }));
   };
   const renderTool = (id: HubTab) => {
     switch (id) {
@@ -127,11 +126,11 @@ function LearningSpace({ owner, projects, documents = [], onDocumentsChanged = (
       default: return null;
     }
   };
-  return <section ref={rootRef} className={`learning-hub-page learning-space ${tab === "overview" ? "learning-space-home" : "learning-space-tool"}`}>
+  return <section ref={rootRef} data-guide-learning-tab={tab} className={`learning-hub-page learning-space ${tab === "overview" ? "learning-space-home" : "learning-space-tool"}`}>
     {tab === "overview" ? <>
       <header className="learning-space-heading"><div><h1>{t("learningHub")}</h1><p>{language === "vi" ? "Hôm nay bạn muốn học gì?" : "What would you like to learn today?"}</p></div><div className="learning-space-streak"><Flame size={17}/><span>{flashcards.streak.current} {t("streakDays")}</span></div></header>
       <HubOverview flashcards={flashcards} quizzes={quizzes} onTab={pickTab} lastTool={navigation.lastTool} onOpenAiPlan={() => { setOpenAiPlan(true); pickTab("plan"); }} t={t} language={language}/>
-    </> : <PageBack priority={1} onBack={navigation.backToOverview}>{t("learningHub")}</PageBack>}
+    </> : <PageBack priority={1} guideTarget="learning-overview" onBack={navigation.backToOverview}>{t("learningHub")}</PageBack>}
     {LEARNING_TABS.filter(id => id !== "overview" && navigation.visited.has(id)).map(id => <LearningToolScope key={id} tab={id} active={tab === id}>{renderTool(id)}</LearningToolScope>)}
   </section>;
 }

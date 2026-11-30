@@ -186,7 +186,7 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
   if (reading) return <DocumentToolsPage owner={owner} documents={documents} onDocumentsChanged={onDocumentsChanged} accountPlan={accountPlan}
     workspace={{ repository, folders, openFolder: id => id ? onFolder(id) : onRoot() }} fromWorkspace initialDocument={reading} onBack={() => setReading(null)}/>;
 
-  return <section ref={root} className="workspace-home workspace-folder-area" aria-label={current?.name ?? t("manageFolders")}>
+  return <section ref={root} className="workspace-home workspace-folder-area" data-guide-files-view={view} aria-label={current?.name ?? t("manageFolders")}>
     <nav className="workspace-folder-crumbs" aria-label={label("Đường dẫn thư mục", "Folder path")}>
       {current ? <button type="button" onClick={onRoot}>{label("Tất cả thư mục", "All folders")}</button>
         : <span aria-current="page">{rootName}</span>}

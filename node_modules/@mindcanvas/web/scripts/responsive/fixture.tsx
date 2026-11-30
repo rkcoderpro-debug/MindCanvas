@@ -21,7 +21,7 @@ import { newA4Layout, newA4Page } from "../../src/lib/a4Canvas";
 import { saveDocument } from "../../src/lib/documentStore";
 import { addFolder, cacheProject, waitForProjectCache, upsertFlashcardDeck, upsertFlashcard } from "../../src/lib/projectStore";
 import { createDeck, createFlashcard } from "../../src/lib/flashcards";
-import { finishGuide, GUIDE_CONTENT_VERSION, GUIDE_DEFINITIONS } from "../../src/lib/featureGuides";
+import { finishGuide, GUIDE_CONTENT_VERSION, GUIDE_DEFINITIONS, saveGuideAutoplay } from "../../src/lib/featureGuides";
 import { upsertQuizTest } from "../../src/lib/quizStore";
 import { musicStore } from "../../src/lib/musicStorage";
 import { saveStoredLab } from "../../src/lib/labStorage";
@@ -250,6 +250,24 @@ async function main() {
       <DocumentViewer source={{ name: longName + ".pdf", kind: "pdf", mimeType: "application/pdf", dataUrl }}
         readOnly={!manyPages} dedicated={manyPages} reader={{ actions: [] }}/>
     </div></main></LanguageProvider>);
+    return;
+  }
+  if (location.pathname === "/qa/guide-workflows") {
+    if (new URLSearchParams(location.search).has("guest")) {
+      saveGuideAutoplay(null, false);
+      if (!localStorage.getItem("mindcanvas:qa-guide-pdf")) {
+        const folder = await addFolder(null, "PDF QA");
+        const dataUrl = await samplePdf();
+        await saveDocument(null, { name: "Guide practice.pdf", kind: "pdf", mimeType: "application/pdf", dataUrl, size: dataUrl.length, folderId: folder.id });
+        localStorage.setItem("mindcanvas:qa-guide-pdf", "1");
+      }
+      root.render(<App/>);
+    } else {
+      saveGuideAutoplay(profileUser.id, false);
+      root.render(<LanguageProvider><MusicProvider owner={profileUser.id}>
+        <Workspace user={profileUser} authError="" onClearAuthError={() => {}}/>
+      </MusicProvider></LanguageProvider>);
+    }
     return;
   }
   if (location.pathname === "/qa/guide") {

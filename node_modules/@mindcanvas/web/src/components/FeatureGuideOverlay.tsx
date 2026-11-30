@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, Hand, MousePointer2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronUp, Hand, MousePointer2, X } from "lucide-react";
 import { useLanguage } from "../lib/i18n";
 import { GUIDE_ACTION_EVENT, guideTarget, practiceActionsForGuide, type GuideDefinition, type GuideRequiredAction, type GuideStep, type GuideStepCompletion } from "../lib/featureGuides";
 
 type Box = { left: number; top: number; width: number; height: number };
 type Viewport = Box;
 type Placement = Box & { maxHeight: number };
+type ScrollDirection = "up" | "down" | "left" | "right";
 type CursorPlacement = { left: number; top: number; angle: number };
 
 type Props = {
   guide: GuideDefinition;
   paused?: boolean;
+  initialStep?: number;
+  onRecover?: (step: GuideStep) => void;
+  onOpenPdfGuide?: (viewer: HTMLElement) => void;
   guideSessionId?: string | null;
   currentRoute?: string | null;
   practiceResourceId?: string | null;
@@ -31,37 +35,70 @@ function readViewport(): Viewport {
     width: viewport?.width ?? window.innerWidth, height: viewport?.height ?? window.innerHeight };
 }
 
-function stepTarget(step: GuideStep) {
+function stepTarget(step: GuideStep, scope: ParentNode = document) {
+  if (step.viewer && scope === document) return { element: null, alternative: undefined };
+  const find = (selector?: string) => scope instanceof Element && selector && scope.matches(selector)
+    ? scope
+    : guideTarget(selector, true, scope);
   const sheetTarget = step.alternatives?.length && step.target
     ? guideTarget(`.canvas-tools-sheet ${step.target}`)
     : null;
   if (sheetTarget) return { element: sheetTarget, alternative: undefined };
-  const primary = guideTarget(step.target);
-  if (primary || (step.preferToolbarScroll && guideTarget(step.target, true))) {
+  const primary = find(step.target);
+  const toolbarClipsPrimary = primary?.closest(".drawing-toolbar-tools") && !guideTarget(step.target);
+  if (primary && (!toolbarClipsPrimary || step.preferToolbarScroll || !step.alternatives?.length)) {
     return { element: primary, alternative: undefined };
   }
   for (const alternative of step.alternatives ?? []) {
-    const element = guideTarget(alternative.target);
+    const element = find(alternative.target);
     if (element) return { element, alternative };
   }
   return { element: null, alternative: undefined };
 }
 
-function targetBox(target: Element | null, view: Viewport): Box | null {
-  if (!target) return null;
+function targetGeometry(target: Element | null, view: Viewport, actionable: boolean) {
+  if (!target) return { box: null, direction: null };
   const rect = target.getBoundingClientRect();
-  const left = Math.max(view.left, rect.left);
-  const top = Math.max(view.top, rect.top);
-  const width = Math.min(rect.right, view.left + view.width) - left;
-  const height = Math.min(rect.bottom, view.top + view.height) - top;
-  return width > 0 && height > 0 ? { left, top, width, height } : null;
+  let left = view.left, top = view.top, right = view.left + view.width, bottom = view.top + view.height;
+  const viewportRoot = target.closest('dialog[open], :fullscreen, [data-reader-overlay="true"]');
+  for (let parent = target === viewportRoot ? null : target.parentElement; parent; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    const bounds = parent.getBoundingClientRect();
+    if (/(auto|scroll|overlay|hidden|clip)/.test(style.overflowX)) {
+      left = Math.max(left, bounds.left);
+      right = Math.min(right, bounds.right);
+    }
+    if (/(auto|scroll|overlay|hidden|clip)/.test(style.overflowY)) {
+      top = Math.max(top, bounds.top);
+      bottom = Math.min(bottom, bounds.bottom);
+    }
+    if (parent === viewportRoot) break;
+  }
+  if (actionable && rect.width <= right - left && rect.height <= bottom - top) {
+    if (rect.bottom - 2 > bottom) return { box: null, direction: "down" as const };
+    if (rect.top + 2 < top) return { box: null, direction: "up" as const };
+    if (rect.right - 2 > right) return { box: null, direction: "right" as const };
+    if (rect.left + 2 < left) return { box: null, direction: "left" as const };
+  }
+  const x = Math.max(left, rect.left), y = Math.max(top, rect.top);
+  const width = Math.min(right, rect.right) - x, height = Math.min(bottom, rect.bottom) - y;
+  if (width > 0 && height > 0) return { box: { left: x, top: y, width, height }, direction: null };
+  const direction: ScrollDirection | null = rect.bottom <= top ? "up" : rect.top >= bottom ? "down" : rect.right <= left ? "left" : rect.left >= right ? "right" : null;
+  return { box: null, direction };
+}
+
+function guideScope(viewerSessionId?: string | null, selectedDocument?: string | null): ParentNode {
+  return Array.from(document.querySelectorAll<HTMLElement>(".document-viewer[data-guide-viewer]"))
+    .find(element => !element.closest("[hidden], [inert], [aria-hidden=true]") &&
+      (!viewerSessionId || element.dataset.viewerSessionId === viewerSessionId) &&
+      (!selectedDocument || element.dataset.documentId === selectedDocument)) ?? document;
 }
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(min, max), Math.max(min, value));
 }
 
-function placePanel(view: Viewport, target: Box | null, contentHeight: number, lowerCorner: boolean): Placement {
+function placePanel(view: Viewport, target: Box | null, contentHeight: number, lowerCorner: boolean, practice: boolean): Placement {
   const margin = 12;
   const gap = 18;
   const left = view.left + margin;
@@ -69,7 +106,8 @@ function placePanel(view: Viewport, target: Box | null, contentHeight: number, l
   const top = view.top + margin;
   const bottom = view.top + view.height - margin;
   const shortPractice = lowerCorner && view.height < 480;
-  const maxHeight = Math.max(64, shortPractice ? (bottom - top) * .55 : bottom - top);
+  const availableHeight = bottom - top;
+  const maxHeight = Math.max(64, shortPractice ? Math.max(128, availableHeight * .60) : availableHeight);
   const width = Math.min(shortPractice ? 304 : 384, Math.max(1, right - left));
   const height = Math.min(contentHeight, maxHeight);
   if (!target) return { left: right - width, top: lowerCorner ? bottom - height : top, width, height, maxHeight };
@@ -82,12 +120,12 @@ function placePanel(view: Viewport, target: Box | null, contentHeight: number, l
   const above = target.top - gap - top;
   if (below >= height) return { left: x, top: targetBottom + gap, width, height, maxHeight: below };
   if (above >= height) return { left: x, top: target.top - gap - height, width, height, maxHeight: above };
-  if (lowerCorner && Math.max(above, below) < 104) {
-    return { left: right - width, top: bottom - height, width, height, maxHeight };
-  }
   if (right - targetRight - gap >= width) return { left: targetRight + gap, top: y, width, height, maxHeight };
   if (target.left - gap - left >= width) return { left: target.left - gap - width, top: y, width, height, maxHeight };
 
+  if (practice) {
+    return { left: right - width, top: below > above ? bottom - height : top, width, height, maxHeight };
+  }
   const available = Math.max(above, below);
   if (available >= 76) return {
     left: x, top: below >= above ? targetBottom + gap : top, width,
@@ -144,16 +182,24 @@ function readInputReady(completion: Extract<GuideStepCompletion, { type: "input"
   return value.trim().length >= (completion.minLength ?? 1);
 }
 
-function readStateReady(completion: Extract<GuideStepCompletion, { type: "state" }>) {
-  const element = document.querySelector<HTMLElement>(completion.selector);
+function readStateReady(completion: Extract<GuideStepCompletion, { type: "state" }>, scope: ParentNode) {
+  const element = scope instanceof Element && scope.matches(completion.selector) ? scope : guideTarget(completion.selector, true, scope);
   if (!element) return false;
   if (!completion.attribute) return true;
   return element.getAttribute(completion.attribute) === (completion.value ?? "true");
 }
 
-export default function FeatureGuideOverlay({ guide, paused = false, guideSessionId = null, currentRoute = null, practiceResourceId = null, expectedDocumentId = null, expectedViewerSessionId = null, expectedDocumentKind = null, activeBoardId, onOpenPractice, onComplete, onSkip, onPracticeDecision }: Props) {
+export default function FeatureGuideOverlay({ guide, paused = false, initialStep = 0, onRecover, onOpenPdfGuide, guideSessionId = null, currentRoute = null, practiceResourceId = null, expectedDocumentId = null, expectedViewerSessionId = null, expectedDocumentKind = null, activeBoardId, onOpenPractice, onComplete, onSkip, onPracticeDecision }: Props) {
   const { language, t } = useLanguage();
-  const [stepIndex, setStepIndex] = useState(0);
+  const [stepIndex, setStepIndex] = useState(initialStep);
+  const [scrollDirection, setScrollDirection] = useState<ScrollDirection | null>(null);
+  const [wrongContext, setWrongContext] = useState(false);
+  const viewerSession = useRef<string | null>(expectedViewerSessionId);
+  const selectedDocument = useRef<string | null>(expectedDocumentId);
+  const [viewerReadOnly, setViewerReadOnly] = useState(false);
+  const [viewerUnavailable, setViewerUnavailable] = useState(false);
+  const [viewerKind, setViewerKind] = useState<string>();
+  const copyRegion = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | null>(null);
   const [viewport, setViewport] = useState(readViewport);
   const [alternative, setAlternative] = useState<NonNullable<GuideStep["alternatives"]>[number]>();
@@ -164,7 +210,6 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
     host.className = "feature-guide-host";
     return host;
   });
-  const scrolledTool = useRef<Element | null>(null);
   const clickTimer = useRef(0);
   const actionTimer = useRef(0);
   const [actionNames, setActionNames] = useState<string[]>([]);
@@ -191,50 +236,62 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
 
   const measure = useCallback(() => {
     const view = readViewport();
-    const target = practiceBoardMissing ? { element: null, alternative: undefined } : stepTarget(step);
-    if (!target.element && !practiceBoardMissing && step.alternatives?.length) {
-      const primary = guideTarget(step.target, true);
-      const clipped = (step.preferToolbarScroll ? primary : null) ??
-        step.alternatives.map(item => guideTarget(item.target, true)).find(Boolean) ?? primary;
-      if (clipped && scrolledTool.current !== clipped) {
-        scrolledTool.current = clipped;
-        clipped.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
-      }
-    }
-    const modal = target.element?.closest("dialog[open]") ?? Array.from(document.querySelectorAll("dialog[open]")).at(-1);
-    const parent = modal ?? document.body;
+    const scope = step.viewer ? guideScope(viewerSession.current, selectedDocument.current) : document;
+    if (scope instanceof HTMLElement && !viewerSession.current) viewerSession.current = scope.dataset.viewerSessionId ?? null;
+    const contextMissing = Boolean(step.context && !guideTarget(step.context, true));
+    const anotherViewer = selectedDocument.current && guideScope() !== document;
+    const returnedToFiles = guideTarget(".workspace-folder-area", true);
+    const missingViewer = Boolean(step.viewer && scope === document && (viewerSession.current || anotherViewer || returnedToFiles));
+    const unavailableViewer = scope instanceof HTMLElement &&
+      (scope.dataset.guideViewer === "error" ||
+        (scope.dataset.guideViewer === "loading" && !!scope.querySelector('.form-error[role="alert"]')));
+    setWrongContext(contextMissing || missingViewer);
+    setViewerUnavailable(unavailableViewer);
+    setViewerReadOnly(scope instanceof HTMLElement && scope.dataset.guideReadOnly === "true");
+    setViewerKind(scope instanceof HTMLElement ? scope.dataset.documentKind : undefined);
+    const target = practiceBoardMissing || contextMissing || routeSkipped || unavailableViewer
+      ? { element: null, alternative: undefined } : stepTarget(step, scope);
+    const fullscreen = document.fullscreenElement;
+    const lastDialog = Array.from(document.querySelectorAll("dialog[open]")).filter(dialog => !fullscreen || fullscreen.contains(dialog)).at(-1);
+    const modal = target.element?.closest("dialog[open]") ?? lastDialog;
+    const parent = modal ?? fullscreen ?? document.body;
     if (portal.parentElement !== parent) {
       if (typeof portal.hidePopover === "function" && portal.matches(":popover-open")) portal.hidePopover();
       portal.removeAttribute("popover");
       parent.appendChild(portal);
-      if (modal && typeof portal.showPopover === "function") {
+      if ((modal || fullscreen) && typeof portal.showPopover === "function") {
         portal.setAttribute("popover", "manual");
         portal.showPopover();
       }
     }
-    const next = targetBox(modal && !modal.contains(target.element) ? null : target.element, view);
+    const eligible = target.element && (parent === document.body || parent.contains(target.element)) ? target.element : null;
+    const actionable = completion.type !== "manual" && !step.unobstructed &&
+      !!eligible?.matches('button, input, label, a, textarea, select, [role="button"], [role="toolbar"]');
+    const { box: next, direction } = targetGeometry(eligible, view, actionable);
+    setScrollDirection(direction);
     setViewport(current => sameBox(current, view) ? current : view);
     setBox(current => sameBox(current, next) ? current : next);
     setAlternative(target.alternative);
     if (step.completion?.type === "input" || step.completion?.type === "state") {
       setReadinessTick(value => value + 1);
     }
-    const height = panel.current ? panel.current.scrollHeight + 2 : 0;
+    const height = panel.current ? panel.current.offsetHeight + (copyRegion.current ? copyRegion.current.scrollHeight - copyRegion.current.clientHeight : 0) : 0;
     if (height) setContentHeight(height);
-  }, [portal, practiceBoardMissing, step]);
+  }, [completion.type, portal, practiceBoardMissing, routeSkipped, step]);
 
   useLayoutEffect(() => {
     if (paused) return;
-    scrolledTool.current = null;
     setDecisionError("");
     measure();
     const interval = window.setInterval(measure, 140);
+    document.addEventListener("fullscreenchange", measure);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     window.visualViewport?.addEventListener("resize", measure);
     window.visualViewport?.addEventListener("scroll", measure);
     return () => {
       window.clearInterval(interval);
+      document.removeEventListener("fullscreenchange", measure);
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
       window.visualViewport?.removeEventListener("resize", measure);
@@ -254,7 +311,7 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
   useEffect(() => {
     if (paused) return;
     const skipWithEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape" || event.isComposing || document.fullscreenElement || guideTarget(".document-viewer.is-fullscreen", true)) return;
       event.preventDefault();
       event.stopPropagation();
       onSkip();
@@ -276,11 +333,12 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
       const detail = (event as CustomEvent<{ name?: string; payload?: unknown; guideSessionId?: string | null }>).detail;
       if (guideSessionId && detail?.guideSessionId !== guideSessionId) return;
       const name = detail?.name;
-      if (!name || practiceBoardMissing) return;
+      if (!name || practiceBoardMissing || wrongContext) return;
       const viewerScoped = name === "tools:viewer-ready" || name.startsWith("pdf:");
       const payload = detail.payload && typeof detail.payload === "object" ? detail.payload as { documentId?: unknown; viewerSessionId?: unknown; sessionId?: unknown; kind?: unknown } : null;
       if (viewerScoped && expectedDocumentId && payload?.documentId !== expectedDocumentId) return;
-      if (viewerScoped && expectedViewerSessionId && (payload?.viewerSessionId ?? payload?.sessionId) !== expectedViewerSessionId) return;
+      const session = viewerSession.current ?? expectedViewerSessionId;
+      if (viewerScoped && session && (payload?.viewerSessionId ?? payload?.sessionId) !== session) return;
       if (viewerScoped && expectedDocumentKind && payload?.kind !== expectedDocumentKind) return;
       if (name.startsWith("docx:")) {
         const activeDocumentId = document.querySelector<HTMLElement>("[data-docx-editor]")?.dataset.documentId;
@@ -293,7 +351,7 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
       // Continue button. Resolve the action against the current or a later
       // step so the guide never gets stranded on the old input target.
       const actionStepIndex = guide.steps.findIndex((candidate, index) => {
-        if (index < stepIndex) return false;
+        if (index < stepIndex || ((candidate.viewer || guide.id.startsWith("create-")) && index !== stepIndex)) return false;
         if ((guide.id === "workspace-navigation" || guide.steps[0]?.preparePractice) && index !== stepIndex) return false;
         const candidateCompletion = candidate.completion;
         return candidateCompletion?.type === "action" && candidateCompletion.actions?.some(action => action.id === name);
@@ -326,12 +384,12 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
     };
     window.addEventListener(GUIDE_ACTION_EVENT, handleGuideAction);
     return () => window.removeEventListener(GUIDE_ACTION_EVENT, handleGuideAction);
-  }, [expectedDocumentId, expectedDocumentKind, expectedViewerSessionId, guide.id, guide.steps, guideSessionId, isPractice, practiceBoardMissing, requiredActions, stepIndex]);
+  }, [expectedDocumentId, expectedDocumentKind, expectedViewerSessionId, guide.id, guide.steps, guideSessionId, isPractice, practiceBoardMissing, requiredActions, stepIndex, wrongContext]);
 
   const actionsReady = requiredActions.length > 0 && requiredActions.every(action => actionNames.includes(action.id));
   const ready = useMemo(() => {
     void readinessTick;
-    if (practiceBoardMissing || alternative) return false;
+    if (practiceBoardMissing || alternative || wrongContext || viewerUnavailable) return false;
     if (routeSkipped) return true;
     if (isPractice) return actionsReady || requiredActions.length === 0;
     // Successful actions often close their dialog or replace the current
@@ -339,18 +397,21 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
     if (completion.type === "action" && actionsReady) return true;
     if (completion.type === "route" && currentRoute === completion.route) return true;
     if (canOpenPractice && completion.type === "manual") return true;
+    if (completion.type === "state" && step.advanceWhenReady) {
+      return readStateReady(completion, step.viewer ? guideScope(viewerSession.current, selectedDocument.current) : document);
+    }
     if (!targetVisible || completion.type === "click") return false;
     if (completion.type === "input") return readInputReady(completion);
-    if (completion.type === "state") return readStateReady(completion);
+    if (completion.type === "state") return readStateReady(completion, step.viewer ? guideScope(viewerSession.current, selectedDocument.current) : document);
     if (completion.type === "route") return currentRoute === completion.route;
     if (completion.type === "action") return actionsReady;
     return completion.actions?.every(action => actionNames.includes(action.id)) ?? true;
-  }, [actionNames, actionsReady, alternative, canOpenPractice, completion, currentRoute, isPractice, practiceBoardMissing, readinessTick, requiredActions, routeSkipped, targetVisible]);
+  }, [actionNames, actionsReady, alternative, canOpenPractice, completion, currentRoute, isPractice, practiceBoardMissing, readinessTick, requiredActions, routeSkipped, step.advanceWhenReady, step.viewer, targetVisible, viewerUnavailable, wrongContext]);
 
   const next = useCallback(() => {
     if (!ready || isCanvasPracticeFinal) return;
     if (stepIndex >= guide.steps.length - 1) onComplete();
-    else setStepIndex(value => value + 1);
+    else setStepIndex(value => value === stepIndex ? value + 1 : value);
   }, [guide.steps.length, isCanvasPracticeFinal, onComplete, ready, stepIndex]);
   const advanceAfterClick = useCallback(() => {
     if (stepIndex >= guide.steps.length - 1) onComplete();
@@ -360,9 +421,13 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
   useEffect(() => {
     if (isPractice || completion.type !== "click" || practiceBoardMissing) return;
     const handleTargetClick = (event: MouseEvent) => {
-      const { element: target, alternative } = stepTarget(step);
-      if (!target || alternative || target.matches(":disabled, [aria-disabled=true]") ||
+      const { element: target, alternative } = stepTarget(step, step.viewer ? guideScope(viewerSession.current, selectedDocument.current) : document);
+      if (wrongContext || !target || alternative || target.matches(":disabled, [aria-disabled=true]") ||
           !(event.target instanceof Element) || !target.contains(event.target)) return;
+      if (target instanceof HTMLElement && target.dataset.documentId) {
+        selectedDocument.current = target.dataset.documentId;
+        viewerSession.current = null;
+      }
       window.clearTimeout(clickTimer.current);
       clickTimer.current = window.setTimeout(advanceAfterClick, 90);
     };
@@ -372,11 +437,11 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
       // The click can itself update the parent's route and its callbacks.
       // The scheduled step is guarded by the original step index.
     };
-  }, [advanceAfterClick, completion.type, isPractice, practiceBoardMissing, step]);
+  }, [advanceAfterClick, completion.type, isPractice, practiceBoardMissing, step, wrongContext]);
 
   useEffect(() => {
-    if (completion.type === "route" && step.pointer && currentRoute === completion.route) next();
-  }, [completion, currentRoute, next, step.pointer]);
+    if (!paused && (step.advanceWhenReady || completion.type === "route" && step.pointer && currentRoute === completion.route)) next();
+  }, [completion, currentRoute, next, paused, step.advanceWhenReady, step.pointer]);
 
   const openPractice = () => {
     onOpenPractice?.();
@@ -397,10 +462,17 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
   }, [decisionPending, onComplete, onPracticeDecision, practiceResourceId, ready, t]);
 
   const placementTarget = showBackdrop || step.unobstructed ? box : null;
-  const placement = placePanel(viewport, placementTarget, contentHeight, isPractice || !!step.unobstructed);
+  const placement = placePanel(viewport, placementTarget, contentHeight, isPractice || !!step.unobstructed, isPractice || !!step.unobstructed);
   const needsPointer = !ready && (alternative || completion.type === "click" || step.pointer);
   const pointer = showBackdrop && box && needsPointer ? cursorPlacement(box, viewport, placement) : undefined;
-  const statusText = practiceBoardMissing
+  const recover = onRecover && (wrongContext || viewerUnavailable || (guide.id === "pdf-annotation" && step.viewer && viewerReadOnly && step.id !== "pdf-viewer") || (guide.id === "learning-hub" && targetMissing &&
+    !guideTarget("[data-guide-learning-tab]", true) && !guideTarget("[data-guide-target=learning-inbox-back]", true)));
+  const scrollNames = { up: ["Lướt lên", "Scroll up"], down: ["Lướt xuống", "Scroll down"], left: ["Cuộn sang trái", "Scroll left"], right: ["Cuộn sang phải", "Scroll right"] };
+  const scrollName = scrollDirection && scrollNames[scrollDirection][language === "vi" ? 0 : 1];
+  const ScrollArrow = scrollDirection === "up" ? ArrowUp : scrollDirection === "down" ? ArrowDown : scrollDirection === "left" ? ArrowLeft : ArrowRight;
+  const statusText = viewerUnavailable ? (language === "vi" ? "Tệp chưa đọc được. Hãy chọn lại tệp để tiếp tục." : "This file could not load. Choose it again to continue.")
+    : recover ? (language === "vi" ? "Mở lại khu vực của bước này để tiếp tục." : "Reopen the area for this step to continue.")
+    : practiceBoardMissing
     ? (language === "vi" ? "Mở lại canvas thực hành để tiếp tục." : "Reopen the practice canvas to continue.")
     : isPractice ? actionsReady ? t("guidePracticeReady") : requiredActions.length ? t("guidePracticeNeedsActions") : ""
       : routeSkipped ? t("guideRouteAlreadyOpen")
@@ -418,6 +490,9 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
     {showBackdrop && <div className="feature-guide-backdrop" aria-hidden="true"/>}
     {showBackdrop && box && <div className="feature-guide-focus" data-spotlight="full-region" aria-hidden="true"
       style={{ left: box.left - 5, top: box.top - 5, width: box.width + 10, height: box.height + 10 }}/>}
+    {scrollName && !ready && <div className="feature-guide-scroll-edge" data-direction={scrollDirection} aria-hidden="true">
+      <ScrollArrow size={20}/>
+    </div>}
     {pointer && <div className="feature-guide-cursor" aria-hidden="true"
       style={{ left: pointer.left, top: pointer.top, "--cursor-angle": `${pointer.angle}deg` } as CSSProperties}>
       <MousePointer2 className="feature-guide-mouse" size={28}/><Hand className="feature-guide-touch" size={20}/>
@@ -433,12 +508,32 @@ export default function FeatureGuideOverlay({ guide, paused = false, guideSessio
         </div>
       </header>
       {!practicePanelCollapsed && <>
-        <p>{body}</p>
-        {isPractice && requiredActions.length > 0 && <div className="feature-guide-checklist" aria-label={language === "vi" ? "Danh sách thao tác cần hoàn thành" : "Required actions"}>
-          {requiredActions.map(action => <div className={actionNames.includes(action.id) ? "complete" : ""} key={action.id}><span>{actionNames.includes(action.id) ? <Check size={13}/> : <i/>}</span><small>{language === "vi" ? action.labelVi : action.labelEn}</small></div>)}
-        </div>}
-        {(decisionError || statusText) && <div className={`feature-guide-status ${ready ? "ready" : ""}`} role="status">{decisionError || statusText}</div>}
-        <div className="feature-guide-progress" aria-label={`${stepIndex + 1}/${guide.steps.length}`}><i><b style={{ width: `${((stepIndex + 1) / guide.steps.length) * 100}%` }}/></i></div>
+        <div ref={copyRegion} className="feature-guide-copy">
+          {scrollName && !ready && <div className="feature-guide-scroll-hint" data-direction={scrollDirection} role="status"><ScrollArrow size={16} aria-hidden="true"/>{scrollName}{language === "vi" ? " để thấy vùng được hướng dẫn" : " to find the highlighted area"}</div>}
+          <p>{body}</p>
+          {step.viewer && viewerKind === "pdf" && viewerReadOnly && <p>{language === "vi" ? "PDF này chỉ có quyền xem. Bạn có thể thu phóng hoặc mở rộng để đọc. Chọn một PDF của bạn để thực hành chú thích." : "You can zoom or expand this read-only PDF. Choose a PDF you own to practice annotating."}</p>}
+          {guide.id === "document-library" && viewerKind && <p>{language === "vi" ? `Định dạng đang mở: ${viewerKind.toUpperCase()}.` : `Open format: ${viewerKind.toUpperCase()}.`}</p>}
+          {isPractice && requiredActions.length > 0 && <div className="feature-guide-checklist" aria-label={language === "vi" ? "Danh sách thao tác cần hoàn thành" : "Required actions"}>
+            {requiredActions.map(action => <div className={actionNames.includes(action.id) ? "complete" : ""} key={action.id}><span>{actionNames.includes(action.id) ? <Check size={13}/> : <i/>}</span><small>{language === "vi" ? action.labelVi : action.labelEn}</small></div>)}
+          </div>}
+          {(decisionError || (!scrollName && statusText)) && <div className={`feature-guide-status ${ready ? "ready" : ""}`} role="status">{decisionError || statusText}</div>}
+          <div className="feature-guide-progress" aria-label={`${stepIndex + 1}/${guide.steps.length}`}><i><b style={{ width: `${((stepIndex + 1) / guide.steps.length) * 100}%` }}/></i></div>
+        </div>
+        {step.acceptExistingResult && !ready && <button type="button" className="secondary-button" onClick={advanceAfterClick}>
+          {language === "vi" ? "Đã có kết quả hoặc muốn dùng mẫu" : "I have results or want to use a sample"}
+        </button>}
+        {recover && <button type="button" className="secondary-button" onClick={() => {
+          viewerSession.current = null;
+          selectedDocument.current = null;
+          onRecover(step);
+          if (guide.id !== "learning-hub") setStepIndex(0);
+        }}>
+          {language === "vi" ? (guide.id === "learning-hub" ? "Mở lại Không gian học tập" : viewerReadOnly ? "Chọn PDF của tôi" : "Mở lại khu vực") : (guide.id === "learning-hub" ? "Reopen Learning Space" : viewerReadOnly ? "Choose one of my PDFs" : "Reopen this area")}
+        </button>}
+        {step.viewer && ready && viewerKind === "pdf" && !viewerReadOnly && onOpenPdfGuide && <button type="button" className="secondary-button" onClick={() => {
+          const viewer = guideScope(viewerSession.current, selectedDocument.current);
+          if (viewer instanceof HTMLElement) onOpenPdfGuide(viewer);
+        }}>{language === "vi" ? "Đọc và chú thích PDF" : "Read and annotate PDF"}</button>}
         {isCanvasPracticeFinal && practiceResourceId && <div className="feature-guide-practice-decision">
           <div><button type="button" className="secondary-button" disabled={!ready || !!decisionPending} onClick={() => void decidePractice("trash")}>{decisionPending === "trash" ? t("saving") : t("guidePracticeCanvasTrash")}</button>
             <button type="button" className="primary-button" disabled={!ready || !!decisionPending} onClick={() => void decidePractice("keep")}>{decisionPending === "keep" ? t("saving") : t("guidePracticeCanvasKeep")}</button></div>

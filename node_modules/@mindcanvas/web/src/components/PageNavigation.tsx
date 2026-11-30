@@ -9,7 +9,7 @@ export function BackButton({ children, className = "", buttonRef, ...props }: Bu
   return <button {...props} ref={buttonRef} type="button" className={`page-back-button ${className}`}><ArrowLeft size={17} aria-hidden="true"/><span>{children}</span></button>;
 }
 
-type BackEntry = { id: symbol; label: string; priority: number; disabled: boolean; run: () => void };
+type BackEntry = { id: symbol; label: string; guideTarget?: string; priority: number; disabled: boolean; run: () => void };
 const ShellBackContext = createContext<{ entries: BackEntry[]; register: (entry: BackEntry) => () => void } | null>(null);
 const QuickActionsContext = createContext<(() => void) | null>(null);
 
@@ -23,24 +23,24 @@ export function PageChromeProvider({ children, openQuickActions }: { children: R
   return <QuickActionsContext.Provider value={openQuickActions}><ShellBackContext.Provider value={value}>{children}</ShellBackContext.Provider></QuickActionsContext.Provider>;
 }
 
-export function ShellBack({ fallback }: { fallback?: { label: string; run: () => void } }) {
+export function ShellBack({ fallback }: { fallback?: { label: string; guideTarget?: string; run: () => void } }) {
   const entries = useContext(ShellBackContext)?.entries ?? [];
   const selected = entries.reduce<BackEntry | undefined>((best, entry) => !best || best.priority <= entry.priority ? entry : best, undefined);
   const back = selected ?? fallback;
-  return back ? <BackButton className="shell-back" title={back.label} disabled={selected?.disabled} onClick={back.run}>{back.label}</BackButton> : null;
+  return back ? <BackButton className="shell-back" title={back.label} disabled={selected?.disabled} data-guide-target={back.guideTarget} onClick={back.run}>{back.label}</BackButton> : null;
 }
 
 /** Register a contextual destination in the shell; standalone tools keep their own button. */
-export function PageBack({ children, onBack, active = true, priority = 10, disabled = false, className }: { children: string; onBack: () => void; active?: boolean; priority?: number; disabled?: boolean; className?: string }) {
+export function PageBack({ children, onBack, active = true, priority = 10, disabled = false, className, guideTarget }: { children: string; onBack: () => void; active?: boolean; priority?: number; disabled?: boolean; className?: string; guideTarget?: string }) {
   const register = useContext(ShellBackContext)?.register;
   const visible = useLearningActive() && active;
   const handler = useRef(onBack);
   useLayoutEffect(() => { handler.current = onBack; }, [onBack]);
   useLayoutEffect(() => {
-    if (visible && register) return register({ id: Symbol(), label: children, priority, disabled, run: () => handler.current() });
-  }, [visible, register, children, priority, disabled]);
+    if (visible && register) return register({ id: Symbol(), label: children, guideTarget, priority, disabled, run: () => handler.current() });
+  }, [visible, register, children, guideTarget, priority, disabled]);
   if (!visible || register) return null;
-  return <BackButton className={className} disabled={disabled} onClick={onBack}>{children}</BackButton>;
+  return <BackButton className={className} data-guide-target={guideTarget} disabled={disabled} onClick={onBack}>{children}</BackButton>;
 }
 
 export function useQuickActions() { return useContext(QuickActionsContext); }

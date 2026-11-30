@@ -29,6 +29,7 @@ export function AiModeSwitch({ mode, autoAvailable, disabled = false, onChange }
         <span>{t("aiAuto")}</span>
       </button>
       <button
+        data-guide-target="ai-manual"
         className={mode === "manual" ? "active" : ""}
         type="button"
         role="tab"

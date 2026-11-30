@@ -12,6 +12,7 @@ import type { QuizStore } from "../hooks/useQuizzes";
 import { ActivityViewport, BackButton, PageNavigation, useActivityFocus, useListScrollReturn } from "./PageNavigation";
 import QuizRunner, { QuizResult } from "./QuizRunner";
 import QuizCreateDialog from "./QuizCreateDialog";
+import { emitGuideAction } from "../lib/featureGuides";
 
 type AnswerReveal = "instant" | "submit";
 
@@ -27,6 +28,7 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted }:
   const listScroll = useListScrollReturn(), learningActive = useLearningActive();
   const [sessionVisible, setSessionVisible] = useState(false);
   const [dialog, setDialog] = useState(false);
+  const [createdQuizId, setCreatedQuizId] = useState<string>();
   const [studioSession, setStudioSession] = useState(0);
   const [quizFilter, setQuizFilter] = useState<"all" | "saved">("all");
   const [busy, setBusy] = useState(false);
@@ -123,7 +125,7 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted }:
   return <section className="quiz-page">
     <header className="quiz-heading">
       <div><h2>{t("quiz")}</h2><p>{t("quizHint")}</p></div>
-      <button className="primary-button" onClick={() => setDialog(true)}><FileUp size={17}/>{t("createQuiz")}</button>
+      <button data-guide-target="quiz-create" className="primary-button" onClick={() => setDialog(true)}><FileUp size={17}/>{t("createQuiz")}</button>
     </header>
     <StudyFolderControls store={studyFolders} items={folderItems} area="quiz" owner={owner} plan={accountPlan}/>
     <section className="quiz-library" aria-labelledby="quiz-library-heading">
@@ -172,7 +174,10 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted }:
             <div className="quiz-card-actions">
               <StudyFolderMoveButton store={studyFolders} item={quiz}/>
               <WorkspaceShareButton item={{kind:"quiz",id:quiz.id,title:quiz.title}} friends={{plan:accountPlan}} available={!!owner && quiz.source === "cloud"} compact/>
-              <button className="primary-button" onClick={() => startQuiz(quiz)}><Play size={16}/>{launchMode === "review" ? t("reviewQuiz") : t("startQuiz")}</button>
+              <button data-guide-target={quiz.id === createdQuizId ? "quiz-practice-open" : undefined} className="primary-button" onClick={() => {
+                startQuiz(quiz);
+                if (quiz.id === createdQuizId) emitGuideAction("quiz-guide:open");
+              }}><Play size={16}/>{launchMode === "review" ? t("reviewQuiz") : t("startQuiz")}</button>
               <button className="icon-button danger" aria-label={`${t("deleteQuiz")}: ${quiz.title}`} onClick={() => void store.removeQuiz(quiz)}><Trash2 size={16}/></button>
             </div>
           </article>;
@@ -180,6 +185,7 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted }:
       </>}
     </section>
     <QuizCreateDialog key={`${owner ?? "guest"}:${studioSession}`} open={dialog} owner={owner} store={store} accountPlan={accountPlan} onClose={() => setDialog(false)} onCreated={id => {
+      setCreatedQuizId(id);
       setDialog(false);
       setStudioSession(value => value + 1);
       if (id && studyFolders.folderId) void studyFolders.moveItem(id, studyFolders.folderId).catch(() =>

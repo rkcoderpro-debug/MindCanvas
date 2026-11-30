@@ -30,6 +30,9 @@ import { DEFAULT_AI_OPTIONS, type AiGenerationOptions } from "../lib/aiOptions";
 import AiQualityControls from "./AiQualityControls";
 import ManualAiProviderLinks from "./ManualAiProviderLinks";
 
+import { emitGuideAction } from "../lib/featureGuides";
+import { flashcardGuideExample } from "../lib/featureGuideExamples";
+
 type DeckDialog = { kind: "create" | "rename"; deck?: FlashcardDeck };
 type CardDialog = { kind: "create" | "edit"; card?: Flashcard };
 type AiSource = "text" | "project" | "file" | "deck";
@@ -235,7 +238,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
   const copyManualPrompt = async () => {
     if (!manualPrompt) { setAiError(maxCardsError()); return; }
     const prompt = manualPrompt;
-    try { await writeClipboardText(prompt); setManualCopied(true); setAiError(""); window.setTimeout(() => setManualCopied(false), 2200); }
+    try { await writeClipboardText(prompt); setManualCopied(true); emitGuideAction("flash-guide:copy"); setAiError(""); window.setTimeout(() => setManualCopied(false), 2200); }
     catch { setAiError(t("clipboardWriteError")); }
   };
   const validateManualResult = () => {
@@ -244,6 +247,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
       const parsed = parseManualFlashcardsDraft(manualJson);
       setAiPreview({ title: parsed.title, provider: "manual", model: "Manual AI", cards: parsed.cards.map(card => ({ ...card, id: crypto.randomUUID() })) });
       setAiError("");
+      emitGuideAction("flash-guide:validate");
     } catch (error) {
       setAiPreview(null);
       setAiError(error instanceof ManualAiValidationError && error.code === "INVALID_JSON" ? t("manualInvalidJson") : t("flashcardInvalidImport"));
@@ -308,6 +312,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
         catch (error) { setAiError(aiErrorMessage(error, t, "aiManualQuotaError")); return; }
       }
       await flashcards.createCards(cards);
+      emitGuideAction("flash-guide:save");
       aiDraftDeck.current = null; manualSaveId.current = null; setAiDialog(false); setAiPreview(null);
     } catch (err) { setAiError(err instanceof Error ? err.message : t("aiFlashcardError")); }
     finally { savingPreview.current = false; setAiBusy(false); }
@@ -364,6 +369,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
     const cards = mode === "new" ? newCards : mode === "difficult" ? difficultCards : mode === "due" ? dueCards(flashcards.cards) : flashcards.cards;
     if (!cards.length) return;
     beginReview(cards, { planId: null, contextKey: studyContextKey(null), targetCount: 1 }, mode === "random");
+    emitGuideAction("flash-guide:review");
   };
   const startPlanReview = async () => {
     const plan = flashcards.activeStudyPlan;
@@ -446,7 +452,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
     {navigation && <PageBack active={showDeck && panel !== "review"} onBack={backToDecks}>{t("flashcardDeckList")}</PageBack>}
     <div className="flashcards-heading">
       <div><span className="eyebrow">STUDY TOOLS</span><h1>{t("flashcards")}</h1><p>{t("flashcardsHint")}</p></div>
-      <div className="actions"><StorageBadge mode={flashcards.storageMode}/><button className="primary-button" onClick={openCreateDeck}><Plus size={17}/>{t("newDeck")}</button></div>
+      <div className="actions"><StorageBadge mode={flashcards.storageMode}/><button data-guide-target="flash-deck-new" className="primary-button" onClick={openCreateDeck}><Plus size={17}/>{t("newDeck")}</button></div>
     </div>
     {(flashcards.error || formError) && <div className="flashcards-error" role="alert"><span>{flashcards.error || formError}</span><button className="icon-button" aria-label={t("close")} onClick={() => { flashcards.setError(""); setFormError(""); }}><X size={16}/></button></div>}
     <div className="flashcards-layout">
@@ -470,11 +476,11 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
         })}</div> : <div className="flashcards-empty-small"><BookOpen size={26}/><span>{!flashcards.decks.length ? t("noDecks") : deckFilter === "saved" && !savedDeckCount ? (vi ? "Chưa có bộ thẻ nào được lưu từ mục chia sẻ." : "No decks saved from sharing yet.") : t("noResults")}</span></div>}
       </aside>
       <section className="flashcards-content" hidden={!deckOpened}>
-        {!flashcards.selectedDeck ? <div className="flashcards-empty"><BookOpen size={48}/><h2>{t("chooseDeck")}</h2><p>{t("chooseDeckHint")}</p><button className="primary-button" onClick={openCreateDeck}><Plus size={17}/>{t("newDeck")}</button></div> : <>
+        {!flashcards.selectedDeck ? <div className="flashcards-empty"><BookOpen size={48}/><h2>{t("chooseDeck")}</h2><p>{t("chooseDeckHint")}</p><button data-guide-target="flash-deck-new" className="primary-button" onClick={openCreateDeck}><Plus size={17}/>{t("newDeck")}</button></div> : <>
           <header className="flashcards-content-heading">
             <div><div className="flashcards-title-line"><BookOpen size={21}/><h2>{flashcards.selectedDeck.name}</h2></div>{flashcards.selectedDeck.savedFrom && <small className="learning-copy-provenance">Đã lưu từ {flashcards.selectedDeck.savedFrom.ownerName} · {flashcards.selectedDeck.savedFrom.title}</small>}<div className="flashcards-meta"><span>{t("cardCount", { count: flashcards.cards.length })}</span><span>·</span><span>{t("dueCount", { count: due.length })}</span>{flashcards.selectedDeck.projectId && <><span>·</span><span><FileText size={13}/>{availableProjects.find(project => project.id === flashcards.selectedDeck?.projectId)?.title ?? t("linkedProject")}</span></>}</div></div>
             <div className="actions flashcards-main-actions">
-              <button type="button" className="primary-button" disabled={busyActions} aria-expanded={studyPicker} aria-controls={studyPickerId} onClick={() => setStudyPicker(value => !value)}><Play size={16}/>{t("flashcardStartStudy")}</button>
+              <button type="button" className="primary-button" data-guide-target="flash-study-menu" disabled={busyActions} aria-expanded={studyPicker} aria-controls={studyPickerId} onClick={() => setStudyPicker(value => !value)}><Play size={16}/>{t("flashcardStartStudy")}</button>
               <button type="button" className="secondary-button flashcards-ai-trigger" disabled={busyActions} onClick={openAiGenerator}><Sparkles size={16}/>{t("generateFlashcards")}</button>
               <button type="button" className="secondary-button" disabled={busyActions} onClick={openCreateCard}><Plus size={16}/>{t("newCard")}</button>
               <WorkspaceShareButton item={{kind:"flashcard",id:flashcards.selectedDeck.id,title:flashcards.selectedDeck.name}}
@@ -488,7 +494,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
           <section id={studyPickerId} className="study-mode-toolbar" hidden={!studyPicker}>
             <div className="study-mode-intro"><strong><Target size={16}/>{t("studyMode")}</strong><p>{t("flashcardChooseStudy")}</p></div>
             <div className="study-mode-options">
-              <button ref={studyChoice} className="secondary-button" disabled={!flashcards.cards.length || busyActions} onClick={() => startReview("all")}><ListOrdered size={15}/>{t("studyOrder")}</button>
+              <button data-guide-target="flash-study" ref={studyChoice} className="secondary-button" disabled={!flashcards.cards.length || busyActions} onClick={() => startReview("all")}><ListOrdered size={15}/>{t("studyOrder")}</button>
               <button className="secondary-button" disabled={!flashcards.cards.length || busyActions} onClick={() => startReview("random")}><Shuffle size={15}/>{t("random")}</button>
               <button className="secondary-button" disabled={!newCards.length || busyActions} onClick={() => startReview("new")}><Zap size={15}/>{t("flashcardNewOnly")} <small>{newCards.length}</small></button>
               <button className="secondary-button" disabled={!due.length || busyActions} onClick={() => startReview("due")}><RotateCcw size={15}/>{t("reviewDue")} <small>{due.length}</small></button>
@@ -508,10 +514,10 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
         </>}
       </section>
     </div>
-    {deckDialog && <Dialog key={`${deckDialog.kind}-${deckDialog.deck?.id ?? "new"}`} title={t(deckDialog.kind === "create" ? "newDeck" : "renameDeck")} onClose={() => { if (!flashcards.busy) setDeckDialog(null); }}><form onSubmit={event => void submitDeck(event)}>
+    {deckDialog && <Dialog className="flashcard-deck-dialog" key={`${deckDialog.kind}-${deckDialog.deck?.id ?? "new"}`} title={t(deckDialog.kind === "create" ? "newDeck" : "renameDeck")} onClose={() => { if (!flashcards.busy) setDeckDialog(null); }}><form onSubmit={event => void submitDeck(event)}>
       <label>{t("deckName")}<input autoFocus required maxLength={120} value={deckName} onChange={event => setDeckName(event.target.value)}/></label>
       {deckDialog.kind === "create" && <label>{t("linkProject")}<select value={deckProjectId} onChange={event => setDeckProjectId(event.target.value)}><option value="">{t("noLinkedProject")}</option>{availableProjects.map(project => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label>}
-      <footer className="actions"><button type="button" className="secondary-button" disabled={flashcards.busy} onClick={() => setDeckDialog(null)}>{t("cancel")}</button><button className="primary-button" disabled={flashcards.busy || !deckName.trim()}>{flashcards.busy ? t("saving") : t("save")}</button></footer>
+      <footer className="actions"><button type="button" className="secondary-button" disabled={flashcards.busy} onClick={() => setDeckDialog(null)}>{t("cancel")}</button><button data-guide-target="flash-deck-save" className="primary-button" disabled={flashcards.busy || !deckName.trim()}>{flashcards.busy ? t("saving") : t("save")}</button></footer>
     </form></Dialog>}
     {cardDialog && <Dialog key={`${cardDialog.kind}-${cardDialog.card?.id ?? "new"}`} title={t(cardDialog.kind === "create" ? "newCard" : "editCard")} onClose={() => { if (!flashcards.busy) setCardDialog(null); }}><form onSubmit={event => void submitCard(event)}>
       <label>{t("questionSide")}<textarea autoFocus required rows={4} maxLength={20_000} value={cardFront} onChange={event => setCardFront(event.target.value)} placeholder={t("questionPlaceholder")}/></label>
@@ -530,9 +536,9 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
         <div className="quiz-studio-footer-actions">
           {aiPreview ? <>
             <button type="button" className="secondary-button" disabled={aiBusy} onClick={() => { setAiPreview(null); setAiError(""); if (aiMode === "manual") requestAnimationFrame(() => manualJsonInput.current?.focus()); }}><ArrowLeft size={16}/>{t(aiMode === "manual" ? "quizBackToJson" : "backToSource")}</button>
-            <button type="button" className="primary-button" disabled={aiBusy || !canApply} onClick={() => void applyAiPreview()}>{t(aiBusy ? "saving" : "applyToDeck")}</button>
+            <button type="button" className="primary-button" data-guide-target="flash-save" disabled={aiBusy || !canApply} onClick={() => void applyAiPreview()}>{t(aiBusy ? "saving" : "applyToDeck")}</button>
           </> : aiMode === "manual" ?
-            <button type="button" className="primary-button" disabled={aiBusy || readingJson || !manualJson.trim() || (!existingJson && !selectedLimit)} onClick={validateManualResult}>{t("validateResult")}</button> :
+            <button type="button" className="primary-button" data-guide-target="flash-validate" disabled={aiBusy || readingJson || !manualJson.trim() || (!existingJson && !selectedLimit)} onClick={validateManualResult}>{t("validateResult")}</button> :
             <button type="submit" form={flashcardSourceFormId} className="primary-button" disabled={aiBusy || !selectedLimit}>{t(aiBusy ? "generating" : "generatePreview")}</button>}
         </div>
       </footer>}>
@@ -559,7 +565,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
             <label>{t("quizRequirements")}<textarea rows={4} maxLength={12_000} value={requirements} onChange={event => { setRequirements(event.target.value); setManualCopied(false); }} placeholder={t("flashcardRequirementsHint")}/></label>
             <label>{t("maxGeneratedCards")}<input type="number" min="3" max={maxCardsLimit} step="1" value={aiMaxCards} onChange={event => { setAiMaxCards(event.target.value); setManualCopied(false); setAiError(""); }} aria-invalid={!existingJson && !selectedLimit}/></label>
             {!existingJson && !selectedLimit && <small className="form-error">{maxCardsError()}</small>}
-            <button type="button" className="secondary-button quiz-copy-prompt" disabled={!manualPrompt || existingJson} onClick={() => void copyManualPrompt()}><ClipboardPaste size={16}/>{t(manualCopied ? "copiedPrompt" : "copyPrompt")}</button>
+            <button type="button" data-guide-target="flash-copy" className="secondary-button quiz-copy-prompt" disabled={!manualPrompt || existingJson} onClick={() => void copyManualPrompt()}><ClipboardPaste size={16}/>{t(manualCopied ? "copiedPrompt" : "copyPrompt")}</button>
             {!existingJson && <details className="quiz-editor-help"><summary>{t("aiManualPrompt")}</summary><textarea aria-label={t("aiManualPrompt")} rows={6} readOnly value={manualPrompt}/></details>}
             <ManualAiProviderLinks disabled={!manualPrompt || existingJson || aiBusy} onBlocked={() => setAiError(t("popupBlocked"))}/>
           </fieldset>
@@ -568,7 +574,8 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store }: 
           <h3 ref={previewHeading} tabIndex={-1}><span aria-hidden="true">2</span>{t(aiPreview ? "flashcardPreviewHeading" : "quizImportPane")}</h3>
           {aiPreview ? renderPreview() : <div className="quiz-studio-json">
             <label className="quiz-json-check"><input type="checkbox" checked={existingJson} onChange={event => { setExistingJson(event.target.checked); setAiError(""); }}/>{t("quizReadyJson")}</label>
-            <label>{t(existingJson ? "quizJsonContent" : "aiManualJsonLabel")}<textarea ref={manualJsonInput} rows={10} spellCheck={false} className="quiz-json-input" value={manualJson} onChange={event => { pendingFile.current++; setReadingJson(false); setJsonText(event.target.value); }} placeholder={t("quizJsonPlaceholder")}/></label>
+            <label>{t(existingJson ? "quizJsonContent" : "aiManualJsonLabel")}<textarea data-guide-target="flash-json" ref={manualJsonInput} rows={10} spellCheck={false} className="quiz-json-input" value={manualJson} onChange={event => { pendingFile.current++; setReadingJson(false); setJsonText(event.target.value); }} placeholder={t("quizJsonPlaceholder")}/></label>
+            {!manualJson.trim() && <button type="button" className="secondary-button guide-example" data-guide-example="create-flashcards" onClick={() => setJsonText(flashcardGuideExample)}>{vi ? "Dùng JSON mẫu" : "Use sample JSON"}</button>}
             {existingJson && <FilePicker layout="inline" label={t("quizChooseJson")} accept=".json,application/json" disabled={readingJson}
               description={`${t("filePickerJson")} · ${t("filePickerMaxFile", { size: "10 MB" })}`} onChange={event => void importManualJsonFile(event)}/>}
             {readingJson && <small role="status">{t("loading")}</small>}
