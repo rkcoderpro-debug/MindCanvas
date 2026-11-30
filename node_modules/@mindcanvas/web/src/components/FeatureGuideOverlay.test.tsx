@@ -203,6 +203,33 @@ describe("FeatureGuideOverlay strict completion", () => {
     expect(document.querySelector(".feature-guide-cursor")).not.toBeNull();
   });
 
+  it("moves a clipped panel beside the highlighted area or to a readable corner", async () => {
+    const definition = guide([{ target: ".large-guide-target", completion: { type: "manual" },
+      titleVi: "Giới thiệu", titleEn: "Overview", bodyVi: "Nội dung cần hiển thị đầy đủ.", bodyEn: "Show the full description." }]);
+    await act(async () => root.render(createElement(FeatureGuideOverlay, { guide: definition, onComplete: vi.fn(), onSkip: vi.fn() })));
+    const panel = document.querySelector<HTMLElement>(".feature-guide-popover")!;
+    const copy = panel.querySelector<HTMLElement>(".feature-guide-copy")!;
+    Object.defineProperty(panel, "offsetHeight", { value: 125 });
+    Object.defineProperties(copy, { clientHeight: { value: 25 }, scrollHeight: { value: 160 } });
+    Object.defineProperty(copy.querySelector("p")!, "offsetHeight", { value: 95 });
+    const target = document.createElement("div");
+    target.className = "large-guide-target";
+    let targetLeft = 300;
+    target.getBoundingClientRect = () => ({ ...rect(), left: targetLeft, right: 990, width: 990 - targetLeft, top: 150, height: 510, bottom: 660 });
+    await act(async () => {
+      host.append(target);
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(Number.parseFloat(panel.style.maxHeight)).toBeGreaterThan(195);
+    expect(Number.parseFloat(panel.style.left) + Number.parseFloat(panel.style.width)).toBeLessThan(targetLeft);
+    await act(async () => {
+      targetLeft = 90;
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(Number.parseFloat(panel.style.maxHeight)).toBeGreaterThan(195);
+    expect(panel.querySelector(".feature-guide-next")).not.toBeNull();
+  });
+
   it("points to More tools until the real tool is visible and selected", async () => {
     const complete = vi.fn();
     const hidden = document.createElement("button");

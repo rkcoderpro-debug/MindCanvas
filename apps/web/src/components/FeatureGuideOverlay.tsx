@@ -7,6 +7,7 @@ import { GUIDE_ACTION_EVENT, guideTarget, practiceActionsForGuide, type GuideDef
 type Box = { left: number; top: number; width: number; height: number };
 type Viewport = Box;
 type Placement = Box & { maxHeight: number };
+type PanelSize = { height: number; readableHeight: number };
 type ScrollDirection = "up" | "down" | "left" | "right";
 type CursorPlacement = { left: number; top: number; angle: number };
 
@@ -98,7 +99,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(min, max), Math.max(min, value));
 }
 
-function placePanel(view: Viewport, target: Box | null, contentHeight: number, lowerCorner: boolean, practice: boolean): Placement {
+function placePanel(view: Viewport, target: Box | null, size: PanelSize, lowerCorner: boolean, preferSidebar: boolean): Placement {
   const margin = 12;
   const gap = 18;
   const left = view.left + margin;
@@ -109,7 +110,7 @@ function placePanel(view: Viewport, target: Box | null, contentHeight: number, l
   const availableHeight = bottom - top;
   const maxHeight = Math.max(64, shortPractice ? Math.max(128, availableHeight * .60) : availableHeight);
   const width = Math.min(shortPractice ? 304 : 384, Math.max(1, right - left));
-  const height = Math.min(contentHeight, maxHeight);
+  const height = Math.min(size.height, maxHeight);
   if (!target) return { left: right - width, top: lowerCorner ? bottom - height : top, width, height, maxHeight };
 
   const x = clamp(target.left + (target.width - width) / 2, left, right - width);
@@ -118,24 +119,35 @@ function placePanel(view: Viewport, target: Box | null, contentHeight: number, l
   const targetBottom = target.top + target.height;
   const below = bottom - targetBottom - gap;
   const above = target.top - gap - top;
+  const leftSpace = target.left - gap - left;
+  const rightSpace = right - targetRight - gap;
+  const sideMinimum = Math.min(width, 224);
+  const side = (onLeft: boolean, space: number): Placement => {
+    const sideWidth = Math.min(width, space);
+    return { left: onLeft ? target.left - gap - sideWidth : targetRight + gap, top: y, width: sideWidth, height, maxHeight };
+  };
+
+  if (preferSidebar && leftSpace >= sideMinimum) return side(true, leftSpace);
   if (below >= height) return { left: x, top: targetBottom + gap, width, height, maxHeight: below };
   if (above >= height) return { left: x, top: target.top - gap - height, width, height, maxHeight: above };
-  if (right - targetRight - gap >= width) return { left: targetRight + gap, top: y, width, height, maxHeight };
-  if (target.left - gap - left >= width) return { left: target.left - gap - width, top: y, width, height, maxHeight };
 
-  if (practice) {
-    return { left: right - width, top: below > above ? bottom - height : top, width, height, maxHeight };
-  }
+  // A narrower side still has room for the prose and controls when the
+  // strips above and below the target are too short to read the guide.
+  const sideSpace = Math.max(leftSpace, rightSpace);
+  if (sideSpace >= sideMinimum) return side(leftSpace > rightSpace, sideSpace);
+
+  const preferBottom = below > above;
   const available = Math.max(above, below);
-  if (available >= 76) return {
-    left: x, top: below >= above ? targetBottom + gap : top, width,
+  if (available >= Math.min(height, size.readableHeight)) return {
+    left: x, top: preferBottom ? targetBottom + gap : top, width,
     height: available, maxHeight: available,
   };
-  // On short landscape viewports use a compact corner, leaving the target's
-  // center clear even when the full panel cannot fit on one side.
-  const narrow = Math.min(width, Math.max(142, view.width * .35));
-  const anchorLeft = target.left + target.width / 2 > view.left + view.width / 2;
-  return { left: anchorLeft ? left : right - narrow, top, width: narrow, height, maxHeight };
+
+  // On narrow screens there may be no empty side. Place a readable panel at
+  // the edge farthest from the target and keep as much of the target in view.
+  const cornerWidth = lowerCorner || preferSidebar ? width : Math.min(width, Math.max(224, view.width * .35));
+  const anchorLeft = !lowerCorner && !preferSidebar && target.left + target.width / 2 > view.left + view.width / 2;
+  return { left: anchorLeft ? left : right - cornerWidth, top: preferBottom ? bottom - height : top, width: cornerWidth, height, maxHeight };
 }
 
 function cursorPlacement(box: Box, view: Viewport, panel: Placement): CursorPlacement | undefined {
@@ -203,7 +215,7 @@ export default function FeatureGuideOverlay({ guide, paused = false, initialStep
   const [box, setBox] = useState<Box | null>(null);
   const [viewport, setViewport] = useState(readViewport);
   const [alternative, setAlternative] = useState<NonNullable<GuideStep["alternatives"]>[number]>();
-  const [contentHeight, setContentHeight] = useState(190);
+  const [panelSize, setPanelSize] = useState<PanelSize>({ height: 190, readableHeight: 150 });
   const panel = useRef<HTMLElement | null>(null);
   const [portal] = useState(() => {
     const host = document.createElement("div");
@@ -275,8 +287,15 @@ export default function FeatureGuideOverlay({ guide, paused = false, initialStep
     if (step.completion?.type === "input" || step.completion?.type === "state") {
       setReadinessTick(value => value + 1);
     }
-    const height = panel.current ? panel.current.offsetHeight + (copyRegion.current ? copyRegion.current.scrollHeight - copyRegion.current.clientHeight : 0) : 0;
-    if (height) setContentHeight(height);
+    const panelHeight = panel.current?.offsetHeight ?? 0;
+    if (panelHeight) {
+      const copy = copyRegion.current;
+      const chromeHeight = panelHeight - (copy?.clientHeight ?? 0);
+      const height = chromeHeight + (copy?.scrollHeight ?? 0);
+      const descriptionHeight = copy?.querySelector("p")?.offsetHeight ?? 0;
+      const readableHeight = Math.min(height, chromeHeight + descriptionHeight + 2);
+      setPanelSize(current => current.height === height && current.readableHeight === readableHeight ? current : { height, readableHeight });
+    }
   }, [completion.type, portal, practiceBoardMissing, routeSkipped, step]);
 
   useLayoutEffect(() => {
@@ -462,7 +481,8 @@ export default function FeatureGuideOverlay({ guide, paused = false, initialStep
   }, [decisionPending, onComplete, onPracticeDecision, practiceResourceId, ready, t]);
 
   const placementTarget = showBackdrop || step.unobstructed ? box : null;
-  const placement = placePanel(viewport, placementTarget, contentHeight, isPractice || !!step.unobstructed, isPractice || !!step.unobstructed);
+  const preferSidebar = completion.type === "manual" && (guide.id === "learning-hub" || guide.id === "folder-manager");
+  const placement = placePanel(viewport, placementTarget, panelSize, isPractice || !!step.unobstructed, preferSidebar);
   const needsPointer = !ready && (alternative || completion.type === "click" || step.pointer);
   const pointer = showBackdrop && box && needsPointer ? cursorPlacement(box, viewport, placement) : undefined;
   const recover = onRecover && (wrongContext || viewerUnavailable || (guide.id === "pdf-annotation" && step.viewer && viewerReadOnly && step.id !== "pdf-viewer") || (guide.id === "learning-hub" && targetMissing &&

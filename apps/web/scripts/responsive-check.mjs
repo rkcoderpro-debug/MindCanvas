@@ -341,6 +341,19 @@ async function runChromium() {
         assert.equal(await evaluate(`document.querySelectorAll('[data-guide-card="pdf-annotation"],[data-guide-card="document-tools"]').length`), 1);
         await tap(`[data-guide-card="${id}"] .primary-button`);
       };
+      const bodyFits = `(() => {
+        const panel = document.querySelector(".feature-guide-popover");
+        const copy = panel?.querySelector(".feature-guide-copy");
+        if (!copy) return false;
+        const text = copy.querySelector("p").getBoundingClientRect();
+        const visible = copy.getBoundingClientRect();
+        const bounds = panel.getBoundingClientRect();
+        return text.top >= visible.top - 1 && text.bottom <= visible.bottom + 1 &&
+          bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+      })()`;
+      const waitGuideOnLeft = (selector, name) => wait(`${bodyFits} &&
+        ${dom(".feature-guide-popover")}.getBoundingClientRect().right <= ${dom(selector)}?.getBoundingClientRect().left`,
+        `${name} uses the left column and shows all guide text`);
       await resize(1366, 900);
       if (process.env.QA_WORKFLOW !== "pdf" && process.env.QA_WORKFLOW !== "ai") {
         const id = "learning-hub";
@@ -373,6 +386,13 @@ async function runChromium() {
           await tap(`[data-guide-tab="${tab}"]`);
           await step(id, entryStep + 1);
           await wait(`${dom(next)} && !${dom(next)}.disabled`, `${tab} is visible`);
+          if (tab === "plan") {
+            await waitGuideOnLeft(".study-planner-panel", "Study Plan");
+            await resize(390, 620, true);
+            await wait(bodyFits, "Study Plan guide text stays readable on a narrow phone");
+            await resize(1366, 900);
+            await waitGuideOnLeft(".study-planner-panel", "Study Plan after resizing");
+          }
           await tap(next);
           await step(id, entryStep + 2);
           await tap(target(backTarget));
@@ -384,6 +404,21 @@ async function runChromium() {
         await tap(next);
         await wait(`!${dom(guide)}`, "All Learning steps finish");
         console.log("Learning guide accepts a single app or browser Back and stays in Learning Space.");
+
+        const folders = "folder-manager";
+        await runGuide(folders);
+        await step(folders, 1);
+        await tap(".manage-folders-button");
+        await step(folders, 2);
+        await waitGuideOnLeft(".workspace-folder-browser", "Folder Manager");
+        await resize(390, 620, true);
+        await wait(bodyFits, "Folder Manager guide text stays readable on a narrow phone");
+        await resize(1366, 900);
+        await waitGuideOnLeft(".workspace-folder-browser", "Folder Manager after resizing");
+        await tap(next);
+        await step(folders, 3);
+        await tap(".feature-guide-skip");
+        console.log("Study Plan and Folder Manager show the whole guide in the left column and adapt at phone width.");
 
         const lab = "lab-simulation";
         await runGuide(lab);
@@ -725,7 +760,27 @@ async function runChromium() {
       await wait(`!!${dom(".feature-guide-card")}`, "Wiki list");
       await click('.feature-guide-card[data-guide-card="workspace-navigation"] .primary-button');
       await step(workspace, 1);
-      console.log("Both production guides passed across six desktop, Android and emulated Apple viewports. Skip, reload, Help and Wiki replay passed.");
+      await click(skip);
+      await click('.nav-list button[title="Hướng dẫn tính năng"]');
+      const shortcuts = "tool-hold-shortcuts";
+      await click(`[data-guide-card="${shortcuts}"] .primary-button`);
+      await step(shortcuts, 1);
+      await click(".workspace-nav-row > button:first-child");
+      await step(shortcuts, 2);
+      await clickVisible(".workspace-create-button", false);
+      await step(shortcuts, 3);
+      await wait(`${dom(next)} && !${dom(next)}.disabled`, "Default canvas name unlocks Continue");
+      await click(next);
+      await step(shortcuts, 4);
+      await formStep(false);
+      await wait(`!!${visible('.drawing-toolbar [data-tool="pen"]')}`, "Shortcut guide waits for the practice canvas toolbar");
+      for (const [index, tool] of ["pen", "eraser", "highlighter", "hand", "select"].entries()) {
+        await step(shortcuts, index + 5);
+        await chooseTool(tool, false);
+      }
+      await step(shortcuts, 10);
+      await click(skip);
+      console.log("Workspace and Canvas guides passed on the selected viewports. The shortcut guide reached its practice step.");
       return;
     }
 

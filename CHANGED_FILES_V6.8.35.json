@@ -1,0 +1,47 @@
+{
+  "version": "6.8.35",
+  "baseVersion": "6.8.34",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.35.md",
+      "bytes": 560,
+      "sha256": "01ae12165b82bbb6e252f181499ccd272f885a29679869016d1ae1ce1950b404"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "6d06ddf4398ec122f590aa68aad38ca90d9cb32a156c18b981b73e7b4e3335c2"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "588d2894ba3fcb5369f0872de166e4f91dda71d5e04edb52c797b496860947d1"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 136518,
+      "sha256": "dd7e6956ef6563aeb7f0aa26ce1c708897955fc592b0d34680edf05864d203cb"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuideOverlay.test.tsx",
+      "bytes": 18271,
+      "sha256": "2f223e0ac68985ee9c39fe8c7ba9c4a3f7ec803061a0a68e586d68399e90f751"
+    },
+    {
+      "path": "apps/web/src/components/FeatureGuideOverlay.tsx",
+      "bytes": 36513,
+      "sha256": "791e4d1395f77a7ceec27c65105f008af5cf93bb7b448a3b052f97a8f222dcf7"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "681f0a79b09a4ef1ff4ccca31c91057f58298a73dd07b7d6ee3377a8afdeddf3"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "e03395587c7f2aa10e2bd5adc8155ae1b247f499e88a79933c213be7363e4de0"
+    }
+  ]
+}
