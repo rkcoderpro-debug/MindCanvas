@@ -306,6 +306,7 @@
   background: var(--accent-soft);
 }
 .exam-section-heading h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.exam-section-heading p { flex: 1 0 100%; margin: 0; white-space: pre-line; color: var(--muted); }
 .exam-section-heading small,
 .exam-card-heading > span { color: var(--muted); }
 .exam-question-card {

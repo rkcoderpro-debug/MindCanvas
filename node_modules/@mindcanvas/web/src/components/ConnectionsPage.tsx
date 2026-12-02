@@ -8,7 +8,7 @@ import {
 } from "../lib/connections";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { copyTextWithFallback } from "../lib/share";
-import { openShareInSameTab, sharedLearningUrl, sharedLearningTarget, workspaceShareUrl, type SharedLearningTarget } from "../lib/workspaceShareLinks";
+import { examShareToken, examShareUrl, openShareInSameTab, sharedLearningUrl, sharedLearningTarget, workspaceShareUrl, type SharedLearningTarget } from "../lib/workspaceShareLinks";
 import { useLearningActive } from "../lib/learningNavigation";
 
 const resourceLabels = { quiz: "Quiz", flashcard: "Flashcard", lab: "Lab", document: "Tài liệu" };
@@ -335,6 +335,18 @@ function formatPreviewTime(at: string) {
     : date.toLocaleDateString("vi-VN", { day: "numeric", month: "numeric", ...(date.getFullYear() !== new Date().getFullYear() ? { year: "2-digit" } : {}) });
 }
 
+function messageWithExamLinks(body: string) {
+  return body.split(/(https?:\/\/[^\s<>]+)/gi).map((part, index) => {
+    if (index % 2 === 0) return part;
+    try {
+      const url = new URL(part);
+      const token = url.origin === window.location.origin ? examShareToken(url) : null;
+      if (token) return <a key={index} href={examShareUrl(token)} target="_blank" rel="noreferrer">Mở đề thi được chia sẻ</a>;
+    } catch { /* retain the message's original text for invalid URLs */ }
+    return part;
+  });
+}
+
 function MessageBubble({ message, mine, date, onOpenShared, onOpenLink }: {
   message: DirectMessage; mine: boolean; date?: string; onOpenShared: (item?: SharedLearningTarget, trigger?: HTMLElement) => void;
   onOpenLink?: (token: string, trigger: HTMLElement) => void;
@@ -357,7 +369,7 @@ function MessageBubble({ message, mine, date, onOpenShared, onOpenLink }: {
   return <>
     {date && <div className="connections-date">{date}</div>}
     <article className={`${mine ? "mine" : "theirs"}${kind && !message.body ? " connections-attachment-only" : ""}`}>
-      {message.body && <p>{message.body}</p>}
+      {message.body && <p>{messageWithExamLinks(message.body)}</p>}
       {token
         ? (fileLink ? <a className="connections-resource" href={fileLink} onClick={event => openShareInSameTab(event, onOpenLink && (() => onOpenLink(token, event.currentTarget)))}>{asset}</a> : <span className="connections-resource">{asset}</span>)
         : kind && (mine ? <span className="connections-resource">{asset}</span>

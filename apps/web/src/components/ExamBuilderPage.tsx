@@ -14,6 +14,9 @@ import type { QuizStore } from "../hooks/useQuizzes";
 import { analyzeExamSources, generateExamDraft, readExamFile } from "../lib/api";
 import { emptyManualExam } from "../lib/examManual";
 import ExamManualStudio from "./ExamManualStudio";
+import { ExamShareButton } from "./ExamShareButton";
+import { savedExamAsOnline } from "../lib/savedExamAsOnline";
+import { revokeExamShare, shareErrorText } from "../lib/workspaceSharing";
 import ExamModeSwitch from "./ExamModeSwitch";
 import { emptyExamWorkspace, examAsQuiz, loadExamWorkspace, persistExamWorkspace } from "../lib/examWorkspace";
 import { deleteExam, listSavedExams, saveExam } from "../lib/examStore";
@@ -193,7 +196,13 @@ export default function ExamBuilderPage({ owner, documents = [], quizzes, accoun
     </details></fieldset>
     {work.blueprint && <details className="exam-secondary-tools"><summary>Điều chỉnh cấu trúc đề</summary><ExamPlanEditor plan={work.blueprint} format={work.settings.format} maxQuestions={maxQuestions} busy={!!busy} confirmed={work.planConfirmed} canGenerate={work.sourceConfirmed && !!owner} onChange={updatePlan} onConfirm={value => setWork(current => ({ ...current, planConfirmed: value }))} onGenerate={() => void generate()}/></details>}
     </div>{result && <main className="exam-result-view" hidden={!showResult}><PageBack className="exam-back-button" priority={20} active={showResult} disabled={!!busy} onBack={backToSetup}>Thiết lập đề</PageBack>
-      <div className="exam-result-toolbar"><button className="secondary-button" aria-expanded={answers} onClick={() => { setAnswers(value => !value); setReference(null); }}>{answers ? "Xem đề" : "Đáp án & lời giải"}</button><button className="secondary-button" disabled={!!busy} aria-pressed={editing} onClick={() => setEditing(value => !value)}>{editing ? "Xong chỉnh sửa" : "Chỉnh sửa đề"}</button><button className="secondary-button" disabled={!!busy} onClick={() => void save(false)}><Save size={16}/>Lưu đề</button>
+      <div className="exam-result-toolbar"><button className="secondary-button" aria-expanded={answers} onClick={() => { setAnswers(value => !value); setReference(null); }}>{answers ? "Xem đề" : "Đáp án & lời giải"}</button><button className="secondary-button" disabled={!!busy} aria-pressed={editing} onClick={() => setEditing(value => !value)}>{editing ? "Xong chỉnh sửa" : "Chỉnh sửa đề"}</button><button className="secondary-button" disabled={!!busy} onClick={() => void save(false)}><Save size={16}/>Lưu đề</button><ExamShareButton exam={savedExamAsOnline(result)} owner={owner} disabled={!!busy || editing}
+          prepare={async () => {
+            const saved = await saveExam(owner, result);
+            if (!alive.current) return;
+            setWork(current => ({ ...current, result: saved }));
+            setLibrary(items => [saved, ...items.filter(item => item.id !== saved.id)]);
+          }}/>
         {result.settings.format === "quiz" ? <><button className="primary-button" disabled={!!busy || quizzes.busy || quizzes.loading} onClick={() => void save(true)}>Lưu vào Quiz</button>{result.quizId && <button className="secondary-button" onClick={onOpenQuiz}>Đi tới Quiz</button>}</> : <button className="primary-button" disabled={!!busy} onClick={() => void run("Đang chuẩn bị PDF…", async () => { await exportExamPdf(result); if (alive.current) setNotice("Trong hộp thoại in, chọn Lưu thành PDF. Đề ở trước; đáp án và lời giải bắt đầu ở phần riêng phía sau."); })}>Xuất PDF</button>}
       </div>
       {result.draft.warnings.map((warning, index) => <p className="exam-warning" key={index}>{warning}</p>)}
@@ -201,6 +210,6 @@ export default function ExamBuilderPage({ owner, documents = [], quizzes, accoun
       {selectedReference && <aside className="exam-reference-panel"><button className="text-button" onClick={() => setReference(null)}>Đóng nguồn</button><h3>{selectedReference.name}{reference?.page ? ` · trang ${reference.page}` : ""}</h3><pre>{reference?.page ? selectedReference.text.split(`[PAGE ${reference.page}]`)[1]?.split(/\[PAGE \d+\]/)[0] : selectedReference.text}</pre></aside>}
       <ExamPaper exam={result} answers={answers} onReference={(sourceId, page) => setReference({ sourceId, page })}/>
     </main>}</div>
-    <details className="exam-library"><summary><BookOpen size={16}/>Thư viện đề trên thiết bị này ({library.length})</summary><p>Đề và bản nháp được lưu riêng theo tài khoản trên trình duyệt này. Quiz dùng thư viện Quiz hiện có.</p><div>{library.map(exam => <article key={exam.id}><button disabled={!!busy} onClick={() => { showExam(); setWork({ settings: exam.settings, sources: exam.sources, blueprint: exam.blueprint, result: structuredClone(exam), sourceConfirmed: true, planConfirmed: true, aiMode: exam.generationMode ?? "auto", manual: emptyManualExam() }); setAnswers(false); setEditing(false); setReference(null); }}>{exam.draft.title}<small>{exam.settings.format === "quiz" ? "Quiz" : "Đề nhiều dạng"} · {new Date(exam.updatedAt).toLocaleDateString("vi-VN")}</small></button><button className="icon-button" aria-label={`Xóa ${exam.draft.title}`} disabled={!!busy} onClick={() => void run("Đang xóa…", async () => { await deleteExam(owner, exam.id); if (alive.current) setLibrary(items => items.filter(item => item.id !== exam.id)); })}><Trash2 size={16}/></button></article>)}</div></details>
+    <details className="exam-library"><summary><BookOpen size={16}/>Thư viện đề trên thiết bị này ({library.length})</summary><p>Đề và bản nháp được lưu riêng theo tài khoản trên trình duyệt này. Quiz dùng thư viện Quiz hiện có.</p><div>{library.map(exam => <article key={exam.id}><button disabled={!!busy} onClick={() => { showExam(); setWork({ settings: exam.settings, sources: exam.sources, blueprint: exam.blueprint, result: structuredClone(exam), sourceConfirmed: true, planConfirmed: true, aiMode: exam.generationMode ?? "auto", manual: emptyManualExam() }); setAnswers(false); setEditing(false); setReference(null); }}>{exam.draft.title}<small>{exam.settings.format === "quiz" ? "Quiz" : "Đề nhiều dạng"} · {new Date(exam.updatedAt).toLocaleDateString("vi-VN")}</small></button><button className="icon-button" aria-label={`Xóa ${exam.draft.title}`} disabled={!!busy} onClick={() => void run("Đang xóa…", async () => { if (owner) await revokeExamShare(exam.id).catch(cause => { throw new Error(shareErrorText(cause, true)); }); await deleteExam(owner, exam.id); if (alive.current) setLibrary(items => items.filter(item => item.id !== exam.id)); })}><Trash2 size={16}/></button></article>)}</div></details>
   </section>;
 }

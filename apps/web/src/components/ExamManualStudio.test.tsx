@@ -10,6 +10,11 @@ import { getStudioOriginal, loadStudioWorkspace, listStudioItems } from "../lib/
 import { readLocalBytes } from "../lib/examManualSource";
 import { studioRawExam } from "../lib/examStudioTestData";
 const api = vi.hoisted(() => ({ clipboard: vi.fn(), quota: vi.fn(), read: vi.fn(), analyze: vi.fn(), generate: vi.fn() }));
+const share = vi.hoisted(() => ({ read: vi.fn(), publish: vi.fn(), revoke: vi.fn() }));
+vi.mock("../lib/workspaceSharing", async importOriginal => ({
+  ...await importOriginal<typeof import("../lib/workspaceSharing")>(),
+  readExamShareLink: share.read, publishExamShare: share.publish, revokeExamShare: share.revoke,
+}));
 vi.mock("../lib/aiSource", () => ({ writeClipboardText: api.clipboard }));
 vi.mock("../lib/api", () => ({ consumeAiManualUsage: api.quota, readExamFile: api.read, analyzeExamSources: api.analyze, generateExamDraft: api.generate }));
 vi.mock("../lib/examStore", () => ({ listSavedExams: async () => [] }));
@@ -135,4 +140,33 @@ it("requires a confirmed blueprint, then rejects an incomplete template exam bef
   await click("Nhập đề tương tác");
   expect(host.querySelector(".exam-studio-preview svg[aria-label='Đồ thị sóng']")).toBeTruthy();
   expect(api.quota).toHaveBeenCalledTimes(1);
+});
+
+it("creates, updates and revokes the same exam link from the imported exam preview", async () => {
+  const token = "9".repeat(48);
+  share.read.mockReset().mockResolvedValue(null);
+  share.publish.mockReset().mockResolvedValue({ token, revision: "fixed-revision" });
+  share.revoke.mockReset().mockResolvedValue(null);
+  Object.defineProperties(window.HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute("open"); } },
+  });
+  await prepareOnline();
+  await input('[aria-label="JSON đề tương tác"]', JSON.stringify(response()));
+  await click("Nhập đề tương tác");
+  const [saved] = await listStudioItems(owner);
+  await click("Chia sẻ đề");
+  await waitUntil(() => !!host.querySelector("dialog[open]") && host.textContent!.includes("Tạo link chia sẻ"));
+  expect(share.read.mock.calls[0][0]).toBe(saved.id);
+  await click("Tạo link chia sẻ");
+  await waitUntil(() => !!host.querySelector('[aria-label="Link làm đề thi"]'));
+  const link = host.querySelector<HTMLInputElement>('[aria-label="Link làm đề thi"]')!;
+  expect(new URL(link.value).hash).toBe("#exam=" + token);
+  expect(share.publish.mock.calls[0][0]).toBe(saved.id);
+  await click("Cập nhật đề trên link");
+  await waitUntil(() => share.publish.mock.calls.length === 2);
+  expect(link.value).toContain(token);
+  await click("Tắt link");
+  await waitUntil(() => !host.querySelector('[aria-label="Link làm đề thi"]'));
+  expect(share.revoke).toHaveBeenCalledWith(saved.id);
 });

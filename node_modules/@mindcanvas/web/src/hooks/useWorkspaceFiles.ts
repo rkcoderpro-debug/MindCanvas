@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
-import { listWorkspaceFiles, type WorkspaceFile } from "../lib/workspaceFiles";
+import { listWorkspaceFiles, WORKSPACE_FILES_CHANGED, type WorkspaceFile } from "../lib/workspaceFiles";
 
 const emptyFiles: WorkspaceFile[] = [];
 
@@ -28,6 +28,11 @@ export function useWorkspaceFiles(owner: string | null, enabled: boolean) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [owner,enabled,version,setFiles]);
+  useEffect(() => {
+    if (!enabled) return;
+    window.addEventListener(WORKSPACE_FILES_CHANGED, refresh);
+    return () => window.removeEventListener(WORKSPACE_FILES_CHANGED, refresh);
+  }, [enabled, refresh]);
   const current = snapshot.owner === owner;
   return { files: current ? snapshot.files : emptyFiles, setFiles, loading: !current || loading, error: current ? error : null, refresh };
 }

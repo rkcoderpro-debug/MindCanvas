@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
-  isSharedInboxRoute, normalizeSharedRoute, sharedInboxUrl, sharedLearningTarget, SHARED_ROUTE_EVENT, workspaceShareToken,
+  examShareToken, isSharedInboxRoute, normalizeSharedRoute, sharedInboxUrl, sharedLearningTarget, SHARED_ROUTE_EVENT, workspaceShareToken,
 } from "../lib/workspaceShareLinks";
 
 type Source = "chat" | "inbox";
@@ -10,8 +10,9 @@ const parentKey = "mindcanvasShareParent";
 function readDetail(url = new URL(window.location.href)) {
   const token = workspaceShareToken(url);
   const learning = sharedLearningTarget(url);
-  return token || learning ? {
-    token, learning, url: url.href, source: window.history.state?.[parentKey] as Source | undefined,
+  const examToken = examShareToken(url);
+  return token || learning || examToken ? {
+    token, learning, examToken, url: url.href, source: window.history.state?.[parentKey] as Source | undefined,
     insideFolder: !!window.history.state?.mindcanvasSharedFolderDepth,
   } : null;
 }

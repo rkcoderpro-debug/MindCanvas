@@ -1,0 +1,152 @@
+{
+  "version": "6.8.41",
+  "baseVersion": "6.8.40",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.41.md",
+      "bytes": 1664,
+      "sha256": "36fc602ff5bf51e5edcd76126b12024fddab607d379f1f642d56f6e9aa5d970e"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "afe284d39a8acc22949bcabafc0251be38fa80663b74cbcd35fd2010b86ad413"
+    },
+    {
+      "path": "apps/server/src/workspaceSharing.ts",
+      "bytes": 20491,
+      "sha256": "e6b5f4c10be9f61015d8f9cbac6baeffc004245cd8d29367a4b370f84a5c53b7"
+    },
+    {
+      "path": "apps/server/tests/onlineExamSharing.test.ts",
+      "bytes": 6754,
+      "sha256": "2d48c7d0c654d5105d64b3f396b549724fc73b27db26c7acc2c8df32a590bff3"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "d5ce184746dd2407a43c90cb6642e382578864d868167d87cab0c233e6b365c3"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 161472,
+      "sha256": "24f59ee61944c2c1f895bab722ef7f3f0f7f41146b5dee950617742164fac483"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "bytes": 80084,
+      "sha256": "96154eb66248672a266c5829fb26667d16712b994867246b62184cf5e6e04517"
+    },
+    {
+      "path": "apps/web/src/components/ConnectionsPage.tsx",
+      "bytes": 28065,
+      "sha256": "f760d5ddc1f3fd167678015772aa1c6e4b61174df45879c5033029366b2610f5"
+    },
+    {
+      "path": "apps/web/src/components/ExamBuilderPage.tsx",
+      "bytes": 28471,
+      "sha256": "921c72ce74773c3a75a2a8ad2acb37434a7e8f427eb4fe86051727fd6770b3ff"
+    },
+    {
+      "path": "apps/web/src/components/ExamManualStudio.test.tsx",
+      "bytes": 18972,
+      "sha256": "3e60de6983a2443e404b4618083fad0b45a1013272f6e7f8bc66439a5613ac3c"
+    },
+    {
+      "path": "apps/web/src/components/ExamManualStudio.tsx",
+      "bytes": 42405,
+      "sha256": "25f3c230ac4e48e05c8fbbf91f168922c980f5f90774183a0df4b2063052cac3"
+    },
+    {
+      "path": "apps/web/src/components/ExamOnlineRunner.tsx",
+      "bytes": 27673,
+      "sha256": "60cb7ecc454e2cd596f7865d7e984dad9bb1de001b558e016a7fc9d8e9ee51c2"
+    },
+    {
+      "path": "apps/web/src/components/ExamShareButton.tsx",
+      "bytes": 4828,
+      "sha256": "d627e33448ae6e53f06f8f179021ca1b4bcd926468d8dd0a251f75c4ca0ba6a2"
+    },
+    {
+      "path": "apps/web/src/components/ExamWordShareButton.tsx",
+      "bytes": 3858,
+      "sha256": "59de228b720a86ee0284d4124d33cb60f1c8199c00933167aa5e46bd48dc10de"
+    },
+    {
+      "path": "apps/web/src/components/SharedExamPage.tsx",
+      "bytes": 1759,
+      "sha256": "d20a31b2752f81a31dcf352935a9b569137f84b787b90e74211310c991576e16"
+    },
+    {
+      "path": "apps/web/src/components/examStudio.css",
+      "bytes": 16373,
+      "sha256": "4e6505b846c4b83a73b80f2dfa746f95685d3638a9e564457d7a560742f8fca6"
+    },
+    {
+      "path": "apps/web/src/hooks/useSharedRoute.ts",
+      "bytes": 3578,
+      "sha256": "54f3865a82d71fc10c2e46fd73dcb02729be0e01298da9b4c1fc4d674e9fe29d"
+    },
+    {
+      "path": "apps/web/src/hooks/useWorkspaceFiles.ts",
+      "bytes": 1938,
+      "sha256": "2283c1e70c9da72e47041e99e3ddaf075cf7cc8ddabe760ea1700bb4e736aa30"
+    },
+    {
+      "path": "apps/web/src/lib/examOnline.ts",
+      "bytes": 64,
+      "sha256": "f82750dcb26f3daea27e7f0901e4f1210bcae3653387fb31d092a81f7db3cc3c"
+    },
+    {
+      "path": "apps/web/src/lib/examStudioStore.ts",
+      "bytes": 13232,
+      "sha256": "a1b5e1955c0b3865fa7a7eb7e4ebb2005a4a8c8f6bb1849388f8b36d7194e4cb"
+    },
+    {
+      "path": "apps/web/src/lib/savedExamAsOnline.ts",
+      "bytes": 1637,
+      "sha256": "72c82f0f1d3e40be043e8dbe4e4027430208d7e54c025326378736ecb9cd7fdc"
+    },
+    {
+      "path": "apps/web/src/lib/workspaceFiles.ts",
+      "bytes": 7977,
+      "sha256": "e2f04f7be0fdabe3a21de98847355179fcbd552e7e14c84bc2b44722a64269ca"
+    },
+    {
+      "path": "apps/web/src/lib/workspaceShareLinks.ts",
+      "bytes": 5016,
+      "sha256": "0eff218ed9b96be277e6f9d4ef5a57e1d9dfc9eb6af121119189a2fd69816b17"
+    },
+    {
+      "path": "apps/web/src/lib/workspaceSharing.ts",
+      "bytes": 10555,
+      "sha256": "b72bd2d3fd16006331da42c33aa2a6ddda632a5fbf78fb9053738271f183c87a"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "ad148ccf053f999de2bc97ecf599c35c24db265d7a559fdca42d0299eea5de19"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "34a8263afd76d87f3ea353851bae8cf261e925a2a5f5af598736aa11a50e87b4"
+    },
+    {
+      "path": "packages/shared/src/examOnline.d.ts",
+      "bytes": 5424,
+      "sha256": "747e5ae202bd581215e022d6da6fc76c9077434c17d7e72fbfddcd074a849eb9"
+    },
+    {
+      "path": "packages/shared/src/examOnline.js",
+      "bytes": 22221,
+      "sha256": "d7d426ea288e151bcd4a21811f4c8c129c723c26179a2a33f3b73362b5c47962"
+    },
+    {
+      "path": "supabase/migrations/0051_online_exam_sharing.sql",
+      "bytes": 2891,
+      "sha256": "e9df8287c41e5688445090e12f3063ac2a778420d928a53fc35586e699341616"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import type { DocumentLanguage } from "../../../../packages/shared/src/contentLanguage.js";
-import { validateOnlineExam, type OnlineAttempt, type OnlineExam, type OriginalInfo } from "./examOnline";
+import { validateOnlineAttempt, validateOnlineExam, type OnlineAttempt, type OnlineExam, type OnlineExamPaper, type OriginalInfo } from "./examOnline";
 import { readLocalBytes } from "./examManualSource";
 import { originalArchivePath, type StudioConfig, type StudioPrompt, emptyStudioConfig } from "./examStudioPrompt";
 export type StudioItem = { id: string; owner: string; title: string; updatedAt: string; kind: "word"; examFileId: string; answerFileId: string | null; sources: OriginalInfo[] } | { id: string; owner: string; title: string; updatedAt: string; kind: "online"; exam: OnlineExam };
@@ -98,24 +98,9 @@ export async function deleteStudioItem(owner: string | null, id: string) {
     });
   } finally { database.close(); }
 }
-export function validateOnlineAttempt(exam: OnlineExam, value: OnlineAttempt): OnlineAttempt {
-  if (!value || value.examId !== exam.id || value.revision !== exam.revision || !Number.isFinite(value.startedAt) || value.startedAt <= 0 || (value.endsAt !== null && (!Number.isFinite(value.endsAt) || value.endsAt < value.startedAt)) || (value.submittedAt !== null && (!Number.isFinite(value.submittedAt) || value.submittedAt < value.startedAt)) || !value.responses || typeof value.responses !== "object" || Array.isArray(value.responses) || !value.selfScores || typeof value.selfScores !== "object" || Array.isArray(value.selfScores)) throw new Error("Bài làm lưu trước đó không hợp lệ. Hãy bắt đầu lượt mới.");
-  const expectedEnd = exam.durationMinutes ? value.startedAt + exam.durationMinutes * 60000 : null;
-  if (value.endsAt !== expectedEnd) throw new Error("Thời gian bài làm lưu trước đó không khớp đề.");
-  for (const [id, response] of Object.entries(value.responses)) {
-    const question = exam.questions.find(q => q.id === id);
-    if (response?.statements !== undefined && (!response.statements || typeof response.statements !== "object" || Array.isArray(response.statements) ||
-      Object.entries(response.statements).some(([id, value]) => typeof value !== "boolean" || !question?.trueFalse?.parts.some(part => part.id === id)))) {
-      throw new Error("Câu trả lời Đúng/Sai lưu trước đó bị hỏng.");
-    }
-    if (!question || !response || typeof response !== "object" || (response.choice !== undefined && (!Number.isInteger(response.choice) || response.choice < 0 || response.choice > 3)) || (response.text !== undefined && (typeof response.text !== "string" || response.text.length > 20000)) || (response.unit !== undefined && (typeof response.unit !== "string" || response.unit.length > 80)) || (response.blanks !== undefined && (!response.blanks || typeof response.blanks !== "object" || Array.isArray(response.blanks) || Object.entries(response.blanks).some(([key, text]) => !question.blanks.some(blank => blank.id === key) || typeof text !== "string" || text.length > 2000)))) throw new Error("Câu trả lời lưu trước đó bị hỏng.");
-  }
-  for (const [id, score] of Object.entries(value.selfScores)) { const question = exam.questions.find(q => q.id === id); if (!question || !Number.isFinite(score) || score < 0 || score > question.points) throw new Error("Điểm tự chấm lưu trước đó không hợp lệ."); }
-  if (value.submittedAt === null && Object.keys(value.selfScores).length) throw new Error("Không tự chấm khi chưa nộp bài.");
-  return value;
-}
-export async function loadOnlineAttempt(owner: string | null, exam: OnlineExam) { const attempt = await read<OnlineAttempt>("attempts", owner, `${exam.id}:${exam.revision}`); return attempt ? validateOnlineAttempt(exam, attempt) : null; }
-export async function saveOnlineAttempt(owner: string | null, exam: OnlineExam, attempt: OnlineAttempt) { validateOnlineAttempt(exam, attempt); await write("attempts", owner, `${exam.id}:${exam.revision}`, attempt, { examId: exam.id }); }
+export { validateOnlineAttempt } from "./examOnline";
+export async function loadOnlineAttempt(owner: string | null, exam: OnlineExam | OnlineExamPaper) { const attempt = await read<OnlineAttempt>("attempts", owner, `${exam.id}:${exam.revision}`); return attempt ? validateOnlineAttempt(exam, attempt) : null; }
+export async function saveOnlineAttempt(owner: string | null, exam: OnlineExam | OnlineExamPaper, attempt: OnlineAttempt) { validateOnlineAttempt(exam, attempt); await write("attempts", owner, `${exam.id}:${exam.revision}`, attempt, { examId: exam.id }); }
 export const emptyStudioWorkspace = (language: DocumentLanguage = "vi"): StudioWorkspace => ({ config: { ...emptyStudioConfig(), language }, sources: [], session: null, importText: "", selectedId: null });
 const workspaceKey = (owner: string | null) => `mindcanvas:exam-studio:v2:${own(owner)}`;
 export function loadStudioWorkspace(owner: string | null, language: DocumentLanguage = "vi"): StudioWorkspace {

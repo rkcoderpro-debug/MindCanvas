@@ -63,11 +63,21 @@ export async function listWorkspaceFiles(owner: string | null): Promise<Workspac
   }
 }
 
-export async function addWorkspaceFile(owner: string | null, folderId: string | null, file: File): Promise<WorkspaceFile> {
+export const WORKSPACE_FILES_CHANGED = "mindcanvas:workspace-files-changed";
+
+export async function findWorkspaceFile(owner: string, id: string) {
+  const client = await cloud(owner);
+  const { data, error } = await client.from(table).select(columns).eq("user_id", owner).eq("id", id)
+    .is("canvas_id", null).abortSignal(requestTimeoutSignal(15000)).maybeSingle();
+  if (error) throw error;
+  return data ? fromRow(data) : null;
+}
+
+export async function addWorkspaceFile(owner: string | null, folderId: string | null, file: File, id: string = crypto.randomUUID()): Promise<WorkspaceFile> {
   if (file.size > MAX_DOCUMENT_BYTES) throw new Error("WORKSPACE_FILE_SIZE");
   const name = file.name.replace(/[\x00-\x1f\x7f/\\]/g, "_").trim();
   if (!name || Array.from(name).length > 255) throw new Error("WORKSPACE_FILE_NAME");
-  const entry = { id: crypto.randomUUID(), name, size: file.size, folderId, createdAt: new Date().toISOString(), ready: true };
+  const entry = { id, name, size: file.size, folderId, createdAt: new Date().toISOString(), ready: true };
   const blob = safeBlob(file);
   if (!owner) {
     await local("readwrite", async (rows, bytes) => {

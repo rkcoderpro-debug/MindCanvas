@@ -5,6 +5,7 @@ import { Router, raw, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireUser } from "./auth.js";
 import { config } from "./config.js";
+import { onlineExamPaper, validateOnlineAttempt, validateOnlineExam, type OnlineAttempt, type OnlineExam } from "../../../packages/shared/src/examOnline.js";
 
 const maxFile = 40*1024*1024, maxBoard = 32*1024*1024;
 const tokenSchema = z.string().regex(/^[a-f0-9]{48}$/);
@@ -112,6 +113,63 @@ function limitRaw(_req:Request,res:Response,next:()=>void) {
 }
 export const workspaceSharing = Router();
 workspaceSharing.use((_req,res,next)=>{res.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"});next();});
+type PublishedExam = Omit<OnlineExam, "id" | "revision" | "createdAt" | "sources">;
+type ShareExamRow = { id: string; revision: string; createdAt: string; exam: PublishedExam };
+
+async function readPublishedExam(token: string): Promise<OnlineExam> {
+  const entry = await rpc<ShareExamRow | null>("online_exam_share_read",{p_token:token});
+  if (!entry) throw new ShareError(404,"EXAM_SHARE_UNAVAILABLE");
+  const { exam, ...identity } = entry;
+  return { ...exam, ...identity, sources: [] };
+}
+
+workspaceSharing.post("/exam/manage", requireUser, route(async (req, res) => {
+  const input = z.discriminatedUnion("operation", [
+    z.object({id,operation:z.literal("status")}).strict(),
+    z.object({id,operation:z.literal("revoke")}).strict(),
+    z.object({id,operation:z.literal("publish"),exam:z.unknown()}).strict(),
+  ]).parse(req.body);
+  let published: PublishedExam | null = null, revision: string | null = null;
+  if (input.operation === "publish") {
+    try { published = validateOnlineExam(input.exam, [], 100, true); }
+    catch { throw new ShareError(400,"EXAM_SHARE_INVALID"); }
+    if (published.reviewIssues?.length) throw new ShareError(400,"EXAM_SHARE_REVIEW");
+    published.warnings = [];
+    const canonical = JSON.stringify(published);
+    if (Buffer.byteLength(canonical) > 2_000_000) throw new ShareError(413,"SHARE_FILE_SIZE");
+    revision = digest(canonical);
+  }
+  res.json(await rpc("online_exam_share_manage", {
+    p_actor:req.userId,p_exam_id:input.id,p_operation:input.operation,p_token:published ? keyValue() : null,p_revision:revision,p_exam:published,
+  }));
+}));
+
+workspaceSharing.post("/exam/open", route(async (req, res) => {
+  const {token} = z.object({token:tokenSchema}).strict().parse(req.body);
+  res.json(onlineExamPaper(await readPublishedExam(token)));
+}));
+
+workspaceSharing.post("/exam/submit", route(async (req, res) => {
+  const {token,attempt} = z.object({
+    token:tokenSchema,
+    attempt:z.object({
+      examId:id,revision:z.string().regex(/^[a-f0-9]{64}$/),
+      startedAt:z.number().finite(),endsAt:z.number().finite().nullable(),submittedAt:z.number().finite(),
+      responses:z.record(z.object({
+        choice:z.number().int().min(0).max(7).optional(),text:z.string().max(20000).optional(),unit:z.string().max(80).optional(),
+        blanks:z.record(z.string().max(2000)).optional(),statements:z.record(z.boolean()).optional(),
+      }).strict()),
+      selfScores:z.record(z.number().finite()),
+    }).strict(),
+  }).strict().parse(req.body);
+  const exam = await readPublishedExam(token);
+  if (exam.revision !== attempt.revision || exam.id !== attempt.examId) throw new ShareError(409,"EXAM_SHARE_CHANGED");
+  try { validateOnlineAttempt(exam, attempt satisfies OnlineAttempt); }
+  catch { throw new ShareError(400,"EXAM_SHARE_ATTEMPT"); }
+  // Source files and recipient attempts stay outside the shared snapshot.
+  res.json(exam);
+}));
+
 workspaceSharing.post("/manage",requireUser,route(async(req,res)=>{
   const item=shareRef.extend({op:z.enum(["list","set","remove"]),email:z.union([email,z.literal("")]).optional(),role:role.optional()}).parse(req.body);
   res.json(await rpc("ws_share_manage",{p_actor:req.userId,p_kind:item.kind,p_id:item.id,p_op:item.op,

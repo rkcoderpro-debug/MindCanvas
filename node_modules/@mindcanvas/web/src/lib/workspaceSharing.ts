@@ -1,3 +1,4 @@
+import type { OnlineAttempt, OnlineExam, OnlineExamPaper } from "./examOnline";
 import type { BoardState } from "@mindcanvas/shared";
 import { getCurrentSession } from "./supabase";
 import { readShareProof, storeShareProof } from "./workspaceShareLinks";
@@ -27,10 +28,10 @@ const origin = String(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:878
 export class WorkspaceShareError extends Error {
   constructor(readonly code:string,readonly status:number){super(code);}
 }
-async function request(path:string,{ body,token,requireLogin=false,signal,headers={},asBlob=false,raw=false }: {
-  body?: unknown; token?:string; requireLogin?:boolean;signal?:AbortSignal;headers?:Record<string,string>;asBlob?:boolean;raw?:boolean;
+async function request(path:string,{ body,token,requireLogin=false,anonymous=false,signal,headers={},asBlob=false,raw=false }: {
+  body?: unknown; token?:string; requireLogin?:boolean;anonymous?:boolean;signal?:AbortSignal;headers?:Record<string,string>;asBlob?:boolean;raw?:boolean;
 }){
-  const session=await getCurrentSession().catch(()=>null);
+  const session=anonymous ? null : await getCurrentSession().catch(()=>null);
   if(requireLogin && !session) throw new WorkspaceShareError("SHARE_LOGIN",401);
   const proof=token ? readShareProof(token) : null;
   const response=await fetch(origin+path,{method:body===undefined?"GET":"POST",cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal,
@@ -64,6 +65,22 @@ export const shareEdit=(token:string,item:Pick<ShareItem,"kind"|"id">,op:"rename
   request("/edit",{body:{...targetBody(token,item),op,payload},requireLogin:true,token});
 export const shareSaveCanvas=(token:string,id:string,revision:string,board:BoardState)=>
   request("/canvas",{body:new Blob([JSON.stringify({token,id,revision,board})]),raw:true,requireLogin:true,token});
+export type ExamShareLink = { token: string; revision: string };
+export const readExamShareLink = (id: string, signal?: AbortSignal): Promise<ExamShareLink | null> =>
+  request("/exam/manage", { body: { id, operation: "status" }, requireLogin: true, signal });
+export const publishExamShare = (id: string, exam: OnlineExam): Promise<ExamShareLink> =>
+  request("/exam/manage", { body: { id, operation: "publish", exam: {
+    schemaVersion: exam.schemaVersion ?? 1, totalPoints: exam.totalPoints, reviewIssues: exam.reviewIssues,
+    title: exam.title, description: exam.description, durationMinutes: exam.durationMinutes,
+    questions: exam.questions.map(question => ({ ...question, references: [] })),
+  } }, requireLogin: true });
+export const revokeExamShare = (id: string): Promise<null> =>
+  request("/exam/manage", { body: { id, operation: "revoke" }, requireLogin: true });
+export const openSharedExam = (token: string, signal?: AbortSignal): Promise<OnlineExamPaper> =>
+  request("/exam/open", { body: { token }, anonymous: true, signal });
+export const submitSharedExam = (token: string, attempt: OnlineAttempt, signal?: AbortSignal): Promise<OnlineExam> =>
+  request("/exam/submit", { body: { token, attempt: { ...attempt, selfScores: {} } }, anonymous: true, signal });
+
 export type ShareQuizFeedback = {correct:number;explanation?:string};
 export type ShareQuizResult = {score:number;total:number;answers:ShareQuizFeedback[]};
 export const shareSubmit=(token:string,id:string,revision:string,answers:Array<number|null>,signal?:AbortSignal):Promise<ShareQuizResult> =>
@@ -85,6 +102,11 @@ export const shareUpload=(op:"replace"|"add-file"|"attach",id:string,blob:Blob,n
 export function shareErrorText(error:unknown,vi:boolean){
   const code=error instanceof WorkspaceShareError ? error.code:"";
   const dict:Record<string,[string,string]>={
+    EXAM_SHARE_UNAVAILABLE:["Link đề thi không tồn tại hoặc đã bị thu hồi.","This exam link is unavailable or has been revoked."],
+    EXAM_SHARE_CHANGED:["Đề đã được cập nhật. Mở lại đề để làm bản mới.","The exam has changed. Reopen it to take the new version."],
+    EXAM_SHARE_INVALID:["Đề còn dữ liệu thiếu hoặc sai định dạng. Kiểm tra lại đề trước khi chia sẻ.","Some exam data is missing or invalid. Check the exam before sharing."],
+    EXAM_SHARE_REVIEW:["Hãy xử lý các mục cần duyệt trước khi chia sẻ đề.","Resolve the review issues before sharing."],
+    EXAM_SHARE_ATTEMPT:["Không đọc được dữ liệu bài làm.","The submitted answers could not be read."],
     SHARE_FORBIDDEN:["Không tìm thấy nội dung hoặc bạn không có quyền mở.","Content was removed or you do not have access."],
     SHARE_CONFLICT:["Nội dung vừa được cập nhật. Hãy mở lại trước khi lưu.","Content has changed. Reopen it before saving."],
     SHARE_BUSY:["Máy chủ đang nhận nhiều tệp. Hãy thử tải lên lại sau ít giây.","The server is busy. Try uploading again in a moment."],

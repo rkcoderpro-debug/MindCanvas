@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { appleProfiles, checkApple } from "./responsive/apple-checks.mjs";
 import { sampleDocx, samplePdf } from "./responsive/document-fixtures.mjs";
+import { onlineExamPaper, validateOnlineExam } from "../../../packages/shared/src/examOnline.js";
 
 const executable = process.env.MINDCANVAS_CHROMIUM;
 const useWebKit = process.argv.includes("--webkit");
@@ -19,6 +20,22 @@ const require = createRequire(import.meta.url);
 const token = "ab".repeat(24);
 const htmlShareToken = "cd".repeat(24);
 const readerShareToken = "ef".repeat(24);
+const examShareToken = "ae".repeat(24);
+const revokedExamShareToken = "af".repeat(24);
+const sharedExam = {
+  ...validateOnlineExam({
+    schemaVersion: 2, title: "Đề luyện tập được chia sẻ", totalPoints: 2, durationMinutes: 30,
+    description: "Đọc hướng dẫn và chọn Bắt đầu làm bài.",
+    questions: [
+      { id: "shared-mcq", type: "mcq", section: "Trắc nghiệm", prompt: "Phương án nào đúng?", points: 1,
+        options: ["Một", "Hai", "Ba", "Bốn"], correctIndex: 0, answer: "Một", explanation: "Lời giải chỉ hiện sau khi nộp." },
+      { id: "shared-short", type: "short", section: "Trả lời ngắn", prompt: "Nhập mã đúng theo yêu cầu.", points: 1,
+        responseFormat: "digitCode", acceptedAnswers: ["135"], answer: "135", explanation: "Giải thích mã." },
+    ],
+  }, []),
+  id: "40000000-0000-4000-8000-000000000001", revision: "a".repeat(64), createdAt: "2026-01-01T00:00:00Z", sources: [],
+};
+let examSubmitRequests = 0;
 const quizShareToken = "a5".repeat(24);
 const quizShareId = "33333333-3333-4333-8333-333333333338";
 const sharedQuizQuestions = Array.from({ length: 45 }, (_, position) => ({
@@ -144,6 +161,21 @@ function fixtureResponse(url, postData) {
   if (url.origin !== origin) return { status: 404, mime: "text/plain", body: "" };
   if (url.pathname === "/api/ai/manual/usage/consume" && postData) {
     return { status: 200, mime: "application/json", body: JSON.stringify({ ok: true, requestId: JSON.parse(postData).requestId }) };
+  }
+  if (postData && url.pathname.startsWith("/api/workspace-shares/exam/")) {
+    const input = JSON.parse(postData);
+    if (input.token === examShareToken && url.pathname.endsWith("/open")) {
+      return { status: 200, mime: "application/json", body: JSON.stringify(onlineExamPaper(sharedExam)) };
+    }
+    if (input.token === examShareToken && url.pathname.endsWith("/submit")) {
+      examSubmitRequests++;
+      if (examSubmitRequests === 1) return { status: 503, mime: "application/json", body: '{"error":"SHARE_UNAVAILABLE"}' };
+      if (input.attempt.responses["shared-mcq"]?.choice === 0 && input.attempt.responses["shared-short"]?.text === "135") {
+        return { status: 200, mime: "application/json", body: JSON.stringify(sharedExam) };
+      }
+      return { status: 400, mime: "application/json", body: '{"error":"EXAM_SHARE_ATTEMPT"}' };
+    }
+    return { status: 404, mime: "application/json", body: '{"error":"EXAM_SHARE_UNAVAILABLE"}' };
   }
   if (postData && url.pathname.startsWith("/api/workspace-shares/") && JSON.parse(postData).token === quizShareToken) {
     const request = JSON.parse(postData);
@@ -430,6 +462,42 @@ async function runChromium() {
       await wait("document.querySelector('.exam-submitted-solution')?.textContent.includes('Lời giải kiểm tra')");
       await checkWidth("Online exam results at phone width");
       console.log("Exam on desktop and mobile: wave labels, answer sheet, draft restore, submission, and explanations passed.");
+      return;
+    }
+
+    if (process.argv.includes("--shared-exam-only")) {
+      const tap = (label) => evaluate(`[...document.querySelectorAll(".exam-studio-runner button")].find(button => button.textContent.trim() === ${JSON.stringify(label)}).click()`);
+      await resize(390, 740, true);
+      await page("Page.navigate", { url: origin + "/#exam=" + examShareToken });
+      await wait('document.querySelector(".exam-start-panel button")?.getClientRects().length', "Shared exam start", 8000);
+      assert.equal(await evaluate('location.search'), "?view=shared");
+      assert.equal(await evaluate('!!document.querySelector("#exam-question-shared-mcq")'), false);
+      assert.equal(examSubmitRequests, 0);
+      await tap("Bắt đầu làm bài");
+      await wait(`!!document.querySelector('#exam-question-shared-mcq input')`);
+      await evaluate(`document.querySelector('#exam-question-shared-mcq input').click()`);
+      await evaluate(`(() => {
+        const input = document.querySelector('#exam-question-shared-short input');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '135');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await checkWidth("Shared exam at phone width");
+      assert.equal(await evaluate('document.body.textContent.includes("Lời giải chỉ hiện sau khi nộp.")'), false);
+      await tap("Nộp bài");
+      await tap("Xác nhận nộp bài");
+      await wait('document.querySelector(".exam-studio-runner [role=alert]")?.textContent.includes("Không thể kết nối")');
+      assert.equal(await evaluate('document.querySelector("#exam-question-shared-short input").value'), "135");
+      await tap("Nộp bài");
+      await tap("Xác nhận nộp bài");
+      await wait('document.querySelector(".exam-total-score")?.textContent.includes("2 / 2")');
+      await wait('document.querySelector(".exam-submitted-solution")?.textContent.includes("Lời giải chỉ hiện sau khi nộp.")');
+      await evaluate("location.reload()");
+      await wait('document.querySelector(".exam-total-score")?.textContent.includes("2 / 2")');
+      assert.equal(examSubmitRequests, 3);
+      await resize(1440, 900);
+      await open("/?view=shared#exam=" + revokedExamShareToken, ".empty-state [role=alert]");
+      await wait('document.querySelector(".empty-state [role=alert]")?.textContent.includes("đã bị thu hồi")');
+      console.log("Shared exam: guest start, submission recovery, restored results, and revoked link passed.");
       return;
     }
 

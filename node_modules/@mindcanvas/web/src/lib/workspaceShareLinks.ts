@@ -4,6 +4,11 @@ export function workspaceShareToken(url = new URL(window.location.href)) {
   const token = new URLSearchParams(url.hash.slice(1)).get("share");
   return token && tokenPattern.test(token) ? token : null;
 }
+export function examShareToken(url = new URL(window.location.href)) {
+  const token = new URLSearchParams(url.hash.slice(1)).get("exam");
+  return token && tokenPattern.test(token) ? token : null;
+}
+
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const kinds = ["file","folder","canvas","quiz","flashcard","learning_folder","lab"] as const;
 export function workspaceShareTarget(url=new URL(window.location.href)) {
@@ -46,10 +51,18 @@ export function workspaceShareUrl(token: string, item?: ShareTarget | null) {
   return url.href;
 }
 
+export function examShareUrl(token: string) {
+  const url = sharedInboxUrl();
+  url.hash = new URLSearchParams({ exam: token }).toString();
+  return url.href;
+}
+
 export function normalizeSharedRoute() {
   const current = new URL(window.location.href);
   const token = workspaceShareToken(current);
-  const next = token && current.searchParams.get("view") !== "shared"
+  const exam = examShareToken(current);
+  const next = exam && current.searchParams.get("view") !== "shared" ? examShareUrl(exam)
+    : token && current.searchParams.get("view") !== "shared"
     ? workspaceShareUrl(token, workspaceShareTarget(current))
     : current.searchParams.get("learn") === "shared" ? sharedInboxUrl(current).href : current.href;
   if (next !== current.href) window.history.replaceState(window.history.state, "", next);
