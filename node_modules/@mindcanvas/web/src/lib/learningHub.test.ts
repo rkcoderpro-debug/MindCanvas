@@ -82,7 +82,7 @@ it("escapes hostile source text and replaces imported runtime with the validated
   invalid.querySelector("#mindcanvas-learning-hub")!.textContent = JSON.stringify({ ...fixtureHub(), summary: "" });
   expect(() => normalizeLearningHubHtml(invalid.documentElement.outerHTML, true)).toThrow("thiếu nội dung hoặc nội dung quá dài");
   expect(readLearningHub("<main>Legacy</main>")).toBeNull();
-  expect(() => normalizeLearningHubHtml("<main>Legacy</main>", true)).toThrow("ngân hàng quiz");
+  expect(() => normalizeLearningHubHtml("<main>Legacy</main>", true)).toThrow("bản đồ Learning Hub");
 });
 it("isolates progress by account and content revision, merges concurrent viewer writes", async () => {
   const hub = fixtureHub();
@@ -101,7 +101,7 @@ it("shares coverage requirements across Auto/Manual and defaults older settings"
   const old = { ...emptyNoteSettings(), format: "html" as const, review: false } as any; delete old.questionsPerRound; delete old.quizDifficulty;
   expect(validateNoteSettings(old).questionsPerRound).toBe(5);
   for (const prompt of [noteInstructions(old), noteManualPrompt(old)]) {
-    expect(prompt).toContain("NEVER removes objectives"); expect(prompt).toContain("Quiz is REQUIRED"); expect(prompt).toContain("mindcanvas-learning-hub"); expect(prompt).toContain("at least two distinct questions");
+    expect(prompt).toContain("NEVER removes objectives"); expect(prompt).toContain("reviewEnabled:false"); expect(prompt).toContain("mindcanvas-learning-hub"); expect(prompt).toContain("questions: []");
   }
 });
 it("accepts progress only from its current frame and token, and stops listening after unmount", async () => {
@@ -146,4 +146,20 @@ it("round-trips a bilingual offline hub without duplicating quiz choices or the 
     choices.find(b => b.textContent === "Đúng\nTrue")!.click();
     expect(doc.querySelector(".feedback")?.textContent).toContain("Chính xác");
   } finally { dom.window.close(); }
+});
+
+it("renders lookup-only Hub chapters with reading progress and without quiz controls", () => {
+  const old = fixtureHub();
+  const html = normalizeLearningHubHtml(renderLearningHub(old), true, false);
+  const hub = readLearningHub(html)!;
+  expect(hub.version).toBe(2);
+  expect(hub.reviewEnabled).toBe(false);
+  expect(hub.chapters.every(chapter => chapter.questions.length === 0)).toBe(true);
+  expect(hub.chapters.flatMap(chapter => chapter.objectives)).toEqual(old.chapters.flatMap(chapter => chapter.objectives));
+  const dom = new JSDOM(html, { runScripts: "dangerously" });
+  expect(dom.window.document.querySelector("nav").textContent).not.toContain("Ôn tập tổng hợp");
+  dom.window.document.querySelector("nav button:nth-child(2)").click();
+  expect(dom.window.document.querySelector("main").textContent).not.toContain("Làm quiz chương này");
+  expect(dom.window.document.querySelector("main").textContent).not.toContain("Đã kiểm tra");
+  dom.window.close();
 });

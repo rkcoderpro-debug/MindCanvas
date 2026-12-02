@@ -11,6 +11,8 @@ import { MusicProvider } from "../../src/components/MusicPlayer";
 import ChatBubble from "../../src/components/ChatBubble";
 import Dialog from "../../src/components/Dialog";
 import DocumentViewer from "../../src/components/DocumentViewer";
+import ExamOnlineRunner from "../../src/components/ExamOnlineRunner";
+import { studioExam } from "../../src/lib/examStudioTestData";
 import LabViewer from "../../src/components/LabViewer";
 import WorkspaceSharedPage from "../../src/components/WorkspaceSharedPage";
 import { useSharedRoute } from "../../src/hooks/useSharedRoute";
@@ -278,6 +280,20 @@ async function main() {
       localStorage.setItem("mindcanvas:qa-workspace-learning", third.id);
     }
     root.render(<App/>);
+    return;
+  }
+  if (location.pathname === "/qa/online-exam") {
+    const exam = studioExam();
+    const question = exam.questions[0];
+    question.type = "truefalse";
+    question.trueFalse = { parts: [
+      { id: "a", prompt: "Biểu thức đúng", correct: true, explanation: "Lời giải kiểm tra" },
+      { id: "b", prompt: "Giá trị đúng", correct: false, explanation: "Giải thích" },
+    ], scoreByCorrect: [0, .25, 1] };
+    question.visuals = [{ kind: "diagram", caption: "Hình lăng trụ", alt: "Hình chiếu không gian",
+      segments: [{ from: [5, 70], to: [60, 70], dashed: true }, { from: [60, 70], to: [80, 20], dashed: false }],
+      labels: [{ at: [60, 70], text: "A" }] }];
+    root.render(<LanguageProvider><main className="main-area"><ExamOnlineRunner owner={null} exam={exam} onBack={() => {}} onReference={() => {}}/></main></LanguageProvider>);
     return;
   }
   if (location.pathname === "/qa/guide-workflows") {

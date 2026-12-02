@@ -1,0 +1,177 @@
+{
+  "version": "6.8.39",
+  "baseVersion": "6.8.38",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.39.md",
+      "bytes": 1573,
+      "sha256": "1f1bc08839d458987e5b929e9bb7e7aab2568e08e64c3a5d85aabf199ed2fe68"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "2add3a4fdf1a170fb282220b26888d618ef8a8527843f9a3deea070e299e48ad"
+    },
+    {
+      "path": "apps/server/src/exams.ts",
+      "bytes": 10649,
+      "sha256": "502aba23c1bca566617d9508d2151511aa94cf377e0c5de60f33b413895b6c60"
+    },
+    {
+      "path": "apps/server/src/takenotes.ts",
+      "bytes": 6352,
+      "sha256": "8dc3338e4d6b4b7b49a25ca2f93542feee19fed02938b33dd67dcc324f10f064"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "02b2a9eb03b3463af4180ef779798c230779e44f9729a2ca8785184f1dc562e7"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 153693,
+      "sha256": "04f5315439433413a86353d0286aeabd70ed8a2e9d81304777d3f1cbc13a9be3"
+    },
+    {
+      "path": "apps/web/scripts/responsive/fixture.tsx",
+      "bytes": 20091,
+      "sha256": "763845fd3ff9b2a349076d549613f7188170d791e1595c8fb434b1bc5292d7f2"
+    },
+    {
+      "path": "apps/web/src/components/DocumentCreatorPage.tsx",
+      "bytes": 12469,
+      "sha256": "35eaea45358c139065dcc6bb27ddbb45ccf8743091b633d90f0409f0a7bc7da8"
+    },
+    {
+      "path": "apps/web/src/components/ExamManualStudio.tsx",
+      "bytes": 35288,
+      "sha256": "8d1b100c54ac2e76c6a545e883b4bf7a31d7b4b04164060c2090b602f245949c"
+    },
+    {
+      "path": "apps/web/src/components/ExamOnlineRunner.test.tsx",
+      "bytes": 8286,
+      "sha256": "8607bb350a8df8ea6f58f957405663ae2f50b35088b0f491ae33c42044b1ae63"
+    },
+    {
+      "path": "apps/web/src/components/ExamOnlineRunner.tsx",
+      "bytes": 16344,
+      "sha256": "ba970e153e74c4400e578b5c36f741e45c71d2f9d0935f0fb042466dc4684b42"
+    },
+    {
+      "path": "apps/web/src/components/ExamQuestionVisuals.tsx",
+      "bytes": 1771,
+      "sha256": "43ee86cd5a59336e2eb41be1a1d1e683885748f2fc4b23fc7735987df99d39fe"
+    },
+    {
+      "path": "apps/web/src/components/LabEditorDialog.tsx",
+      "bytes": 18703,
+      "sha256": "df150b93e5e71972d547b65342b254a8a00c4be4253a948b0f23ca85b77f6733"
+    },
+    {
+      "path": "apps/web/src/components/LabPage.tsx",
+      "bytes": 22547,
+      "sha256": "6469bb943827cb496ac2fe34b4e40571a8765adbd61c1d93478e935fac283e6a"
+    },
+    {
+      "path": "apps/web/src/components/TakenoteBuilderPage.tsx",
+      "bytes": 31705,
+      "sha256": "514cd107540645446ec825207a9c291a90d7ad3d1e77748454a2e022eac09f43"
+    },
+    {
+      "path": "apps/web/src/lib/examOnline.test.ts",
+      "bytes": 8007,
+      "sha256": "72d6ff9ca8e79f7151ff06c9810611745a576815a27cf91a345477a71f83fb5d"
+    },
+    {
+      "path": "apps/web/src/lib/examOnline.ts",
+      "bytes": 17381,
+      "sha256": "82ff94aa61057ed2b242d999c42215f8a5309d70d419c0692dd2ada977333375"
+    },
+    {
+      "path": "apps/web/src/lib/examPdf.tsx",
+      "bytes": 3963,
+      "sha256": "349ef4e3d66a3c095caaae58340c50a4c7cde28386bcd02e1487d0d6e69d5930"
+    },
+    {
+      "path": "apps/web/src/lib/examStudioPrompt.ts",
+      "bytes": 18632,
+      "sha256": "fd134b009ef89d0a8ec2dc167efc6df4c12ee17ad458cd49bc49ee7488aed675"
+    },
+    {
+      "path": "apps/web/src/lib/examStudioStore.ts",
+      "bytes": 15340,
+      "sha256": "a29ae9c0ee6ebfcd656b278669a8f9a11b27240b10db24da241ca06cce34481c"
+    },
+    {
+      "path": "apps/web/src/lib/generatedFileName.ts",
+      "bytes": 398,
+      "sha256": "c71dd28cc9531b12565c52ebaba6e4541aada7ae334213f9a3761fe4c0bcea65"
+    },
+    {
+      "path": "apps/web/src/lib/lab.test.ts",
+      "bytes": 7316,
+      "sha256": "4386caa3a88a62eccf256dc43a24aa2cac5d5796ec7f9d55783dbaf9ffcf79eb"
+    },
+    {
+      "path": "apps/web/src/lib/lab.ts",
+      "bytes": 21942,
+      "sha256": "7daede137a02370d8de4bc64f751102409f7284daa24b6b96179baf7dc504471"
+    },
+    {
+      "path": "apps/web/src/lib/learningHub.test.ts",
+      "bytes": 14143,
+      "sha256": "d0a18b67fade13ed44c3017aae587181ff15b8e31ab86eaf4291ece349596e72"
+    },
+    {
+      "path": "apps/web/src/lib/learningHub.ts",
+      "bytes": 1989,
+      "sha256": "e5d1bc30eddcc2560646f2070f70cf258133ce598da738bc4bec73060a4e8abb"
+    },
+    {
+      "path": "apps/web/src/lib/takenote.ts",
+      "bytes": 5562,
+      "sha256": "e3a7a3cf6dd8e259538b077bf807784be9366e0dc7fcaf884d36e89077bb022a"
+    },
+    {
+      "path": "apps/web/src/lib/takenoteExport.ts",
+      "bytes": 8817,
+      "sha256": "d315cfeb401d2ca1c8e7810cbb88bce38a1a9319eeffd720b33ddad9c08bad5b"
+    },
+    {
+      "path": "apps/web/src/styles.css",
+      "bytes": 520855,
+      "sha256": "7c6621fb14c2e76a903f8f39eef351e3ad1144aefe21f362f39daf7597eeeb69"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "ee10c1d697e8f36886ec34f8dec2e3f6d3aa21a7f22802745d7001e6ca905202"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "4d087ecd47c9597f344d5b249333f23921e7fdd23747633ffbb526d5052f6197"
+    },
+    {
+      "path": "packages/shared/src/learningHub.d.ts",
+      "bytes": 2769,
+      "sha256": "90c79e965823079b21df8b22243aef54edba9ef56d71e1db74b16673422120af"
+    },
+    {
+      "path": "packages/shared/src/learningHub.js",
+      "bytes": 28827,
+      "sha256": "c598b76b759c6c01fddf7ab129b1da3377687920b1d56eb7ae6dd9753dcb12c8"
+    },
+    {
+      "path": "packages/shared/src/takenotes.d.ts",
+      "bytes": 1122,
+      "sha256": "8b58033121f4e54c42502874db854865d07eaff7d7f66d40a06c2b0b360abff3"
+    },
+    {
+      "path": "packages/shared/src/takenotes.js",
+      "bytes": 9040,
+      "sha256": "d5692669c9a483738e486d7b864f3c09524b261c9ad40975efcec1ad1d57611d"
+    }
+  ]
+}

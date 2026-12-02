@@ -1,3 +1,4 @@
+import { generatedFileStem } from "./generatedFileName";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SavedExam } from "@mindcanvas/shared";
 import { validateExamDraft } from "@mindcanvas/shared";
@@ -13,7 +14,7 @@ export async function exportExamPdf(exam: SavedExam): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const doc = popup.document; doc.open(); doc.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>'); doc.close();
-    popup.opener = null; doc.title = exam.draft.title;
+    popup.opener = null; doc.title = generatedFileStem(exam.draft.title, "De_thi");
     const base = doc.createElement("base"); base.href = window.location.href; doc.head.append(base);
     const styles = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).map(link => new Promise<void>((resolve, reject) => {
       const copy = doc.createElement("link"); copy.rel = "stylesheet"; copy.href = link.href;

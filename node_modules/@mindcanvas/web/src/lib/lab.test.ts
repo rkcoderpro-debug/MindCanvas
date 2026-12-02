@@ -24,7 +24,7 @@ describe("interactive lab helpers", () => {
     expect(prompt).toContain("chapter.pdf");
     expect(prompt).toContain("Cho đổi góc bắn");
     expect(prompt).toContain("Create a real downloadable UTF-8 file");
-    expect(prompt).toContain("mindcanvas-lab.html");
+    expect(prompt).toContain("MindCanvas_<descriptive_topic>.html");
     expect(prompt).toContain("deterministic test plan");
     expect(prompt).toContain("in-page validation/test panel");
     const program = buildLabProgramPrompt({ language: "vi", design });

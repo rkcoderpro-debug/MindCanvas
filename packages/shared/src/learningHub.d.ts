@@ -6,13 +6,13 @@ export type HubObjective = HubGoal & { explanation: string; terms: string; examp
 export type HubQuestion = { id: string; objectiveId: string; prompt: string; options: { id: string; text: string }[]; answerId: string; explanation: string; difficulty: "basic" | "applied" };
 export type HubChapter = { id: string; title: string; summary: string; objectives: HubObjective[]; questions: HubQuestion[] };
 export type HubOutline = { title: string; summary: string; warnings: string[]; chapters: { id: string; title: string; summary: string; objectives: HubGoal[] }[] };
-export type LearningHub = Omit<HubOutline, "chapters"> & { version: 1; language: DocumentLanguage; questionsPerRound: number; difficulty: "mixed" | "basic" | "applied"; sources?: { id: string; name: string }[]; chapters: HubChapter[] };
+export type LearningHub = Omit<HubOutline, "chapters"> & { version: 1 | 2; reviewEnabled?: boolean; language: DocumentLanguage; questionsPerRound: number; difficulty: "mixed" | "basic" | "applied"; sources?: { id: string; name: string }[]; chapters: HubChapter[] };
 export type HubProgress = { read: string[]; attempts: Record<string, { tries: number; correct: number; lastCorrect: boolean }> };
 export type HubEvent = { kind: "read"; objectiveId: string } | { kind: "answer"; questionId: string; answerId: string };
 export function validateHubOutline(value: unknown, sourceIds?: string[]): HubOutline;
-export function validateHubChapter(value: unknown, outline?: HubOutline["chapters"][number]): HubChapter;
+export function validateHubChapter(value: unknown, outline?: HubOutline["chapters"][number], reviewEnabled?: boolean): HubChapter;
 export function validateLearningHub(value: unknown, sourceIds?: string[]): LearningHub;
-export function hubContract(): string;
+export function hubContract(reviewEnabled?: boolean): string;
 export function renderLearningHub(hub: LearningHub, bridge?: { token: string; progress: HubProgress }): string;
 export function emptyHubProgress(): HubProgress;
 export function cleanHubProgress(hub: LearningHub, value: unknown): HubProgress;

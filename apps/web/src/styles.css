@@ -5860,3 +5860,25 @@ dialog .file-picker label.file-picker-trigger, .file-picker label.file-picker-tr
 body:has(.feature-guide-root[data-guide-id="create-quiz"]:not([hidden])) [data-guide-example="create-quiz"],
 body:has(.feature-guide-root[data-guide-id="create-flashcards"]:not([hidden])) [data-guide-example="create-flashcards"],
 body:has(.feature-guide-root[data-guide-id="create-takenote"]:not([hidden])) [data-guide-example="create-takenote"] { display: inline-flex; align-self: start; }
+
+.exam-sheet-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(76px,1fr));
+  gap:8px;
+  margin-block:12px;
+}
+.exam-sheet-grid button { display:grid; gap:3px; justify-items:center; min-height:48px; background:var(--surface); }
+.exam-sheet-grid button[data-filled="yes"] { background:var(--accent-soft); border-color:var(--accent); }
+.exam-sheet-grid button[data-filled="partial"] { background:var(--soft); border-color:var(--accent); border-style:dashed; }
+.exam-sheet-grid button[aria-pressed="true"] { outline:2px solid var(--accent); outline-offset:2px; }
+.exam-sheet-grid small { color:var(--muted); }
+.exam-truefalse-part { min-width:0; margin-block:8px; }
+.exam-truefalse-part .exam-choice { display:inline-flex; margin-inline-end:8px; }
+.exam-question:focus { scroll-margin-top:90px; }
+
+.exam-question-visual { margin:12px 0; }
+.exam-question-visual figcaption { font-weight:600; margin-block-end:6px; }
+.exam-question-visual :is(svg, img) { display:block; width:min(100%,420px); height:auto; }
+.exam-question-visual[data-expanded="true"] :is(svg, img) { width:100%; }
+.exam-visual-table { max-width:100%; overflow-x:auto; }
+.exam-visual-table :is(th, td) { border:1px solid var(--line); padding:6px 10px; }

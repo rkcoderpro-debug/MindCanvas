@@ -1,3 +1,4 @@
+import { generatedFileStem } from "../lib/generatedFileName";
 import { useStudyFolders } from "../hooks/useStudyFolders";
 import { StudyFolderControls, StudyFolderMoveButton } from "./StudyFolders";
 import { ActivityViewport, BackButton, PageNavigation, useActivityFocus, useListScrollReturn } from "./PageNavigation";
@@ -165,7 +166,7 @@ export default function LabPage({ owner, onOpenLearning, embedded = false, accou
     } catch (e) { if (ownerRef.current === account) setError(e instanceof Error ? e.message : "Import failed"); }
     finally { operationLock.current = false; if (ownerRef.current === account) setBusy(false); }
   }
-  function downloadHtml(lab: LabProject) { downloadBlob(lab.programHtml, `${lab.title.replace(/[^\p{L}\p{N}_-]+/gu, "-") || "mindcanvas-lab"}.html`, "text/html;charset=utf-8"); }
+  function downloadHtml(lab: LabProject) { downloadBlob(lab.programHtml, `${generatedFileStem(lab.title, "Lab")}.html`, "text/html;charset=utf-8"); }
   const menu = (lab: LabProject) => <details className="lab-card-menu"><summary aria-label={`${vi ? "Tùy chọn" : "Options"}: ${lab.title}`}><MoreHorizontal size={21}/></summary><div className="lab-card-menu-items">
     <button type="button" onClick={() => setEditor({ initial: lab })}><Pencil size={16}/>{vi ? "Chỉnh sửa" : "Edit"}{lab.systemDemo ? (vi ? " bản sao" : " a copy") : ""}</button>
     {!lab.systemDemo && <LearningShareButton kind="lab" id={lab.id} title={lab.title} plan={accountPlan} available={published.includes(lab.id)}/>}

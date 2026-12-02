@@ -9,10 +9,13 @@ export function readLearningHub(html: string): LearningHub | null {
   try { return validateLearningHub(JSON.parse(markers[0].textContent ?? "")); }
   catch (cause) { throw new Error(`Không đọc được Learning Hub. ${(cause as Error).message}`); }
 }
-export function normalizeLearningHubHtml(html: string, required = false): string {
+export function normalizeLearningHubHtml(html: string, required = false, review?: boolean): string {
   const hub = readLearningHub(html);
-  if (!hub && required) throw new Error("HTML chưa có bản đồ Learning Hub và ngân hàng quiz. Hãy gửi lại prompt để AI tạo đủ dữ liệu trước khi nhập.");
-  const normalized = hub ? renderLearningHub(hub) : html;
+  if (!hub && required) throw new Error("HTML chưa có bản đồ Learning Hub. Hãy gửi lại prompt để AI tạo đủ dữ liệu trước khi nhập.");
+  if (hub && review === true && hub.reviewEnabled === false) throw new Error("Learning Hub chưa có bài tự kiểm tra theo thiết lập.");
+  const normalized = hub ? renderLearningHub(review === false && hub.reviewEnabled !== false
+    ? { ...hub, version: 2, reviewEnabled: false, chapters: hub.chapters.map(chapter => ({ ...chapter, questions: [] })) }
+    : hub) : html;
   if (new TextEncoder().encode(normalized).length > 1500000) throw new Error("Learning Hub vượt giới hạn 1,5 MB. Hãy chia nguồn thành các phần nhỏ hơn.");
   return normalized;
 }

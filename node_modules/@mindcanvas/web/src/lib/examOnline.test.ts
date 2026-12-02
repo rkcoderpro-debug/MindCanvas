@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { gradeOnlineQuestion, normalizeAnswer, onlineAttemptResult, parseOnlineExam, validateOnlineExam, type OnlineAttempt } from "./examOnline";
+import { checkOnlineExamPreferences, emptyStudioConfig, createStudioPrompt } from "./examStudioPrompt";
+import { generatedFileStem } from "./generatedFileName";
 import { studioExam, studioRawExam, studioSource } from "./examStudioTestData";
 describe("interactive exam model and scoring", () => {
   it("accepts all five types and source citations without a text extraction", () => { expect(parseOnlineExam(JSON.stringify(studioRawExam()), [studioSource()], 50).questions.map(q => q.type)).toEqual(["mcq", "blank", "numeric", "short", "essay"]); });
@@ -31,4 +33,50 @@ describe("interactive exam model and scoring", () => {
   it("applies relative tolerances without treating tiny numbers as zero", () => { const q = studioExam().questions[2]; q.numeric = { value: 100, absoluteTolerance: 0, relativeTolerance: .01, units: [], unitRequired: false }; expect(gradeOnlineQuestion(q, { text: "101" }).score).toBe(2); expect(gradeOnlineQuestion(q, { text: "101.01" }).score).toBe(0); q.numeric.value = 1e-20; q.numeric.relativeTolerance = 0; expect(gradeOnlineQuestion(q, { text: "0" }).score).toBe(0); });
   it("defers essay and subjective short scoring until a valid self score", () => { const q = studioExam().questions[4]; expect(gradeOnlineQuestion(q, { text: "an essay" }).pending).toBe(true); expect(gradeOnlineQuestion(q, {}, 3)).toMatchObject({ manual: true, pending: false, score: 3 }); expect(gradeOnlineQuestion(q, {}, 5).pending).toBe(true); });
   it("keeps pending manual scores separate from automatic and total results", () => { const exam = studioExam(), attempt: OnlineAttempt = { examId: exam.id, revision: exam.revision, startedAt: 1, endsAt: null, submittedAt: 2, responses: { "mcq-1": { choice: 0 }, "short-1": { text: "SOLID STATE" } }, selfScores: {} }; expect(onlineAttemptResult(exam, attempt)).toMatchObject({ score: 2, total: 10, pending: 1, autoScore: 2, autoTotal: 6 }); attempt.selfScores["essay-1"] = 4; expect(onlineAttemptResult(exam, attempt)).toMatchObject({ score: 6, pending: 0 }); });
+});
+
+it("validates a 16 + 3 + 3 exam with exact points and rejects a different partial-credit band", () => {
+  const sample = studioRawExam();
+  const parts = [true, true, false, false].map((correct, index) => ({
+    id: String.fromCharCode(97 + index), prompt: `Mệnh đề ${index + 1}`, correct, explanation: `Giải thích ${index + 1}`,
+  }));
+  const settings = {
+    ...emptyStudioConfig(), output: "online" as const, sourceMode: "recreate" as const,
+    questionCount: 22, totalPoints: 10, durationMinutes: 45, types: ["mcq", "truefalse", "essay"] as ("mcq" | "truefalse" | "essay")[],
+    bands: [
+      { type: "mcq" as const, count: 16, points: 0.25 },
+      { type: "truefalse" as const, count: 3, points: 1, statementCount: 4, scoreByCorrect: "0; 0,25; 0,50; 0,75; 1" },
+      { type: "essay" as const, count: 3, points: 1 },
+    ],
+  };
+  const raw = { ...sample, schemaVersion: 2, totalPoints: 10, durationMinutes: 45, questions: [
+    ...Array.from({ length: 16 }, (_, i) => ({ ...sample.questions[0], id: `mcq-${i}`, prompt: `Trắc nghiệm ${i}`, points: .25 })),
+    ...Array.from({ length: 3 }, (_, i) => ({ id: `tf-${i}`, type: "truefalse", prompt: `Bối cảnh ${i}`,
+      points: 1, answer: "Đúng, Đúng, Sai, Sai", explanation: "Giải thích nhóm", trueFalse: { parts, scoreByCorrect: [0, .25, .5, .75, 1] } })),
+    ...Array.from({ length: 3 }, (_, i) => ({ id: `essay-${i}`, type: "essay", prompt: `Tự luận ${i}`,
+      points: 1, answer: "Kết luận", explanation: "Trình bày", rubric: [{ criterion: "Lập hệ thức", points: i ? .5 : .25 }, { criterion: "Kết quả", points: i ? .5 : .75 }] })),
+  ] };
+  const parsed = validateOnlineExam(raw, [studioSource()]);
+  expect(parsed.totalPoints).toBe(10);
+  expect(parsed.questions.flatMap(q => q.trueFalse?.parts ?? [])).toHaveLength(12);
+  expect(createStudioPrompt(settings, [], 50).prompt).toContain("Digitize the specified original exam code");
+  expect(() => checkOnlineExamPreferences(parsed, settings)).not.toThrow();
+  expect(gradeOnlineQuestion(parsed.questions[16], { statements: { a: true, c: false } }).score).toBe(.5);
+  expect(gradeOnlineQuestion(parsed.questions[16]).score).toBe(0);
+  const adjusted = structuredClone(parsed);
+  adjusted.questions[16].trueFalse!.scoreByCorrect = [0, .1, .25, .5, 1];
+  expect(() => checkOnlineExamPreferences(adjusted, settings)).toThrow("Câu 17–19");
+  expect(() => validateOnlineExam({ ...raw, totalPoints: 9 }, [studioSource()])).toThrow("Tổng điểm");
+});
+
+it("normalizes generated names and keeps Vietnamese text", () => {
+  expect(generatedFileStem("MindCanvas_MindCanvas_Công thức: Sóng / Cơ.html", "Takenote")).toBe("MindCanvas_Công_thức_Sóng_Cơ");
+  expect(generatedFileStem("???", "Lab")).toBe("MindCanvas_Lab");
+});
+
+it("imports a downloaded exam with its reference labels even without the original files", () => {
+  const source = studioSource();
+  const parsed = parseOnlineExam(JSON.stringify({ ...studioRawExam(), sourceInfos: [source] }), [], 50);
+  expect(parsed.sources).toEqual([{ ...source, textOnly: true }]);
+  expect(parsed.questions[0].references[0].fileId).toBe(source.id);
 });

@@ -76,7 +76,7 @@ export default function LabEditorDialog({ owner, initial, onClose, onSave }: { o
     if (file.size > LAB_LIMITS.maxHtml) { setError(vi ? "HTML vượt giới hạn 1,5 MB." : "HTML exceeds the 1.5 MB limit."); return; }
     try {
       const html = await file.text();
-      setDraft(old => ({ ...old, programHtml: html, title: old.title || file.name.replace(/\.html?$/i, ""), thumbnail: undefined }));
+      setDraft(old => ({ ...old, programHtml: html, title: old.title || new DOMParser().parseFromString(html, "text/html").title.trim().slice(0, 160) || file.name.replace(/\.html?$/i, ""), thumbnail: undefined }));
       setFilename(file.name); setPreview(null); emitGuideAction("lab:html-input");
     } catch { setError(vi ? "Không đọc được tệp HTML." : "Could not read the HTML file."); }
   }
@@ -87,11 +87,12 @@ export default function LabEditorDialog({ owner, initial, onClose, onSave }: { o
   }
   async function save() {
     if (saveLock.current || !checkHtml()) return;
-    if (!draft.title.trim()) { setError(vi ? "Nhập tên Lab." : "Enter a Lab name."); return; }
+    const title = draft.title.trim() || new DOMParser().parseFromString(draft.programHtml, "text/html").title.trim().slice(0, 160);
+    if (!title) { setError(vi ? "Nhập tên Lab." : "Enter a Lab name."); return; }
     saveLock.current = true; setBusy(true);
     try {
       await draftWrites.current;
-      await onSave({ ...draft, title: draft.title.trim() });
+      await onSave({ ...draft, title });
       await writeLabDraft(owner, { pending: false }).catch(() => {});
       emitGuideAction("lab:save"); onClose();
     } catch (e) { setError(e instanceof DOMException && e.name === "QuotaExceededError" ? (vi ? "Dung lượng lưu trữ đã đầy. HTML vẫn được giữ; hãy xuất sao lưu và giải phóng dung lượng." : "Storage is full. HTML is preserved; export a backup and free space.") : e instanceof Error ? e.message : (vi ? "Lưu thất bại. Nội dung vẫn được giữ trong hộp thoại." : "Save failed. Your content is still in the editor.")); }

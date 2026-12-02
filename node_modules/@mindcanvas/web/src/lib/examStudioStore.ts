@@ -69,7 +69,7 @@ export async function validateStudioDocx(file: File) {
 }
 export async function saveStudioItem(owner: string | null, item: StudioItem) {
   if (item.owner !== own(owner) || typeof item.id !== "string" || !item.id || !item.title.trim()) throw new Error("Đề không thuộc tài khoản hiện tại hoặc thiếu tên.");
-  if (item.kind === "online") validateOnlineExam({ ...item.exam, schemaVersion: 1 }, item.exam.sources);
+  if (item.kind === "online") validateOnlineExam({ ...item.exam, schemaVersion: item.exam.schemaVersion ?? 1 }, item.exam.sources);
   else { if (!await getStudioOriginal(owner, item.examFileId)) throw new Error("Chưa lưu được file Word đề."); if (item.answerFileId && !await getStudioOriginal(owner, item.answerFileId)) throw new Error("Chưa lưu được file Word đáp án."); }
   await write("items", owner, item.id, item); return item;
 }
@@ -81,7 +81,7 @@ export async function listStudioItems(owner: string | null): Promise<StudioItem[
       if (!item || item.owner !== own(owner) || typeof item.title !== "string" || typeof item.id !== "string" || typeof item.updatedAt !== "string" || !["word", "online"].includes(item.kind)) throw new Error("Một đề trong thư viện không đọc được.");
       if (item.kind === "online") {
         if (!item.exam || item.exam.id !== item.id || typeof item.exam.revision !== "string" || !Array.isArray(item.exam.sources) || item.exam.sources.some(source => !source || typeof source.id !== "string" || typeof source.name !== "string")) throw new Error("Đề tương tác trong thư viện bị hỏng.");
-        validateOnlineExam({ ...item.exam, schemaVersion: 1 }, item.exam.sources);
+        validateOnlineExam({ ...item.exam, schemaVersion: item.exam.schemaVersion ?? 1 }, item.exam.sources);
       } else if (typeof item.examFileId !== "string" || (item.answerFileId !== null && typeof item.answerFileId !== "string")) throw new Error("Đề Word trong thư viện bị hỏng.");
     }
     return items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -104,6 +104,10 @@ export function validateOnlineAttempt(exam: OnlineExam, value: OnlineAttempt): O
   if (value.endsAt !== expectedEnd) throw new Error("Thời gian bài làm lưu trước đó không khớp đề.");
   for (const [id, response] of Object.entries(value.responses)) {
     const question = exam.questions.find(q => q.id === id);
+    if (response?.statements !== undefined && (!response.statements || typeof response.statements !== "object" || Array.isArray(response.statements) ||
+      Object.entries(response.statements).some(([id, value]) => typeof value !== "boolean" || !question?.trueFalse?.parts.some(part => part.id === id)))) {
+      throw new Error("Câu trả lời Đúng/Sai lưu trước đó bị hỏng.");
+    }
     if (!question || !response || typeof response !== "object" || (response.choice !== undefined && (!Number.isInteger(response.choice) || response.choice < 0 || response.choice > 3)) || (response.text !== undefined && (typeof response.text !== "string" || response.text.length > 20000)) || (response.unit !== undefined && (typeof response.unit !== "string" || response.unit.length > 80)) || (response.blanks !== undefined && (!response.blanks || typeof response.blanks !== "object" || Array.isArray(response.blanks) || Object.entries(response.blanks).some(([key, text]) => !question.blanks.some(blank => blank.id === key) || typeof text !== "string" || text.length > 2000)))) throw new Error("Câu trả lời lưu trước đó bị hỏng.");
   }
   for (const [id, score] of Object.entries(value.selfScores)) { const question = exam.questions.find(q => q.id === id); if (!question || !Number.isFinite(score) || score < 0 || score > question.points) throw new Error("Điểm tự chấm lưu trước đó không hợp lệ."); }

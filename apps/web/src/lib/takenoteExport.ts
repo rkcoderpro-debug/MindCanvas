@@ -1,7 +1,7 @@
 import katex from "katex";
 import "katex/contrib/mhchem";
 import { buildDocxPackage } from "./docxModel";
-import { escapeNoteHtml, noteMarkdownHtml, noteBodyMarkdown } from "./takenote";
+import { escapeNoteHtml, noteMarkdownHtml, noteBodyMarkdown, noteFileName } from "./takenote";
 import { downloadManualFile } from "./examManualSource";
 
 const xml = (text: string) => text.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[char]!));
@@ -61,7 +61,7 @@ export async function exportTakenotePdf(title: string, markdown: string) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     popup.opener = null;
-    const doc = popup.document; doc.open(); doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeNoteHtml(title)}</title><style>html,body{color:#203044;background:#fff;margin:0;padding:0}body{font:11pt/1.65 Arial,sans-serif}h1{font-size:24pt;color:#183b56;line-height:1.25;margin:0 0 22pt}h2{font-size:17pt;margin:20pt 0 10pt;color:#183b56}h3{font-size:14pt;margin-top:16pt}p{margin:8pt 0}table{border-collapse:collapse;width:100%;margin:14pt 0}th,td{border:1px solid #aaa;padding:8px;text-align:left}th{background:#f0f4f8}pre{white-space:pre-wrap}tr,blockquote{break-inside:avoid}h1,h2,h3{break-after:avoid}math{font-size:1.05em}.katex-display{text-align:center;margin:14pt 0}blockquote{border-left:3px solid #6b859b;padding-left:14pt}@page{size:A4;margin:18mm}</style></head><body><h1>${escapeNoteHtml(title)}</h1><article>${takenotePrintHtml(noteBodyMarkdown(markdown, title))}</article></body></html>`); doc.close();
+    const doc = popup.document; doc.open(); doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeNoteHtml(noteFileName(title))}</title><style>html,body{color:#203044;background:#fff;margin:0;padding:0}body{font:11pt/1.65 Arial,sans-serif}h1{font-size:24pt;color:#183b56;line-height:1.25;margin:0 0 22pt}h2{font-size:17pt;margin:20pt 0 10pt;color:#183b56}h3{font-size:14pt;margin-top:16pt}p{margin:8pt 0}table{border-collapse:collapse;width:100%;margin:14pt 0}th,td{border:1px solid #aaa;padding:8px;text-align:left}th{background:#f0f4f8}pre{white-space:pre-wrap}tr,blockquote{break-inside:avoid}h1,h2,h3{break-after:avoid}math{font-size:1.05em}.katex-display{text-align:center;margin:14pt 0}blockquote{border-left:3px solid #6b859b;padding-left:14pt}@page{size:A4;margin:18mm}</style></head><body><h1>${escapeNoteHtml(title)}</h1><article>${takenotePrintHtml(noteBodyMarkdown(markdown, title))}</article></body></html>`); doc.close();
     // Native MathML avoids missing KaTeX web fonts and unrelated application print styles.
     const ready = async () => { void doc.body.offsetHeight; await doc.fonts?.ready; };
     await Promise.race([ready(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Tải bản in quá lâu. Hãy thử lại.")), 15000); })]);

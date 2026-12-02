@@ -399,6 +399,33 @@ async function runChromium() {
       return;
     }
 
+    if (process.argv.includes("--online-exam-only")) {
+      await resize(390, 740, true);
+      await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+      await open("/qa/online-exam", ".exam-question-visual svg");
+      const tap = label => evaluate(`[...document.querySelectorAll("button")].find(button => button.textContent.trim() === ${JSON.stringify(label)}).click()`);
+      await tap("Bắt đầu làm bài");
+      await wait("document.querySelectorAll('.exam-truefalse-part input').length === 4");
+      await tap("Phóng to hình");
+      await wait("document.querySelector('.exam-question-visual').dataset.expanded === 'true'");
+      await tap("Phiếu thi");
+      await wait(`!!document.querySelector('.exam-sheet-grid [data-filled="no"]')`);
+      await evaluate(`document.querySelector('input[name="answer-mcq-1-a"]').click()`);
+      await wait(`!!document.querySelector('.exam-sheet-grid [data-filled="partial"]')`);
+      await checkWidth("Exam answer sheet at phone width");
+      await tap("Xem câu trên đề");
+      await wait(`!!document.querySelector('#exam-question-mcq-1 input:checked')`);
+      await evaluate("location.reload()");
+      await wait(`!!document.querySelector('#exam-question-mcq-1 input:checked')`, "Restores the draft after reload", 8000);
+      await tap("Nộp bài");
+      await wait(`!!document.querySelector('[aria-label="Xác nhận nộp bài"]')`);
+      await tap("Xác nhận nộp bài");
+      await wait("document.querySelector('.exam-submitted-solution')?.textContent.includes('Lời giải kiểm tra')");
+      await checkWidth("Online exam results at phone width");
+      console.log("Mobile exam: diagram, answer sheet, draft restore, submission, and explanations passed.");
+      return;
+    }
+
     if (process.argv.includes("--shared-quiz-only")) {
       const route = "/?view=shared#share=" + quizShareToken;
       const start = ".workspace-shared-quiz-start button";

@@ -1,15 +1,16 @@
+import { generatedFileStem } from "./generatedFileName";
 import katex from "katex";
 import "katex/contrib/mhchem";
 import { splitFormulaText } from "../components/FormulaText";
 import { noteInstructions, validateNoteSettings, type NoteSettings, type NoteResult } from "../../../../packages/shared/src/takenotes.js";
 export type { NoteSettings, NoteResult };
-export const noteFileName = (title: string) => title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 100).trim() || "takenote";
+export const noteFileName = (title: string) => generatedFileStem(title, "Takenote");
 export function noteManualPrompt(settings: NoteSettings, output: "markdown" | "docx" = "markdown") {
   validateNoteSettings(settings);
   return [noteInstructions(settings),
     "Read the original files attached directly in this conversation, or source text supplied separately by the user. This prompt intentionally contains no extracted source content. Ask for missing attachments before writing; never invent them.",
-    settings.format === "html" ? "Create an actual downloadable file named takenote.html containing the complete HTML. If you cannot create a file, return only its full HTML source in one code block, without placeholders. Do not return JSON."
-      : output === "docx" ? "Create an actual downloadable editable Microsoft Word file named takenote.docx with headings, tables and properly rendered formulas. Inspect pagination and formula rendering before returning. Do not return JSON or plain text renamed DOCX. If you cannot create the file, explain that limitation."
+    settings.format === "html" ? "Create an actual downloadable file named MindCanvas_<descriptive_topic>.html containing the complete HTML. If you cannot create a file, return only its full HTML source in one code block, without placeholders. Do not return JSON."
+      : output === "docx" ? "Create an actual downloadable editable Microsoft Word file named MindCanvas_<descriptive_topic>.docx with headings, tables and properly rendered formulas. Inspect pagination and formula rendering before returning. Do not return JSON or plain text renamed DOCX. If you cannot create the file, explain that limitation."
       : "Return only the full Markdown note, preferably as takenote.md. Do not return JSON. Use explicit math delimiters and escape backslashes only as required by Markdown, not JSON."
   ].join("\n\n");
 }

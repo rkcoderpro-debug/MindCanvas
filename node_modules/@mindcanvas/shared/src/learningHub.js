@@ -20,29 +20,30 @@ export function validateHubOutline(value, sourceIds) {
   if (sourceIds && (refs.some(ref => !sourceIds.includes(ref)) || sourceIds.some(ref => !refs.includes(ref)))) fail("bản đồ kiến thức chưa bao phủ đúng tất cả nguồn.");
   return { title: text(value?.title, 240), summary: text(value?.summary, 4000), chapters, warnings: array(value?.warnings ?? [], 0, 30).map(w => text(w, 2000)) };
 }
-export function validateHubChapter(value, outline) {
+export function validateHubChapter(value, outline, reviewEnabled = true) {
   const objectives = array(value?.objectives, 1, 40).map(v => ({ ...goal(v), explanation: text(v?.explanation), terms: text(v?.terms, 6000), example: typeof v?.example === "string" && v.example.length <= 12000 ? v.example : fail("ví dụ không hợp lệ."), misconception: text(v?.misconception, 6000), recall: text(v?.recall, 4000), visual: v?.visual == null ? null : {
     kind: ["steps", "compare", "cause-effect", "simulation"].includes(v.visual.kind) ? v.visual.kind : fail("kiểu minh họa không hợp lệ."), title: text(v.visual.title, 500), items: array(v.visual.items, 2, 10).map(item => ({ label: text(item.label, 500), detail: text(item.detail, 4000) })), ...(v.visual.kind === "simulation" ? { simulation: simulation(v.visual.simulation) } : {})
   } }));
   unique(objectives.map(o => o.id));
-  const questions = array(value?.questions, 2, 240).map(q => {
+  const questions = array(value?.questions, reviewEnabled ? 2 : 0, reviewEnabled ? 240 : 0).map(q => {
     const options = array(q?.options, 2, 6).map(o => ({ id: id(o?.id), text: text(o?.text, 2000) })); unique(options.map(o => o.id)); unique(options.map(o => o.text));
     if (!options.some(o => o.id === q.answerId) || !objectives.some(o => o.id === q.objectiveId)) fail("đáp án hoặc liên kết kiến thức không hợp lệ.");
     return { id: id(q.id), objectiveId: q.objectiveId, prompt: text(q.prompt, 4000), options, answerId: q.answerId, explanation: text(q.explanation, 6000), difficulty: ["basic", "applied"].includes(q.difficulty) ? q.difficulty : fail("mức độ câu hỏi không hợp lệ.") };
   });
   unique(questions.map(q => q.id)); unique(questions.map(q => q.prompt));
-  for (const o of objectives) if (questions.filter(q => q.objectiveId === o.id).length < 2) fail(`ý ${o.id} cần ít nhất hai câu hỏi khác nhau.`);
+  if (reviewEnabled) for (const o of objectives) if (questions.filter(q => q.objectiveId === o.id).length < 2) fail(`ý ${o.id} cần ít nhất hai câu hỏi khác nhau.`);
   if (outline && (value.id !== outline.id || objectives.length !== outline.objectives.length || outline.objectives.some(o => !objectives.some(v => v.id === o.id && v.title === o.title && JSON.stringify(v.sourceRefs) === JSON.stringify(o.sourceRefs))))) fail("chương tạo ra đã bỏ hoặc thay đổi mục tiêu của mục lục.");
   return { id: id(value?.id), title: text(value?.title, 500), summary: text(value?.summary, 2000), objectives, questions };
 }
 export function validateLearningHub(value, sourceIds) {
   const outline = validateHubOutline(value, sourceIds);
-  if (value.version !== 1 || !["vi", "en", "vi-en"].includes(value.language) || !Number.isInteger(value.questionsPerRound) || value.questionsPerRound < 3 || value.questionsPerRound > 20 || !["mixed", "basic", "applied"].includes(value.difficulty)) fail("cấu hình Hub không hợp lệ.");
-  const chapters = value.chapters.map(c => validateHubChapter(c)); unique(chapters.flatMap(c => c.questions.map(q => q.id)));
+  if (![1, 2].includes(value.version) || (value.version === 2 && typeof value.reviewEnabled !== "boolean") || !["vi", "en", "vi-en"].includes(value.language) || !Number.isInteger(value.questionsPerRound) || value.questionsPerRound < 3 || value.questionsPerRound > 20 || !["mixed", "basic", "applied"].includes(value.difficulty)) fail("cấu hình Hub không hợp lệ.");
+  const reviewEnabled = value.version === 1 || value.reviewEnabled;
+  const chapters = value.chapters.map(c => validateHubChapter(c, undefined, reviewEnabled)); unique(chapters.flatMap(c => c.questions.map(q => q.id)));
   if (chapters.reduce((sum, c) => sum + c.questions.length, 0) > 1600) fail("ngân hàng vượt quá 1.600 câu hỏi.");
   const sources = value.sources == null ? undefined : array(value.sources, 1, 6).map(s => ({ id: text(s?.id, 240), name: text(s?.name, 500) }));
   if (sources) { unique(sources.map(s => s.id)); const refs = chapters.flatMap(c => c.objectives.flatMap(o => o.sourceRefs)); if (refs.some(r => !sources.some(s => s.id === r.sourceId))) fail("nguồn tham chiếu không có trong danh sách tài liệu."); }
-  return { ...outline, version: 1, language: value.language, questionsPerRound: value.questionsPerRound, difficulty: value.difficulty, ...(sources ? { sources } : {}), chapters };
+  return { ...outline, version: value.version, ...(value.version === 2 ? { reviewEnabled } : {}), language: value.language, questionsPerRound: value.questionsPerRound, difficulty: value.difficulty, ...(sources ? { sources } : {}), chapters };
 }
 export const emptyHubProgress = () => ({ read: [], attempts: {} });
 export function cleanHubProgress(hub, value) {
@@ -87,8 +88,8 @@ export function pickHubRound(hub, progress, chapterId, random = Math.random) {
   while (selected.length < hub.questionsPerRound && buckets.some(b => b.length)) for (const b of buckets) { if (b.length && selected.length < hub.questionsPerRound) selected.push(b.shift()); }
   return selected.map(q => ({ ...q, options: shuffle(q.options) }));
 }
-export function hubContract() {
-  return `Learning Hub data contract v1. Embed valid JSON in <script type="application/json" id="mindcanvas-learning-hub"> (escape < as \\u003c in strings). Schema: {version:1,title,summary,language:"vi"|"en"|"vi-en",questionsPerRound:3..20,difficulty:"mixed"|"basic"|"applied",warnings:string[],chapters:[{id,title,summary,objectives:[{id,title,sourceRefs:[{sourceId,location}],explanation,terms,example,misconception,recall,visual:null|{kind:"steps"|"compare"|"cause-effect"|"simulation",title,items:[{label,detail}],simulation?:{inputLabel,inputUnit,outputLabel,outputUnit,coefficient,power:1|2|3,offset,min,max,initial,step,equation,assumptions}}}],questions:[{id,objectiveId,prompt,options:[{id,text}],answerId,explanation,difficulty:"basic"|"applied"}]}]}. All text fields are plain readable text, not HTML/Markdown/LaTeX; use Unicode math. IDs are unique ASCII letters/digits/_/-, max 80 characters. Use original source IDs (in Manual use exact attachment filenames) and explicit page/section/paragraph locations. Never fabricate a page number; use a clear section title if unpaginated. Every objective must have at least TWO distinct questions; each question tests exactly ONE objective, 2..6 distinct choices, exactly one correct answer by option ID with full explanation. Do not use 'all above', letter-dependent answers or cross-question references. Use at most 24 chapters, 40 objectives/chapter, 400 objectives and 1600 questions total; if sources exceed limits ask to split them, never silently omit material. Include conceptual and applied questions when supported. Visual has 2..10 meaningful steps/comparisons/causal links, never decorative filler. Optional simulation is ONLY y=coefficient*x^power+offset derived from a source equation (all other variables explicitly held fixed); state the equation, units, valid range, assumptions and approximation limits. All numeric parameters finite and abs<=1e9, min<max, initial in range, 0<step<=max-min. Use no simulation if the topic cannot fit this supported model; use visual steps instead. Never invent a physical law or imply every subject needs simulation. Empty example only when examples disabled or source cannot support one. Use finite precomputed questions; no runtime AI, no fake generation or unsafe parameter substitution.`;
+export function hubContract(reviewEnabled = true) {
+  return `Learning Hub data contract v2. Embed valid JSON in <script type="application/json" id="mindcanvas-learning-hub"> (escape < as \\u003c in strings). Schema: {version:2,reviewEnabled:${reviewEnabled},title,summary,language:"vi"|"en"|"vi-en",questionsPerRound:3..20,difficulty:"mixed"|"basic"|"applied",warnings:string[],chapters:[{id,title,summary,objectives:[{id,title,sourceRefs:[{sourceId,location}],explanation,terms,example,misconception,recall,visual:null|{kind:"steps"|"compare"|"cause-effect"|"simulation",title,items:[{label,detail}],simulation?:{inputLabel,inputUnit,outputLabel,outputUnit,coefficient,power:1|2|3,offset,min,max,initial,step,equation,assumptions}}}],questions:[{id,objectiveId,prompt,options:[{id,text}],answerId,explanation,difficulty:"basic"|"applied"}]}]}. All text fields are plain readable text, not HTML/Markdown/LaTeX; use Unicode math. IDs are unique ASCII letters/digits/_/-, max 80 characters. Use original source IDs (in Manual use exact attachment filenames) and explicit page/section/paragraph locations. Never fabricate a page number; use a clear section title if unpaginated. ${reviewEnabled ? "Every objective must have at least TWO distinct questions;" : "For every chapter return questions: []. Omit review buttons and quiz progress in the standalone HTML. For enabled review only:"} each question tests exactly ONE objective, 2..6 distinct choices, exactly one correct answer by option ID with full explanation. Do not use 'all above', letter-dependent answers or cross-question references. Use at most 24 chapters, 40 objectives/chapter, 400 objectives and 1600 questions total; if sources exceed limits ask to split them, never silently omit material. Include conceptual and applied questions when supported. Visual has 2..10 meaningful steps/comparisons/causal links, never decorative filler. Optional simulation is ONLY y=coefficient*x^power+offset derived from a source equation (all other variables explicitly held fixed); state the equation, units, valid range, assumptions and approximation limits. All numeric parameters finite and abs<=1e9, min<max, initial in range, 0<step<=max-min. Use no simulation if the topic cannot fit this supported model; use visual steps instead. Never invent a physical law or imply every subject needs simulation. Empty example only when examples disabled or source cannot support one. Use finite precomputed questions; no runtime AI, no fake generation or unsafe parameter substitution.`;
 }
 
 // No closure dependencies: serialized into the downloadable standalone document.
@@ -112,11 +113,11 @@ function hubRuntime(hub, empty, clean, apply, coverage, pick) {
     input.addEventListener("input", update); update(); wrap.append(el("p", model.equation), el("p", model.assumptions), graph, label, input, output, button(t("Đặt lại mô phỏng", "Reset simulation"), () => { input.value = model.initial; update(); })); return wrap;
   }
   function emit(event) { state = apply(hub, state, event, clean); root.querySelectorAll(".stats").forEach(box => box.replaceWith(stats(box.dataset.chapter || undefined))); if (config?.token && window.parent !== window) window.parent.postMessage({ type: "mc-hub-event", token: config.token, event }, "*"); }
-  function stats(chapterId) { const s = coverage(hub, state, chapterId), box = el("div", "", "stats"); box.dataset.chapter = chapterId || ""; for (const [label, value] of [[t("Đã đọc", "Read"), s.read], [t("Đã kiểm tra", "Tested"), s.tested], [t("Đã củng cố", "Consolidated"), s.mastered]]) box.append(el("span", `${label} ${value}/${s.total}`)); return box; }
+  function stats(chapterId) { const s = coverage(hub, state, chapterId), box = el("div", "", "stats"); box.dataset.chapter = chapterId || ""; for (const [label, value] of [[t("Đã đọc", "Read"), s.read], ...(hub.reviewEnabled === false ? [] : [[t("Đã kiểm tra", "Tested"), s.tested], [t("Đã củng cố", "Consolidated"), s.mastered]])]) box.append(el("span", `${label} ${value}/${s.total}`)); return box; }
   function shell() {
     root.replaceChildren(); const nav = el("nav", "", "chapters"); nav.setAttribute("aria-label", t("Chương và chủ đề", "Chapters and topics"));
     const add = (label, id) => { const b = button(label, () => { active = id; round = []; render(); }); b.setAttribute("aria-current", active === id ? "page" : "false"); nav.append(b); };
-    add(t("Tổng quan", "Overview"), ""); hub.chapters.forEach((c, i) => add(`${i + 1}. ${c.title}`, c.id)); add(t("Ôn tập tổng hợp", "Overall review"), "review");
+    add(t("Tổng quan", "Overview"), ""); hub.chapters.forEach((c, i) => add(`${i + 1}. ${c.title}`, c.id)); if (hub.reviewEnabled !== false) add(t("Ôn tập tổng hợp", "Overall review"), "review");
     const main = el("main"); main.tabIndex = -1; root.append(nav, main); return main;
   }
   function start(chapterId) { round = pick(hub, state, chapterId); index = 0; score = 0; showQuestion(); }
@@ -141,18 +142,19 @@ function hubRuntime(hub, empty, clean, apply, coverage, pick) {
     const main = shell();
     if (!active) {
       main.append(el("p", "LEARNING HUB", "eyebrow"), el("h1", hub.title), el("p", hub.summary, "lead"), stats());
-      main.append(el("p", t("Tiến độ theo các ý kiến thức đã lập từ nguồn. Đã đọc, đã kiểm tra và đã củng cố là ba trạng thái riêng biệt.", "Progress follows objectives mapped from sources. Read, tested and consolidated are separate states.")));
+      if (hub.reviewEnabled !== false) main.append(el("p", t("Tiến độ theo các ý kiến thức đã lập từ nguồn. Đã đọc, đã kiểm tra và đã củng cố là ba trạng thái riêng biệt.", "Progress follows objectives mapped from sources. Read, tested and consolidated are separate states.")));
       const cards = el("div", "", "cards"); hub.chapters.forEach((c, i) => { const card = el("article", "", "card"); card.append(el("span", `${i + 1}` , "eyebrow"), el("h2", c.title), el("p", c.summary), stats(c.id), button(t("Bắt đầu học", "Start learning"), () => { active = c.id; render(); })); cards.append(card); }); main.append(cards);
       if (hub.warnings.length) { const warn = el("aside", "", "warning"); warn.append(el("h2", t("Phần cần kiểm tra", "Material to check"))); hub.warnings.forEach(w => warn.append(el("p", w))); main.append(warn); }
       main.append(el("p", t("Độ phủ này dựa trên bản đồ AI lập; hãy đối chiếu với tài liệu gốc, đặc biệt phần cảnh báo. Không bảo đảm AI đã nhận diện mọi chi tiết.", "Coverage relies on the AI-generated map. Check against original materials, especially warnings; the map may miss details."), "muted")); return;
     }
     if (active === "review") { main.append(el("h1", t("Ôn tập tổng hợp", "Overall review")), stats(), el("p", t("Ưu tiên ý chưa kiểm tra → ý còn yếu → ôn lại. Mỗi lượt dùng ngân hàng câu hỏi có sẵn và đảo thứ tự lựa chọn.", "Prioritize untested objectives, then weaker concepts, then review. Each round samples the embedded question bank and shuffles options.")), button(t("Bắt đầu ôn tập", "Start review"), () => start(), "primary")); return; }
     const c = hub.chapters.find(c => c.id === active);
-    main.append(el("h1", c.title), el("p", c.summary, "lead"), stats(c.id), button(t("Làm quiz chương này", "Chapter quiz"), () => start(c.id), "primary"));
+    main.append(el("h1", c.title), el("p", c.summary, "lead"), stats(c.id));
+    if (hub.reviewEnabled !== false) main.append(button(t("Làm quiz chương này", "Chapter quiz"), () => start(c.id), "primary"));
     const map = el("details", "", "coverage"); map.append(el("summary", t("Mục tiêu và nguồn kiến thức", "Objectives and sources")));
     c.objectives.forEach(o => {
       const attempts = c.questions.filter(q => q.objectiveId === o.id).map(q => state.attempts[q.id]);
-      const status = attempts.every(a => a?.lastCorrect) ? t("Đã củng cố", "Consolidated") : attempts.some(a => a && !a.lastCorrect) ? t("Cần ôn lại", "Review needed") : attempts.some(Boolean) ? t("Đã kiểm tra một phần", "Partly tested") : t("Chưa kiểm tra", "Untested");
+      const status = hub.reviewEnabled === false ? (state.read.includes(o.id) ? t("Đã đọc", "Read") : t("Chưa đọc", "Unread")) : attempts.every(a => a?.lastCorrect) ? t("Đã củng cố", "Consolidated") : attempts.some(a => a && !a.lastCorrect) ? t("Cần ôn lại", "Review needed") : attempts.some(Boolean) ? t("Đã kiểm tra một phần", "Partly tested") : t("Chưa kiểm tra", "Untested");
       const line = el("div", "", "coverage-item"); line.append(button(`${state.read.includes(o.id) ? "✓ " : ""}${o.title} · ${status}`, () => document.getElementById(`objective-${o.id}`)?.scrollIntoView({ block: "start" })), el("p", o.sourceRefs.map(r => `${hub.sources?.find(s => s.id === r.sourceId)?.name ?? r.sourceId}: ${r.location}`).join("; "))); map.append(line);
     }); main.append(map);
     c.objectives.forEach(o => {
@@ -163,7 +165,7 @@ function hubRuntime(hub, empty, clean, apply, coverage, pick) {
       section.append(el("h3", t("Dễ nhầm ở đâu?", "Common misconception")), el("p", o.misconception), el("blockquote", o.recall));
       const read = button(state.read.includes(o.id) ? t("Đã đánh dấu đọc", "Marked as read") : t("Đánh dấu đã đọc", "Mark as read"), () => { emit({ kind: "read", objectiveId: o.id }); read.textContent = t("Đã đánh dấu đọc", "Marked as read"); read.disabled = true; }); read.disabled = state.read.includes(o.id); section.append(read); main.append(section);
     });
-    main.append(button(t("Ôn tập chương này", "Review this chapter"), () => start(c.id), "primary"));
+    if (hub.reviewEnabled !== false) main.append(button(t("Ôn tập chương này", "Review this chapter"), () => start(c.id), "primary"));
   }
   render();
 }
