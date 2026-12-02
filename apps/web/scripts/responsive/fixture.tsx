@@ -292,7 +292,11 @@ async function main() {
     ], scoreByCorrect: [0, .25, 1] };
     question.visuals = [{ kind: "diagram", caption: "Hình lăng trụ", alt: "Hình chiếu không gian",
       segments: [{ from: [5, 70], to: [60, 70], dashed: true }, { from: [60, 70], to: [80, 20], dashed: false }],
-      labels: [{ at: [60, 70], text: "A" }] }];
+      labels: [{ at: [60, 70], text: "A" }] }, {
+      kind: "wave", caption: "Ảnh chụp dạng sóng tại thời điểm khảo sát", alt: "Đồ thị li độ u theo vị trí x",
+      xLabel: "x", yLabel: "u", cycles: 2, phase: 0,
+      markers: [{ x: .125, label: "A" }, { x: .25, label: "B" }, { x: .375, label: "C" }, { x: .46, label: "D" }, { x: .70, label: "E" }],
+    }];
     root.render(<LanguageProvider><main className="main-area"><ExamOnlineRunner owner={null} exam={exam} onBack={() => {}} onReference={() => {}}/></main></LanguageProvider>);
     return;
   }

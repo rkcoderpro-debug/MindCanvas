@@ -69,10 +69,10 @@ it("syncs a partially answered True/False group across the paper and answer shee
   const radio = (part: string, index: number) => host.querySelectorAll<HTMLInputElement>(`input[name="answer-mcq-1-${part}"]`)[index];
   await act(async () => radio("a", 1).click());
   await click("Phiếu thi");
-  expect(host.querySelector('[data-filled="partial"]')?.textContent).toContain("1/2 ý");
+  expect(host.querySelector('.exam-map-grid [data-filled="partial"]')?.textContent).toContain("1/2 ý");
   expect(radio("a", 1).checked).toBe(true);
   await act(async () => radio("b", 1).click());
-  expect(host.querySelector('[data-filled="yes"]')?.textContent).toContain("Đã điền");
+  expect(host.querySelector('.exam-map-grid [data-filled="yes"]')?.textContent).toContain("Đã điền");
   await click("Trên đề");
   expect(radio("b", 1).checked).toBe(true);
   expect(host.textContent).not.toContain("Giải thích ý a");

@@ -402,17 +402,24 @@ async function runChromium() {
     if (process.argv.includes("--online-exam-only")) {
       await resize(390, 740, true);
       await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
-      await open("/qa/online-exam", ".exam-question-visual svg");
+      await open("/qa/online-exam", '[data-kind="wave"] svg');
+      assert.equal(await evaluate('document.querySelectorAll("[data-kind=wave] svg circle").length'), 5);
       const tap = label => evaluate(`[...document.querySelectorAll("button")].find(button => button.textContent.trim() === ${JSON.stringify(label)}).click()`);
       await tap("Bắt đầu làm bài");
-      await wait("document.querySelectorAll('.exam-truefalse-part input').length === 4");
+      await wait("document.querySelectorAll('.exam-statement input').length === 4");
       await tap("Phóng to hình");
       await wait("document.querySelector('.exam-question-visual').dataset.expanded === 'true'");
       await tap("Phiếu thi");
-      await wait(`!!document.querySelector('.exam-sheet-grid [data-filled="no"]')`);
+      await wait(`!!document.querySelector('.exam-map-grid [data-filled="no"]')`);
       await evaluate(`document.querySelector('input[name="answer-mcq-1-a"]').click()`);
-      await wait(`!!document.querySelector('.exam-sheet-grid [data-filled="partial"]')`);
+      await wait(`!!document.querySelector('.exam-map-grid [data-filled="partial"]')`);
       await checkWidth("Exam answer sheet at phone width");
+      await resize(1440, 900);
+      await wait(`getComputedStyle(document.querySelector(".exam-answer-map")).gridColumnStart === "2"`);
+      await checkWidth("Exam answer sheet at desktop width");
+      assert(await evaluate('document.querySelector(".exam-studio-runner").getBoundingClientRect().width >= 950'));
+      assert(await evaluate(`document.querySelector(".exam-answer-map").getBoundingClientRect().left > document.querySelector(".exam-sheet-card").getBoundingClientRect().right`));
+      await resize(390, 740, true);
       await tap("Xem câu trên đề");
       await wait(`!!document.querySelector('#exam-question-mcq-1 input:checked')`);
       await evaluate("location.reload()");
@@ -422,7 +429,7 @@ async function runChromium() {
       await tap("Xác nhận nộp bài");
       await wait("document.querySelector('.exam-submitted-solution')?.textContent.includes('Lời giải kiểm tra')");
       await checkWidth("Online exam results at phone width");
-      console.log("Mobile exam: diagram, answer sheet, draft restore, submission, and explanations passed.");
+      console.log("Exam on desktop and mobile: wave labels, answer sheet, draft restore, submission, and explanations passed.");
       return;
     }
 

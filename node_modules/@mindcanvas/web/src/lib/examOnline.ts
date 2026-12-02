@@ -4,9 +4,10 @@ export type OriginalInfo = { id: string; name: string; mimeType: string; size: n
 export type ExamVisual =
   | { kind: "table"; caption: string; headers: string[]; rows: string[][] }
   | { kind: "image"; caption: string; alt: string; dataUrl: string }
+  | { kind: "wave"; caption: string; alt: string; xLabel: string; yLabel: string; cycles: number; phase: number; markers: { x: number; label: string }[] }
   | { kind: "diagram"; caption: string; alt: string; segments: { from: [number, number]; to: [number, number]; dashed: boolean }[]; labels: { at: [number, number]; text: string }[] };
 export type TrueFalsePart = { id: string; prompt: string; correct: boolean; explanation: string };
-export type OnlineQuestion = { id: string; type: OnlineType; section: string; prompt: string; points: number; options: string[]; correctIndex: number | null; answer: string; explanation: string; acceptedAnswers: string[]; caseSensitive: boolean; visuals?: ExamVisual[]; trueFalse?: { parts: TrueFalsePart[]; scoreByCorrect: number[] }; blanks: { id: string; label: string; acceptedAnswers: string[]; caseSensitive: boolean }[]; numeric: { value: number; absoluteTolerance: number; relativeTolerance: number; units: string[]; unitRequired: boolean } | null; rubric: { criterion: string; points: number }[]; references: { fileId: string; page: number | null; excerpt: string }[] };
+export type OnlineQuestion = { id: string; type: OnlineType; section: string; number?: string; responseFormat?: "digitCode"; prompt: string; points: number; options: string[]; correctIndex: number | null; answer: string; explanation: string; acceptedAnswers: string[]; caseSensitive: boolean; visuals?: ExamVisual[]; trueFalse?: { parts: TrueFalsePart[]; scoreByCorrect: number[] }; blanks: { id: string; label: string; acceptedAnswers: string[]; caseSensitive: boolean }[]; numeric: { value: number; absoluteTolerance: number; relativeTolerance: number; units: string[]; unitRequired: boolean } | null; rubric: { criterion: string; points: number }[]; references: { fileId: string; page: number | null; excerpt: string }[] };
 export type OnlineExam = { id: string; revision: string; schemaVersion?: 2; totalPoints?: number; reviewIssues?: string[]; title: string; description: string; durationMinutes: number | null; questions: OnlineQuestion[]; sources: OriginalInfo[]; warnings: string[]; createdAt: string };
 export type OnlineResponse = { choice?: number; text?: string; unit?: string; blanks?: Record<string, string>; statements?: Record<string, boolean> };
 export type OnlineAttempt = { examId: string; revision: string; startedAt: number; endsAt: number | null; submittedAt: number | null; responses: Record<string, OnlineResponse>; selfScores: Record<string, number> };
@@ -38,6 +39,16 @@ function validateExamVisual(value: unknown): ExamVisual {
     const dataUrl = string(visual.dataUrl, 1200000);
     if (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(dataUrl)) throw new Error("Ảnh cần là PNG, JPEG hoặc WebP nhúng trong JSON.");
     return { kind: "image", caption, alt, dataUrl };
+  }
+  if (visual.kind === "wave") {
+    const cycles = number(visual.cycles, .5, 6), phase = number(visual.phase ?? 0, -1, 1);
+    const markers = list(visual.markers, 1, 20).map(item => {
+      const marker = object(item);
+      return { x: number(marker.x, 0, 1), label: string(marker.label, 6) };
+    });
+    if (new Set(markers.map(marker => marker.label)).size !== markers.length ||
+        new Set(markers.map(marker => marker.x)).size !== markers.length) throw new Error("Nhãn hoặc vị trí trên đồ thị sóng bị trùng.");
+    return { kind: "wave", caption, alt, xLabel: string(visual.xLabel, 30), yLabel: string(visual.yLabel, 30), cycles, phase, markers };
   }
   if (visual.kind !== "diagram") throw new Error("Loại minh họa không hợp lệ.");
   const point = (value: unknown): [number, number] => {
@@ -106,6 +117,10 @@ export function validateOnlineExam(value: unknown, sources: OriginalInfo[], maxQ
       const answer = string(row.answer, 8000), explanation = string(row.explanation, 12000);
       if (correctIndex !== null && normalizeAnswer(answer) !== normalizeAnswer(options[correctIndex])) throw new Error("Đáp án không khớp lựa chọn đúng.");
       const acceptedAnswers = type === "short" ? answers(row.acceptedAnswers, false) : [];
+      const responseFormat = v2 && row.responseFormat != null ? row.responseFormat : undefined;
+      if (responseFormat !== undefined && (responseFormat !== "digitCode" || type !== "short" ||
+        !acceptedAnswers.length || acceptedAnswers.some(code => !/^\d{1,10}$/.test(code)))) throw new Error("Mã trả lời phải gồm 1–10 chữ số và có đáp án dạng chuỗi.");
+      const questionNumber = v2 && row.number != null ? string(row.number, 24) : undefined;
       const blankIds = new Set<string>();
       const blanks = list(row.blanks ?? [], type === "blank" ? 1 : 0, type === "blank" ? 12 : 0).map(item => {
         const blank = object(item), id = string(blank.id, 80); if (blankIds.has(id)) throw new Error("Mã ô trống bị trùng."); blankIds.add(id);
@@ -129,7 +144,7 @@ export function validateOnlineExam(value: unknown, sources: OriginalInfo[], maxQ
         if (!sources.some(source => source.id === fileId)) throw new Error("Tham chiếu đến file ngoài danh sách đã gửi.");
         return { fileId, page: ref.page == null ? null : number(ref.page, 1, 10000, true), excerpt: string(ref.excerpt ?? "", 1500, false) };
       });
-      return { id, type, section: string(row.section ?? "", 200, false), prompt, points, options, correctIndex, answer, explanation, ...(trueFalse ? { trueFalse } : {}), ...(visuals.length ? { visuals } : {}), acceptedAnswers, caseSensitive: row.caseSensitive === true, blanks, numeric, rubric, references } as OnlineQuestion;
+      return { id, type, ...(questionNumber ? { number: questionNumber } : {}), ...(responseFormat ? { responseFormat } : {}), section: string(row.section ?? "", 200, false), prompt, points, options, correctIndex, answer, explanation, ...(trueFalse ? { trueFalse } : {}), ...(visuals.length ? { visuals } : {}), acceptedAnswers, caseSensitive: row.caseSensitive === true, blanks, numeric, rubric, references } as OnlineQuestion;
     } catch (cause) { errors.push(`Câu ${index + 1}: ${(cause as Error).message}`); return null; }
   });
   if (errors.length) throw new Error(errors.slice(0, 30).join("\n"));
@@ -140,15 +155,30 @@ export function validateOnlineExam(value: unknown, sources: OriginalInfo[], maxQ
   }
   return { ...(v2 ? { schemaVersion: 2 as const, totalPoints: targetPoints, reviewIssues } : {}), title: string(input.title, 200), description: string(input.description ?? "", 2000, false), durationMinutes: input.durationMinutes == null ? null : number(input.durationMinutes, 1, 300, true), questions: valid, warnings: list(input.warnings ?? [], 0, 30).map(warning => string(warning, 1000)) };
 }
-export function parseOnlineExam(raw: string, sources: OriginalInfo[], maxQuestions: number) {
+function readOnlineExamObject(raw: string) {
   if (raw.length > 2000000) throw new Error("Kết quả JSON vượt 2 MB.");
   let value: unknown; try { value = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); } catch { throw new Error("JSON không hợp lệ. Hãy yêu cầu AI trả lại đúng JSON hoặc sửa dấu ngoặc/dấu phẩy."); }
-  const data = object(value);
+  return object(value);
+}
+
+export function parseOnlineExam(raw: string, sources: OriginalInfo[], maxQuestions: number) {
+  const data = readOnlineExamObject(raw);
   const carried = data.sourceInfos === undefined ? [] : validateOriginalInfos(data.sourceInfos).map(source => ({ ...source, textOnly: true as const }));
   const known = new Set(sources.map(source => source.id));
   const resolved = [...sources, ...carried.filter(source => !known.has(source.id))];
   if (resolved.length > 6) throw new Error("Đề có quá 6 tài liệu tham chiếu.");
   return { ...validateOnlineExam(data, resolved, maxQuestions), ...(carried.length ? { sources: resolved } : {}) };
+}
+
+export function appendOnlineQuestionImage(raw: string, questionId: string, image: Extract<ExamVisual, { kind: "image" }>) {
+  const data = readOnlineExamObject(raw);
+  if (data.schemaVersion !== 2) throw new Error("Hỗ trợ thêm ảnh vào đề JSON phiên bản 2.");
+  const question = list(data.questions, 1, 100).map(object).find(row => row.id === questionId);
+  if (!question) throw new Error("JSON chưa có mã câu này. Kiểm tra kết quả AI với ma trận.");
+  question.visuals = [...list(question.visuals ?? [], 0, 5), validateExamVisual(image)];
+  const updated = JSON.stringify(data, null, 2);
+  if (updated.length > 2000000 || new TextEncoder().encode(updated).length > 2000000) throw new Error("Tổng tệp JSON vượt 2 MB sau khi thêm ảnh.");
+  return updated;
 }
 export const onlineTotalPoints = (exam: OnlineExam) => exam.totalPoints ?? exam.questions.reduce((sum, q) => sum + q.points, 0);
 export function gradeOnlineQuestion(question: OnlineQuestion, response: OnlineResponse = {}, selfScore?: number): { score: number; max: number; manual: boolean; pending: boolean } {

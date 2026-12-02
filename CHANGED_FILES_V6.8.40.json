@@ -1,0 +1,107 @@
+{
+  "version": "6.8.40",
+  "baseVersion": "6.8.39",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.40.md",
+      "bytes": 1866,
+      "sha256": "b9d22f4e60ffaa0763f2f791e822c8dba93e1d0acc31a0c11d95fbf24e403bbb"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "ed266fcde8ad80f3f4e368d308258f4f27e7552b9c3d03e23aa42eca8e56b546"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "72301c4cfae7115561b4a7174719e9ab58e8c86cb5d0a45cb4108af058e5bc24"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 156769,
+      "sha256": "a9034cbe36c70d3b773f5836ee45d80cd1d4654cf1f6e60c3a8ad9358426fbe9"
+    },
+    {
+      "path": "apps/web/scripts/responsive/fixture.tsx",
+      "bytes": 20789,
+      "sha256": "ffee5509737083ecf45c4c45191e687e2d505e46b11b1fddf292c5411f1df4c5"
+    },
+    {
+      "path": "apps/web/src/components/ExamImageAttachment.tsx",
+      "bytes": 2587,
+      "sha256": "91d086d13c67059cf38517a18aa18d0877af9c88da373c8d20092d899efcd45a"
+    },
+    {
+      "path": "apps/web/src/components/ExamManualStudio.test.tsx",
+      "bytes": 16956,
+      "sha256": "ee894b83a26b39a3c90578ad514262b24bff6d5429922e2ba8d5aaf2a69e13e8"
+    },
+    {
+      "path": "apps/web/src/components/ExamManualStudio.tsx",
+      "bytes": 42287,
+      "sha256": "9a82db09061527cc034775549412256693aafb7b5f5690c4110e51a88266f7bb"
+    },
+    {
+      "path": "apps/web/src/components/ExamOnlineRunner.test.tsx",
+      "bytes": 8400,
+      "sha256": "214f3a398ce49b599444e7242b435af46dbc7b5c25b28f35c62206ac06b22334"
+    },
+    {
+      "path": "apps/web/src/components/ExamOnlineRunner.tsx",
+      "bytes": 24253,
+      "sha256": "7a49cca95011a6a8e39fee70a63fe358295ee28267cc002654c0866e79d60934"
+    },
+    {
+      "path": "apps/web/src/components/ExamQuestionVisuals.tsx",
+      "bytes": 3229,
+      "sha256": "89ac48e534535fe4815a6ecbd5cc9629c71e83604059874fa083421aae2695c0"
+    },
+    {
+      "path": "apps/web/src/components/ExamTemplatePanel.tsx",
+      "bytes": 6652,
+      "sha256": "37a386184f6575c77ff6e97ad0ba294b2a6d5b618b99e1ae2f41f7e90fba4a85"
+    },
+    {
+      "path": "apps/web/src/components/examStudio.css",
+      "bytes": 16273,
+      "sha256": "12ad7da968fa5e34335581eb638c27bf44295b37e1be1d6094e9d55e0a57e2b7"
+    },
+    {
+      "path": "apps/web/src/lib/examOnline.ts",
+      "bytes": 19926,
+      "sha256": "84a20564a1de199fd69b74dc0644635b8d7aa85fe405bddf49a7727778d72e5f"
+    },
+    {
+      "path": "apps/web/src/lib/examStudioPrompt.ts",
+      "bytes": 21913,
+      "sha256": "a5b787d6562434102cec0619ae5bdf7fceb3906132ff2caf4cbf08f3a5615021"
+    },
+    {
+      "path": "apps/web/src/lib/examStudioStore.ts",
+      "bytes": 15774,
+      "sha256": "b27f04ec9d009df86a7fa0b9c04360256f2f769f35468b843d9d146bdb321b70"
+    },
+    {
+      "path": "apps/web/src/lib/examTemplate.test.ts",
+      "bytes": 6884,
+      "sha256": "d77f45c0f4ed33e62a9fdb1ecb1cb2a2fc070611429722dc88e6a341cd9ad860"
+    },
+    {
+      "path": "apps/web/src/lib/examTemplate.ts",
+      "bytes": 12173,
+      "sha256": "951366884731faff5d43a2c2bb895ae55001909b0fcc8d09065f892dd2fe0fe2"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "991c3f6b4ee5d3df486b4cc90026b34c30599eeb22e96ff65747fe71ae2b9015"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "095a125aee450bca1bb15f01b2857f1511d5061076136c966b5802c19d89feb9"
+    }
+  ]
+}
