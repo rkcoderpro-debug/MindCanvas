@@ -6,6 +6,7 @@ import { assignAdminPlan, getAdminSummary, getAdminUserDetail, getAdminUsers, ty
 import { PLAN_CATALOG, formatStorage, formatVnd, usagePercent, type PlanId } from "../lib/account";
 import { useLanguage } from "../lib/i18n";
 import FeatureGuideAdminPanel from "./FeatureGuideAdminPanel";
+import LandingEditor from "./LandingEditor";
 import AdminAnnouncements from "./AdminAnnouncements";
 
 function dateLabel(value: string | null | undefined) {
@@ -21,7 +22,7 @@ function UsageBar({ used, limit, label, unit = "bytes" }: { used: number; limit:
 
 export default function AdminDashboard({ onBack, ownerId, onRunGuide }: { onBack: () => void; ownerId: string | null; onRunGuide?: (guideId: string) => void }) {
   const { t, language } = useLanguage();
-  const [section, setSection] = useState<"accounts" | "messages" | "rooms">("accounts");
+  const [section, setSection] = useState<"accounts" | "messages" | "rooms" | "landing">("accounts");
   const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
   const [query, setQuery] = useState("");
@@ -79,8 +80,9 @@ export default function AdminDashboard({ onBack, ownerId, onRunGuide }: { onBack
       <button type="button" aria-pressed={section === "accounts"} onClick={() => setSection("accounts")}>{language === "vi" ? "Tài khoản & gói" : "Accounts & plans"}</button>
       <button type="button" aria-pressed={section === "messages"} onClick={() => setSection("messages")}>{language === "vi" ? "Thông báo hệ thống" : "System messages"}</button>
       <button type="button" aria-pressed={section === "rooms"} onClick={() => setSection("rooms")}>{language === "vi" ? "Phòng Online" : "Online Rooms"}</button>
+      <button type="button" aria-pressed={section === "landing"} onClick={() => setSection("landing")}>Landing page</button>
     </nav>
-    {section === "rooms" ? <AdminOnlineRooms/> : section === "messages" ? <AdminAnnouncements/> : <>
+    {section === "landing" ? <LandingEditor/> : section === "rooms" ? <AdminOnlineRooms/> : section === "messages" ? <AdminAnnouncements/> : <>
     {error && <p className="form-error" role="alert">{error}</p>}
     {summary && <section className="admin-stats" aria-label={t("adminService")}>
       <article><UserRound size={18}/><span>{t("adminUserCount")}</span><strong>{summary.totalUsers}</strong></article>

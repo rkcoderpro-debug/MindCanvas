@@ -253,3 +253,10 @@ export function generateExamDraft(settings: import("@mindcanvas/shared").ExamSet
 export function generateTakenote(settings: import("../../../../packages/shared/src/takenotes.js").NoteSettings, sources: import("@mindcanvas/shared").ExamSource[], signal?: AbortSignal, revision = "", previous = "") {
   return accountRequest<{ note: import("../../../../packages/shared/src/takenotes.js").NoteResult }>("/api/takenotes/generate", { method: "POST", body: JSON.stringify({ settings, sources, revision, previous }), signal });
 }
+
+export async function publishLandingShowcase(slot: string, body: FormData): Promise<import("./landing").Showcase> {
+  const response = await fetch(apiBase + "/api/admin/landing/" + encodeURIComponent(slot), {method:"POST", headers:await authHeaders(), body});
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Chưa đăng được showcase.");
+  return result;
+}

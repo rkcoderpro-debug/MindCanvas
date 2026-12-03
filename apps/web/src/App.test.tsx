@@ -23,7 +23,7 @@ async function waitForUI(check: () => void) {
 }
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; localStorage.clear(); window.history.replaceState({}, "", "/");
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; localStorage.clear(); window.history.replaceState({}, "", "/?workspace=1");
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);

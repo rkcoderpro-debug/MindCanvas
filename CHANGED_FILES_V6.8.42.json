@@ -1,0 +1,92 @@
+{
+  "version": "6.8.42",
+  "baseVersion": "6.8.41",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.42.md",
+      "bytes": 964,
+      "sha256": "552c1561153cb3f54a9d22daf33c39f56b487cbc1a8c9fb804803f25b8a85d45"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "04a0aaf0d5d9c002e7e107858056e9f71a8f4883ae4ca9a43f5835a6701e23fa"
+    },
+    {
+      "path": "apps/server/src/index.ts",
+      "bytes": 19600,
+      "sha256": "f12c74701ab2f3bbf1ac735e55f9cc549248042fe406ce3f02324fd001e17b05"
+    },
+    {
+      "path": "apps/server/src/landingShowcases.ts",
+      "bytes": 3135,
+      "sha256": "aaa1136190e9b6230624fdb38e8b952f079f6d3a1c749c01d4f76fe91a8a6377"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "931f99cc85d9967b189c4cff22ab6c35bf2ba7937ca1baaed08e0a15386f42e1"
+    },
+    {
+      "path": "apps/web/src/App.test.tsx",
+      "bytes": 60407,
+      "sha256": "69df00a8169c629587621853fd77c153422e7d1115691d10da26e0d8fc9143eb"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "bytes": 80408,
+      "sha256": "1139fdef19da8125a11eded07741cbc0e5630c0ee5e7f247792998c63067ed07"
+    },
+    {
+      "path": "apps/web/src/components/AdminDashboard.tsx",
+      "bytes": 12373,
+      "sha256": "4cd053717a30130f0dce85e8c755c8e751b351d2566b071dd931d19871201089"
+    },
+    {
+      "path": "apps/web/src/components/LandingEditor.tsx",
+      "bytes": 3416,
+      "sha256": "99d5809c9112e52480bfa4b30617d034e8abe195d6e0cb109ff8280f024a385f"
+    },
+    {
+      "path": "apps/web/src/components/LandingPage.test.tsx",
+      "bytes": 2227,
+      "sha256": "add4466ab3c61492c3e0817b964782895dc552cdf27bd75047c4b4a866885adf"
+    },
+    {
+      "path": "apps/web/src/components/LandingPage.tsx",
+      "bytes": 3451,
+      "sha256": "d71e6add7ad4c9734b8cc4bbbd9bb87f4328d35b54967b31684b93c20e6805d4"
+    },
+    {
+      "path": "apps/web/src/components/landing.css",
+      "bytes": 4130,
+      "sha256": "9cf2c655e8ae8066125ff8f2a7bc0bc08fd566298da9ab4acf12d75695b8d86c"
+    },
+    {
+      "path": "apps/web/src/lib/api.ts",
+      "bytes": 15863,
+      "sha256": "4288d29ad064da3a6565aa8e88c70a86fb1eb2cf92aca2be20607a47e7717315"
+    },
+    {
+      "path": "apps/web/src/lib/landing.ts",
+      "bytes": 2798,
+      "sha256": "52fb6e91cb685eda6eced07e737f29d2c40964eca47bed59eb085be09f3abdc1"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "1a4aaf2961e3bedc8ae5f069c0b46277a8689d75ab848dc3460623a54e84b0c9"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "761311bc38e4106a5ad8d15ff1178a94bee2cd595e3864e0e354a9ad0d4e8dd8"
+    },
+    {
+      "path": "supabase/migrations/0052_landing_showcases.sql",
+      "bytes": 927,
+      "sha256": "99b5928880a8f3273d5f20d255176ce24e58d78090a0cd3c6744a1f8363f2a83"
+    }
+  ]
+}

@@ -76,6 +76,8 @@ const PersonalProfilePage = lazy(() => import("./components/PersonalProfilePage"
 const ShareDialog = lazy(() => import("./components/ShareDialog"));
 const FeatureGuidePage = lazy(() => import("./components/FeatureGuidePage"));
 
+import LandingPage from "./components/LandingPage";
+
 export default function App() { return <LanguageProvider><AuthenticatedApp/></LanguageProvider>; }
 function AuthenticatedApp() {
   const { t } = useLanguage();
@@ -132,6 +134,9 @@ function AuthenticatedApp() {
     return () => { alive = false; window.clearTimeout(timeout); data.subscription.unsubscribe(); };
   }, []);
   if (loading) return <main className="auth-loading" role="status"><Sparkles/>{t("checking")}</main>;
+  const location = window.location;
+  const landingPath = /^\/gioi-thieu\/?$/.test(location.pathname);
+  if (landingPath || (!user && location.pathname === "/" && !location.search && ["","#canvas","#sources","#quiz"].includes(location.hash))) return <LandingPage/>;
   // Keying by identity prevents account A's boards/history from appearing for account B.
   return <MusicProvider key={user?.id ?? "guest"} owner={user?.id ?? null}><Workspace user={user} authError={error} onClearAuthError={() => setError("")}/></MusicProvider>;
 }
