@@ -77,8 +77,12 @@ const ShareDialog = lazy(() => import("./components/ShareDialog"));
 const FeatureGuidePage = lazy(() => import("./components/FeatureGuidePage"));
 
 import LandingPage from "./components/LandingPage";
+import { isLandingPageRoute } from "./lib/landingRoute";
 
-export default function App() { return <LanguageProvider><AuthenticatedApp/></LanguageProvider>; }
+export default function App() {
+  if (isLandingPageRoute(window.location)) return <LandingPage/>;
+  return <LanguageProvider><AuthenticatedApp/></LanguageProvider>;
+}
 function AuthenticatedApp() {
   const { t } = useLanguage();
   const [user, setUser] = useState<User | null>(null), [loading, setLoading] = useState(isSupabaseConfigured);
@@ -135,8 +139,10 @@ function AuthenticatedApp() {
   }, []);
   if (loading) return <main className="auth-loading" role="status"><Sparkles/>{t("checking")}</main>;
   const location = window.location;
-  const landingPath = /^\/gioi-thieu\/?$/.test(location.pathname);
-  if (landingPath || (!user && location.pathname === "/" && !location.search && ["","#canvas","#sources","#quiz"].includes(location.hash))) return <LandingPage/>;
+  if (!user && location.pathname === "/" && !location.search
+      && ["", "#canvas", "#sources", "#capture", "#mindmap", "#quiz", "#lab"].includes(location.hash)) {
+    return <LandingPage/>;
+  }
   // Keying by identity prevents account A's boards/history from appearing for account B.
   return <MusicProvider key={user?.id ?? "guest"} owner={user?.id ?? null}><Workspace user={user} authError={error} onClearAuthError={() => setError("")}/></MusicProvider>;
 }
