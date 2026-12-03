@@ -15,6 +15,7 @@ import { isIOSDevice } from "../lib/canvasInput";
 import { useReaderScrollBoundary } from "../hooks/useReaderScrollBoundary";
 import DocumentReaderBar, { type ReaderAction } from "./DocumentReaderBar";
 import { downloadWorkspaceBlob } from "../lib/workspaceFiles";
+import type { CanvasFrameZoomHandler } from "../lib/canvasFrameZoom";
 
 type Source = Pick<UploadedDocument, "name" | "mimeType" | "dataUrl" | "kind"> & Partial<Pick<UploadedDocument, "id">>;
 type ViewerReadyDetail = { sessionId: string; documentId?: string; kind: DocumentKind };
@@ -48,7 +49,7 @@ function getPdfAnchor(scroller: HTMLElement, page: number, x: number, y: number)
     fractionX: (x - shell.left) / shell.width, fractionY: (y - shell.top) / shell.height };
 }
 
-type Props = { source: Source; owner?: string | null; embedded?: boolean; dedicated?: boolean; enableGuide?: boolean; readOnly?: boolean; reader?: { actions: ReaderAction[]; caption?: string }; onClose?: () => void; onReady?: (detail: ViewerReadyDetail) => void };
+type Props = { source: Source; owner?: string | null; embedded?: boolean; dedicated?: boolean; enableGuide?: boolean; readOnly?: boolean; reader?: { actions: ReaderAction[]; caption?: string }; onClose?: () => void; onReady?: (detail: ViewerReadyDetail) => void; onCanvasZoom?: CanvasFrameZoomHandler };
 
 function bytesFromDataUrl(dataUrl: string): Uint8Array {
   const raw = dataUrl.split(",", 2)[1] ?? "";
@@ -127,7 +128,7 @@ function OfficeViewer({ source, onReady }: { source: Source; onReady?: () => voi
   return <div className="office-html" dangerouslySetInnerHTML={{ __html: html || "<p>Đang đọc tài liệu…</p>" }}/>;
 }
 
-export default function DocumentViewer({ source, owner = null, embedded = false, dedicated = false, enableGuide = true, readOnly = false, reader, onClose, onReady }: Props) {
+export default function DocumentViewer({ source, owner = null, embedded = false, dedicated = false, enableGuide = true, readOnly = false, reader, onClose, onReady, onCanvasZoom }: Props) {
   const { t, language } = useLanguage();
   const kind = kindFor(source);
   const viewerSessionId = useMemo(() => typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `viewer-${Date.now()}-${Math.random().toString(36).slice(2)}`, [source.dataUrl, source.id]);
@@ -528,7 +529,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
     zoomPdfAt(factor, rect.left + body.clientWidth / 2, rect.top + body.clientHeight / 2);
   };
   const zoomPdfWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    if (!(event.ctrlKey || event.metaKey) || !pdf) return;
+    if ((onCanvasZoom && !fullscreen) || !(event.ctrlKey || event.metaKey) || !pdf) return;
     event.preventDefault();
     zoomPdfAt(Math.exp(-event.deltaY * .0015), event.clientX, event.clientY);
   };
@@ -766,13 +767,15 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
           {!loading && !error && pageCount > 0 && <footer className="document-reader-footer">{pager}</footer>}
         </div>
       ) : kind === "docx" ? <DocxViewer dataUrl={source.dataUrl} onReady={markReady}/>
-        : kind === "html" ? <StoredHtmlViewer source={source} owner={owner} onReady={markReady}/>
+        : kind === "html" ? <StoredHtmlViewer source={source} owner={owner} onReady={markReady} onCanvasZoom={onCanvasZoom} canvasZoomActive={!fullscreen}/>
         : <OfficeViewer source={source} onReady={markReady} />}
     </section>
   );
 }
 
-function StoredHtmlViewer({ source, onReady, owner }: { source: Source; onReady: () => void; owner: string | null }) {
+function StoredHtmlViewer({ source, onReady, owner, onCanvasZoom, canvasZoomActive }: {
+  source: Source; onReady: () => void; owner: string | null; onCanvasZoom?: CanvasFrameZoomHandler; canvasZoomActive: boolean;
+}) {
   const content = useMemo(() => { try { return { html: textFromDataUrl(source.dataUrl), error: "" }; } catch { return { html: "", error: "Không đọc được nội dung HTML. Hãy nhập lại file UTF-8." }; } }, [source.dataUrl]);
-  return content.error ? <p role="alert" className="form-error">{content.error}</p> : <HtmlDocumentViewer controls={false} html={content.html} title={source.name} owner={owner} onReady={onReady}/>;
+  return content.error ? <p role="alert" className="form-error">{content.error}</p> : <HtmlDocumentViewer controls={false} html={content.html} title={source.name} owner={owner} onReady={onReady} onCanvasZoom={onCanvasZoom} canvasZoomActive={canvasZoomActive}/>;
 }

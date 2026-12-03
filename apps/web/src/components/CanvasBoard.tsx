@@ -21,7 +21,8 @@ import { copyCanvasSelection, hasCanvasClipboard, readCanvasSelection, readClipb
 import { getDocumentSource } from "../lib/supabase";
 import { selectionRevision, type SelectionAiResult } from "../lib/api";
 import Dialog from "./Dialog";
-import { autoPanViewportDelta, panViewport, readWheelDelta, wheelPanDelta, zoomViewportAtFactor, zoomViewportAtPoint } from "../lib/canvasViewport";
+import { type CanvasViewport, autoPanViewportDelta, panViewport, readWheelDelta, wheelPanDelta, zoomViewportAtFactor, zoomViewportAtPoint } from "../lib/canvasViewport";
+import { canvasFrameClientPoint, listenCanvasPinch, type CanvasFrameZoom } from "../lib/canvasFrameZoom";
 import type { ToolbarPosition } from "../lib/editorPreferences";
 import { CANVAS_TOOL_IDS } from "../lib/toolbarPreferences";
 import { DEFAULT_CANVAS_TOUCH_SETTINGS, isIOSDevice, pinchScale, readCanvasTouchSettings, saveCanvasTouchSettings, type CanvasInputMode } from "../lib/canvasInput";
@@ -1370,39 +1371,58 @@ export default function CanvasBoard({ embeddedDemo = false, roomMode = false, pa
     window.addEventListener("keydown", keydown); window.addEventListener("keyup", keyup); window.addEventListener("blur", blur);
     return () => { window.removeEventListener("keydown", keydown); window.removeEventListener("keyup", keyup); window.removeEventListener("blur", blur); };
   });
+  const queueWheelViewport = (update: (viewport: CanvasViewport) => CanvasViewport) => {
+    const source = boardRef.current;
+    const viewport = wheelPending.current?.viewport ?? source.viewport;
+    const next = update(viewport);
+    if (next === viewport) return;
+    wheelPending.current = { ...source, viewport:next };
+    scheduleWheelPreview();
+    scheduleWheelCommit();
+  };
+  const zoomCanvasAt = (clientX: number, clientY: number, zoom: {deltaY: number} | {factor: number}) => {
+    const rect = frame.current?.getBoundingClientRect();
+    if (!rect || editRef.current || gesture.current || pinch.current) return;
+    const anchor = {x:clientX - rect.left, y:clientY - rect.top};
+    queueWheelViewport(viewport => "factor" in zoom
+      ? zoomViewportAtFactor(viewport, zoom.factor, anchor)
+      : zoomViewportAtPoint(viewport, zoom.deltaY, anchor));
+  };
+  const zoomFromDocument = (iframe: HTMLIFrameElement, zoom: CanvasFrameZoom, rotation: number) => {
+    if (!frame.current?.contains(iframe) || iframe.closest(".document-viewer.is-fullscreen")) return;
+    const point = canvasFrameClientPoint(iframe, zoom, rotation);
+    zoomCanvasAt(point.x, point.y, zoom.kind === "pinch" ? zoom : {deltaY:readWheelDelta(zoom).y});
+  };
   useEffect(() => {
-    // Listen on the whole editor frame so diagonal trackpad gestures remain
-    // available even when the pointer is over an SVG foreignObject.
-    const el = frame.current; if (!el) return;
-    const wheel = (e: WheelEvent) => {
-      const zoomGesture = e.ctrlKey || e.metaKey;
-      if (embeddedDemo && !isFullscreen && !zoomGesture) return;
-      if (paperSurface && !zoomGesture) return;
-      if (editRef.current || gesture.current || pinch.current) { if (zoomGesture) e.preventDefault(); return; }
-      const target = e.target instanceof Element ? e.target : null;
-      const controlTarget = target?.closest(".drawing-toolbar, .drawing-size-control, .mobile-quick-actions, .canvas-navigator, .zoom-control, .inspector-toggle, .canvas-fullscreen-toggle, .canvas-media video, .canvas-media audio");
-      if (controlTarget && !zoomGesture) return;
-      // A regular wheel over an embedded document/media belongs to that
-      // viewer. Ctrl/⌘+wheel is intentionally handled by the canvas, however,
-      // so the browser never zooms the entire page while the pointer is here.
-      if (!zoomGesture && target?.closest(".canvas-embed-body")) return;
-      const normalized = readWheelDelta(e);
-      if (normalized.x === 0 && normalized.y === 0) return;
+    const el = frame.current;
+    if (!el) return;
+    const ownsZoom = (e: Event) => !(e.target instanceof Element && e.target.closest(".document-viewer.is-fullscreen"));
+    // Capture zoom before embedded media or reader handlers can process it.
+    const captureZoom = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !ownsZoom(e)) return;
       e.preventDefault();
-      const source = boardRef.current;
-      const currentViewport = wheelPending.current?.viewport ?? source.viewport;
-      const rect = el.getBoundingClientRect();
-      const anchor = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-      const pan = wheelPanDelta(normalized, e.altKey);
-      const viewport = zoomGesture
-        ? zoomViewportAtPoint(currentViewport, normalized.y, anchor)
-        : panViewport(currentViewport, -pan.x, -pan.y);
-      wheelPending.current = { ...source, viewport };
-      scheduleWheelPreview();
-      scheduleWheelCommit();
+      e.stopPropagation();
+      zoomCanvasAt(e.clientX, e.clientY, {deltaY:readWheelDelta(e).y});
     };
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => { el.removeEventListener("wheel", wheel); commitWheelViewport(); };
+    const removePinch = listenCanvasPinch(el, ownsZoom, (factor, x, y) => zoomCanvasAt(x, y, {factor}));
+    const pan = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || (embeddedDemo && !isFullscreen) || paperSurface || editRef.current || gesture.current || pinch.current) return;
+      const target = e.target instanceof Element ? e.target : null;
+      // Regular scrolling over a document, media or a toolbar stays there.
+      if (target?.closest(".canvas-embed-body, .drawing-toolbar, .drawing-size-control, .mobile-quick-actions, .canvas-navigator, .zoom-control, .inspector-toggle, .canvas-fullscreen-toggle, .canvas-media video, .canvas-media audio")) return;
+      const movement = wheelPanDelta(readWheelDelta(e), e.altKey);
+      if (movement.x === 0 && movement.y === 0) return;
+      e.preventDefault();
+      queueWheelViewport(viewport => panViewport(viewport, -movement.x, -movement.y));
+    };
+    el.addEventListener("wheel", captureZoom, {capture:true, passive:false});
+    el.addEventListener("wheel", pan, {passive:false});
+    return () => {
+      el.removeEventListener("wheel", captureZoom, true);
+      el.removeEventListener("wheel", pan);
+      removePinch();
+      commitWheelViewport();
+    };
   }, [!!paperSurface, embeddedDemo, isFullscreen]);
 
   const editBounds = editing ? elementBounds(b, editing.selection) : null;
@@ -1665,7 +1685,7 @@ export default function CanvasBoard({ embeddedDemo = false, roomMode = false, pa
                 <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} className={`canvas-embed ${embed.kind}`} aria-label={`${t("embed")}: ${embed.title || embed.url}`}>
                   <div className="canvas-embed-header" onPointerDown={selectEmbed}><Globe2 size={14}/><span title={embed.url}>{embed.title || (embed.kind === "youtube" ? t("youtube") : embed.kind === "video" ? t("video") : t("webPage"))}</span></div>
                   <div className="canvas-embed-body" onPointerDown={allowCanvasPointer}>
-                    {embed.kind === "document" ? documentUrlFor(embed) ? <DocumentViewer embedded owner={libraryDocumentFor(embed)?.owner ?? null} source={{ dataUrl: documentUrlFor(embed), name: embed.fileName || embed.title || "Tài liệu", mimeType: libraryDocumentFor(embed)?.mimeType || embed.mimeType || "application/octet-stream", kind: documentKindForEmbed(embed) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : embed.kind === "video" ? <video src={embed.url} controls playsInline preload="metadata" aria-label={embed.title || embed.url}/> : <iframe src={embed.url} title={embed.title || embed.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
+                    {embed.kind === "document" ? documentUrlFor(embed) ? <DocumentViewer embedded onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, embed.rotation ?? 0)} owner={libraryDocumentFor(embed)?.owner ?? null} source={{ dataUrl: documentUrlFor(embed), name: embed.fileName || embed.title || "Tài liệu", mimeType: libraryDocumentFor(embed)?.mimeType || embed.mimeType || "application/octet-stream", kind: documentKindForEmbed(embed) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : embed.kind === "video" ? <video src={embed.url} controls playsInline preload="metadata" aria-label={embed.title || embed.url}/> : <iframe src={embed.url} title={embed.title || embed.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
                   </div>
                 </div>
               </foreignObject>}
@@ -1765,7 +1785,7 @@ export default function CanvasBoard({ embeddedDemo = false, roomMode = false, pa
             {item.source === "media" && "src" in element ? renderCanvasMedia(element, iosMediaSources[element.id] ?? element.src) : "url" in element ? <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} className={`canvas-embed ${element.kind}`} aria-label={`${t("embed")}: ${element.title || element.url}`}>
               <div className="canvas-embed-header" onPointerDown={event => selectIOSOverlayElement(event, selection)}><Globe2 size={14}/><span title={element.url}>{element.title || (element.kind === "youtube" ? t("youtube") : element.kind === "video" ? t("video") : t("webPage"))}</span></div>
               <div className="canvas-embed-body" onPointerDown={event => event.stopPropagation()}>
-                {element.kind === "document" ? documentUrlFor(element) ? <DocumentViewer embedded owner={libraryDocumentFor(element)?.owner ?? null} source={{ dataUrl: documentUrlFor(element), name: element.fileName || element.title || "Tài liệu", mimeType: libraryDocumentFor(element)?.mimeType || element.mimeType || "application/octet-stream", kind: documentKindForEmbed(element) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : element.kind === "video" ? <video src={element.url} controls playsInline preload="metadata" aria-label={element.title || element.url}/> : <iframe src={element.url} title={element.title || element.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
+                {element.kind === "document" ? documentUrlFor(element) ? <DocumentViewer embedded onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, element.rotation ?? 0)} owner={libraryDocumentFor(element)?.owner ?? null} source={{ dataUrl: documentUrlFor(element), name: element.fileName || element.title || "Tài liệu", mimeType: libraryDocumentFor(element)?.mimeType || element.mimeType || "application/octet-stream", kind: documentKindForEmbed(element) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : element.kind === "video" ? <video src={element.url} controls playsInline preload="metadata" aria-label={element.title || element.url}/> : <iframe src={element.url} title={element.title || element.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
               </div>
             </div> : null}
           </div>;

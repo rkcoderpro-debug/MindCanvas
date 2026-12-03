@@ -1,0 +1,67 @@
+{
+  "version": "6.8.47",
+  "baseVersion": "6.8.46",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.47.md",
+      "bytes": 398,
+      "sha256": "b9535a4f0a9820b13cd69cb7a27aab22f483ff7f994dbb57c1d702d2724f6f45"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "6ca1efaabe2cd986274a028b33b1f56cae5dffdb0e8e8306ae3a8aa843f5f794"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "af63417ad2016e4862ca27b1946ee6dfcb1a5700e32cfdd3d6446b32b1d127cf"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 170245,
+      "sha256": "8c47e5f2210636b5804e1e3d72cb5f67f50f3c1d3500fc7ac2cbcbf8eeeaa9a6"
+    },
+    {
+      "path": "apps/web/src/components/CanvasBoard.test.tsx",
+      "bytes": 65417,
+      "sha256": "4daf2fa8c22af801339230b6cdf8a96a5eccc3023979d362f90aeb9f08a5ba21"
+    },
+    {
+      "path": "apps/web/src/components/CanvasBoard.tsx",
+      "bytes": 176475,
+      "sha256": "43164ed68c912782f2d545bf190234a4ea80b81148bea2a2ecbbe38e07bb2cb8"
+    },
+    {
+      "path": "apps/web/src/components/DocumentViewer.tsx",
+      "bytes": 47376,
+      "sha256": "cd3acf64530be4d956c6a27dd0df689507137feb4ac42e34d198377d48f7cd6b"
+    },
+    {
+      "path": "apps/web/src/components/HtmlDocumentViewer.tsx",
+      "bytes": 6761,
+      "sha256": "5838ba631b956240906f0d53be427a6a1963697a9c0596f44c7b91180e921c94"
+    },
+    {
+      "path": "apps/web/src/lib/canvasFrameZoom.ts",
+      "bytes": 4929,
+      "sha256": "1619128ba47c375ee731a3fa343870fede4b5dad4113ff57f5f2a0e216baf0c9"
+    },
+    {
+      "path": "apps/web/src/lib/htmlDocument.ts",
+      "bytes": 3595,
+      "sha256": "a1f7280a359ad26e2894f2f4ae8b07fe74673220aae46ac8f3dc7f206674cd72"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "ff5ea914d787263df5b2f97370f3bf225a3f07ab08ee1b59465602a2ce64917c"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "bb5cf0b7c47b976224be126451a1dfdcfbe210a281c8cd163d07e775c3d0bbae"
+    }
+  ]
+}

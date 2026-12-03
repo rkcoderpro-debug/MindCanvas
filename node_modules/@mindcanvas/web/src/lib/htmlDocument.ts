@@ -1,3 +1,5 @@
+import { canvasFrameZoomScript } from "./canvasFrameZoom";
+
 export const MAX_HTML_BYTES = 1500000;
 
 // The iframe is opaque to the parent. Its viewport needs its own scroll boundary.
@@ -15,7 +17,7 @@ export function htmlDocumentWarnings(html: string): string[] {
   return warnings;
 }
 /** Deliberately no same-origin, popups, forms or top-navigation permission on the iframe. */
-export function htmlSandboxDocument(value: string): string {
+export function htmlSandboxDocument(value: string, canvasZoomToken?: string): string {
   const parsed = new DOMParser().parseFromString(value, "text/html");
   parsed.querySelectorAll("base,meta[http-equiv],iframe,object,embed,script[src],link").forEach(node => node.remove());
   parsed.querySelectorAll("form").forEach(node => node.replaceWith(...node.childNodes));
@@ -33,6 +35,11 @@ export function htmlSandboxDocument(value: string): string {
   const scrollBoundary = parsed.createElement("style");
   scrollBoundary.textContent = readerFrameScrollCss;
   parsed.head.append(scrollBoundary);
+  if (canvasZoomToken) {
+    const zoomBridge = parsed.createElement("script");
+    zoomBridge.textContent = canvasFrameZoomScript(canvasZoomToken);
+    policy.after(zoomBridge);
+  }
   return `<!doctype html>\n${parsed.documentElement.outerHTML}`;
 }
 export function textFromDataUrl(value: string): string {

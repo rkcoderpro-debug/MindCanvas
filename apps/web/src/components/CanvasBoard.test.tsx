@@ -445,6 +445,30 @@ describe("Canvas interactions", () => {
       expect(current.viewport.y).toBeLessThan(0);
     } finally { vi.useRealTimers(); }
   });
+  it("captures Safari scale changes on the canvas and uses the hovered point when coordinates are absent", async () => {
+    vi.useFakeTimers();
+    try {
+      await act(async () => root.render(<ViewportHarness initial={blankBoard()}/>));
+      const svg = host.querySelector("svg.canvas-svg")!;
+      const gesture = (target: EventTarget, type: string, scale: number) => {
+        const event = new Event(type, {bubbles:true, cancelable:true});
+        Object.defineProperty(event, "scale", {value:scale});
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      await act(async () => {
+        svg.dispatchEvent(new MouseEvent("mousemove", {bubbles:true, clientX:120, clientY:90}));
+        expect(gesture(svg, "gesturestart", 1)).toBe(true);
+        expect(gesture(svg, "gesturechange", 1.2)).toBe(true);
+        expect(gesture(svg, "gesturechange", 1.5)).toBe(true);
+        expect(gesture(svg, "gestureend", 1.5)).toBe(true);
+        expect(gesture(document.body, "gesturestart", 1)).toBe(false);
+        vi.advanceTimersByTime(140);
+      });
+      expect(navigateCommit).toHaveBeenCalledTimes(1);
+      expect(current.viewport).toEqual({x:-60, y:-45, scale:1.5});
+    } finally { vi.useRealTimers(); }
+  });
   it("zooms around the first XP-Pen point while Ctrl is held", async () => {
     await act(async () => root.render(<Harness initial={blankBoard()}/>));
     const svg = host.querySelector("svg.canvas-svg")!;

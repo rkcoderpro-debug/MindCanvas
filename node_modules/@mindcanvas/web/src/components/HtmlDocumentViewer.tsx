@@ -1,21 +1,46 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { htmlDocumentWarnings, htmlSandboxDocument, validateHtmlDocument } from "../lib/htmlDocument";
 import { useLanguage } from "../lib/i18n";
 import { learningHubRevision, readLearningHub } from "../lib/learningHub";
 import { loadHubProgress, saveHubProgressEvent } from "../lib/learningHubProgress";
 import { emptyHubProgress, renderLearningHub } from "../../../../packages/shared/src/learningHub.js";
+import { readCanvasFrameZoom, type CanvasFrameZoomHandler } from "../lib/canvasFrameZoom";
 
-export default function HtmlDocumentViewer({ html, title, owner = null, onReady, controls = true }: { html: string; title: string; owner?: string | null; onReady?: () => void; controls?: boolean }) {
+export default function HtmlDocumentViewer({ html, title, owner = null, onReady, controls = true, onCanvasZoom, canvasZoomActive = true }: {
+  html: string; title: string; owner?: string | null; onReady?: () => void; controls?: boolean;
+  onCanvasZoom?: CanvasFrameZoomHandler; canvasZoomActive?: boolean;
+}) {
   const { language } = useLanguage();
   const root = useRef<HTMLDivElement>(null), [expanded, setExpanded] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const id = useId();
+  const canvasZoomToken = onCanvasZoom ? id : undefined;
+  const canvasZoom = useRef(onCanvasZoom);
+  canvasZoom.current = onCanvasZoom;
+  const syncCanvasZoomMode = () => {
+    if (canvasZoomToken) frame.current?.contentWindow?.postMessage({
+      type:"mindcanvas-frame-zoom-mode", token:canvasZoomToken, active:canvasZoomActive,
+    }, "*");
+  };
+  useEffect(() => {
+    if (!canvasZoomToken) return;
+    const relayZoom = (event: MessageEvent) => {
+      const iframe = frame.current;
+      if (!iframe || !canvasZoomActive) return;
+      const zoom = readCanvasFrameZoom(event, iframe, canvasZoomToken);
+      if (zoom) canvasZoom.current?.(iframe, zoom);
+    };
+    syncCanvasZoomMode();
+    window.addEventListener("message", relayZoom);
+    return () => window.removeEventListener("message", relayZoom);
+  }, [canvasZoomToken, canvasZoomActive]);
   const [ready, setReady] = useState<{ html: string; owner: string | null; src: string; error: string } | null>(null);
   const [storageError, setStorageError] = useState("");
   const prepared = useMemo(() => {
     try {
       const valid = validateHtmlDocument(html);
-      const src = htmlSandboxDocument(valid);
+      const src = htmlSandboxDocument(valid, canvasZoomToken);
       const warnings = htmlDocumentWarnings(valid);
       try {
         return { src, hub: readLearningHub(valid), warnings, hubFallback: false, error: "" };
@@ -26,7 +51,7 @@ export default function HtmlDocumentViewer({ html, title, owner = null, onReady,
     } catch (cause) {
       return { src: "", hub: null, warnings: [], hubFallback: false, error: (cause as Error).message };
     }
-  }, [html]);
+  }, [html, canvasZoomToken]);
   useEffect(() => {
     let alive = true; setStorageError("");
     const hub = prepared.hub;
@@ -47,11 +72,11 @@ export default function HtmlDocumentViewer({ html, title, owner = null, onReady,
           void saveHubProgressEvent(owner, revision, hub, value).catch(() => { if (alive) setStorageError("Chưa lưu được tiến độ. Giữ tab này để tiếp tục lượt học hiện tại."); });
         };
         window.addEventListener("message", receive); remove = () => window.removeEventListener("message", receive);
-        setReady({ html, owner, src: htmlSandboxDocument(renderLearningHub(hub, { token, progress })), error: "" });
+        setReady({ html, owner, src: htmlSandboxDocument(renderLearningHub(hub, { token, progress }), canvasZoomToken), error: "" });
       } catch (cause) { if (alive) setReady({ html, owner, src: "", error: (cause as Error).message }); }
     })();
     return () => { alive = false; remove(); };
-  }, [prepared, html, owner]);
+  }, [prepared, html, owner, canvasZoomToken]);
   if (prepared.error) return <p className="form-error" role="alert">{prepared.error}</p>;
   const current = ready?.html === html && ready.owner === owner ? ready : null;
   if (!current) return <p role="status">{language === "vi" ? "Đang mở tài liệu HTML." : "Opening HTML document."}</p>;
@@ -76,7 +101,7 @@ export default function HtmlDocumentViewer({ html, title, owner = null, onReady,
         : "Showing the original HTML because the Learning Hub data in this file is invalid."}</p>}
       {prepared.warnings.map(warning => <p className="field-hint" key={warning}>{warning}</p>)}
       <iframe ref={frame} title={title} sandbox="allow-scripts" referrerPolicy="no-referrer"
-        srcDoc={current.src} onLoad={onReady}/>
+        srcDoc={current.src} onLoad={() => { syncCanvasZoomMode(); onReady?.(); }}/>
     </div>
   );
 }

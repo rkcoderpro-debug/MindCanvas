@@ -371,6 +371,60 @@ async function runChromium() {
       assert.fail(label + ": " + dimensions.join("/") + " " + JSON.stringify(outside));
     };
 
+    if (process.argv.includes("--canvas-zoom-only")) {
+      await resize(1366, 900, false);
+      await open("/?view=intro", ".landing-board-editor .canvas-svg");
+      const viewportScale = `Number(document.querySelector('[data-canvas-viewport]').getAttribute('transform').match(/scale\\(([^)]+)/)[1])`;
+      const pageScale = "[devicePixelRatio, visualViewport.scale, innerWidth]";
+      const zoom = async (selector, deltaY, modifier = 2) => {
+        const hit = await evaluate(`(() => {
+          const target = ${dom(selector)};
+          const rect = target.getBoundingClientRect();
+          for (const ratio of [.5,.3,.7,.12,.88]) {
+            const x = rect.left + rect.width / 2, y = rect.top + rect.height * ratio;
+            if (target.contains(document.elementFromPoint(x,y))) return {x,y,hit:true};
+          }
+          const covering = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          return {rect:rect.toJSON(),covering:covering?.outerHTML.slice(0,180)};
+        })()`);
+        assert(hit?.hit, "Wheel target must be under pointer: " + selector + " " + JSON.stringify(hit));
+        const expectedScale = await evaluate(viewportScale);
+        const browserScale = await evaluate(pageScale);
+        await page("Input.dispatchMouseEvent", {type:"mouseWheel",x:hit.x,y:hit.y,deltaX:0,deltaY,modifiers:modifier});
+        await wait(`${viewportScale} ${deltaY < 0 ? ">" : "<"} ${expectedScale}`, "Canvas zooms over " + selector);
+        await delay(180);
+        assert.deepEqual(await evaluate(pageScale), browserScale, "The browser page scale is unchanged");
+      };
+      const html = '[data-element="intro-lesson"] iframe';
+      await wait(`!!${dom(html)}?.getClientRects().length`, "HTML preview");
+      await zoom(html, -80);
+      await zoom(html, 80);
+      const image = '[data-element="intro-graph"] img';
+      await zoom(image, -70);
+      await zoom(image, 70, 4);
+      const pdf = await samplePdf();
+      await evaluate(`(() => {
+        const input = document.querySelector('.landing-board-editor .media-file-input');
+        const transfer = new DataTransfer();
+        const bytes = Uint8Array.from(atob(${JSON.stringify(pdf.split(",")[1])}), char => char.charCodeAt(0));
+        transfer.items.add(new File([bytes],"zoom.pdf",{type:"application/pdf"}));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change",{bubbles:true}));
+      })()`);
+      await wait("!!document.querySelector('.landing-board-editor .document-pdf-body [data-pdf-page]')", "PDF rendered");
+      const pdfBody = ".landing-board-editor .document-pdf-body";
+      const pdfZoom = () => evaluate(`document.querySelector('${pdfBody} [data-pdf-page]').style.width`);
+      const pdfWidth = await pdfZoom();
+      await zoom(pdfBody, -80);
+      await zoom(pdfBody, 80);
+      assert.equal(await pdfZoom(), pdfWidth, "The embedded PDF zoom is unchanged");
+      const body = await evaluate(`(() => { const rect = ${dom(pdfBody)}.getBoundingClientRect(); return {x:rect.left + rect.width / 2,y:rect.top + rect.height / 2}; })()`);
+      await page("Input.dispatchMouseEvent", {type:"mouseWheel",...body,deltaX:0,deltaY:190});
+      await wait(`document.querySelector('${pdfBody}').scrollTop > 0`, "Ordinary wheel scrolls the PDF itself");
+      console.log("Canvas wheel zoom over sandboxed HTML, image and PDF passed. Browser and PDF scale stayed unchanged.");
+      return;
+    }
+
     if (process.argv.includes("--landing-only")) {
       await resize(1366, 900, false);
       await open("/?view=intro", ".landing-board-editor .canvas-svg");
