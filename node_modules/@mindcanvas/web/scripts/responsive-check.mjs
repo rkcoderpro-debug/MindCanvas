@@ -449,18 +449,28 @@ async function runChromium() {
       await resize(1366, 900, false);
       await open("/?view=intro", ".intro-masthead h1");
       assert.equal(await evaluate("getComputedStyle(document.querySelector('.mc-intro')).backgroundColor"), "rgb(255, 255, 255)");
+      await wait("getComputedStyle(document.querySelector('.intro-hero-line:nth-child(2) > span')).color === 'rgb(17, 17, 17)'", "Pure white uses black hero text");
+      assert.equal(await evaluate("!!document.querySelector('.intro-music-slot .music-island')"),false);
+      const assertHeroActions = async () => {
+        assert(await evaluate("document.querySelector('.intro-theme-toggle').getBoundingClientRect().top >= document.querySelector('.intro-jump').getBoundingClientRect().bottom"), "Theme and canvas actions do not overlap");
+      };
+      await assertHeroActions();
       const themeButton = await evaluate("document.querySelector('.intro-theme-toggle').getBoundingClientRect().toJSON()");
       await page("Input.dispatchMouseEvent", {type:"mouseMoved",x:themeButton.x+20,y:themeButton.y+12});
-      assert.equal(await evaluate("!!document.querySelector('.intro-theme-picker')"),false);
+      assert.equal(await evaluate("!!document.querySelector('.intro-theme-picker[data-open=true]')"),false);
       await click(".intro-theme-toggle");
-      await wait("!!document.querySelector('.intro-theme-picker')", "Theme picker opens on click");
-      const option = await evaluate("document.querySelectorAll('.intro-theme-tile')[1].getBoundingClientRect().toJSON()");
+      await wait("!!document.querySelector('.intro-theme-picker[data-open=true]')", "Theme picker opens on click");
+      assert.equal(await evaluate("document.querySelectorAll('.intro-theme-tile').length"),2);
+      const option = await evaluate("document.querySelector('[data-theme-option=black]').getBoundingClientRect().toJSON()");
       await page("Input.dispatchMouseEvent", {type:"mouseMoved",x:option.x+20,y:option.y+12});
-      await wait("document.querySelector('.mc-intro').dataset.introTheme === 'ocean'", "Theme previews on hover");
+      await wait("document.querySelector('.mc-intro').dataset.introTheme === 'black'", "Black previews on hover");
       await page("Input.dispatchMouseEvent", {type:"mouseMoved",x:6,y:65});
       await wait("document.querySelector('.mc-intro').dataset.introTheme === 'pure'", "Theme restores after hover");
-      await click(".intro-theme-tile:nth-child(2)");
-      await wait("document.querySelector('.mc-intro').dataset.introTheme === 'ocean' && !document.querySelector('.intro-theme-picker')", "Theme commit");
+      await click(".intro-theme-more");
+      await wait("!!document.querySelector('[data-theme-option=ocean]')", "Workspace palettes are available");
+      await click("[data-theme-option=black]");
+      await wait("document.querySelector('.mc-intro').dataset.introTheme === 'black' && !document.querySelector('.intro-theme-picker[data-open=true]')", "Theme commit");
+      await wait("getComputedStyle(document.querySelector('.mc-intro')).backgroundColor === 'rgb(13, 13, 13)' && getComputedStyle(document.querySelector('.intro-hero-line:nth-child(2) > span')).color === 'rgb(245, 245, 245)'", "Black theme resolves to neutral colors");
       await evaluate("document.querySelector('#canvas').scrollIntoView()");
       await wait("!!document.querySelector('.landing-board-editor .canvas-svg')", "Canvas loaded", 8000);
       await wait("document.querySelectorAll('.landing-board-editor .document-viewer').length >= 2", "Two sample documents");
@@ -495,6 +505,8 @@ async function runChromium() {
       await tap(".landing-study-tabs", "Flashcard");
       await tap(".landing-study-tabs", "Quiz");
       await wait("!!document.querySelector('.landing-quiz .quiz-options button:nth-child(2)[aria-pressed=true]')", "Answer survives tab change");
+      await click(".landing-quiz .intro-quiz-check");
+      await wait("!!document.querySelector('.landing-quiz .quiz-feedback :is(p,details)')", "Inline explanation after checking");
       await click(".landing-quiz .quiz-early-submit");
       await wait("!!document.querySelector('.landing-quiz .quiz-answer-review')", "Results and explanations");
       await evaluate("document.querySelector('#lab').scrollIntoView()");
@@ -524,6 +536,7 @@ async function runChromium() {
       assert(changed, "Lab slider changes the graph and frequency");
       await evaluate("document.querySelector('#takenote').scrollIntoView()");
       await wait("!!document.querySelector('#takenote .intro-text-button')", "Takenote demo");
+      await wait("!!document.querySelector('#takenote .intro-caret') || document.querySelector('#takenote textarea').value.length > 6", "Prompt starts typing on-screen");
       await click("#takenote .intro-text-button");
       await click("#takenote .landing-cta");
       await wait("!!document.querySelector('dialog[open] iframe')", "Takenote opens in the viewer");
@@ -548,8 +561,9 @@ async function runChromium() {
       await tap(".intro-file-filters", "XLSX");
       await wait("document.querySelectorAll('.intro-file-list button').length === 1 && document.querySelector('.intro-file-list').textContent.includes('Ôn tập › Lịch học')", "Filter and nested folder address");
       await click(".intro-file-list button");
-      await wait("!!document.querySelector('dialog[open] .document-viewer')", "Spreadsheet viewer loads");
-      await click("dialog[open] .dialog-header-actions button");
+      await wait("!!document.querySelector('.intro-file-preview .document-viewer')", "Spreadsheet viewer loads in the desktop side panel");
+      await click('.intro-file-preview button[aria-label="Đóng xem tệp"]');
+      await wait("!document.querySelector('.intro-file-preview') && document.activeElement === document.querySelector('.intro-file-list button')", "Closing the preview returns focus to the file");
       await evaluate("document.querySelector('#music').scrollIntoView()");
       await wait("!!document.querySelector('#music .intro-text-button')", "Music demo");
       await click("#music .intro-text-button");
@@ -571,6 +585,11 @@ async function runChromium() {
       await click(".landing-board-actions .landing-expand", true);
       await wait("!document.querySelector('.landing-board-shell.is-expanded')", "Mobile exit expanded canvas");
       await checkWidth("Landing at phone width");
+      await open("/?view=intro", ".intro-masthead h1");
+      await assertHeroActions();
+      await click(".intro-theme-toggle", true);
+      await click("[data-theme-option=black]", true);
+      await wait("document.querySelector('.mc-intro').dataset.introTheme === 'black'", "Theme commits on a phone with touch");
       console.log("Interactive landing: theme, canvas edits, flashcard, quiz, Lab, Takenote, exam, files, music continuity and mobile canvas passed.");
       return;
     }

@@ -1,11 +1,11 @@
 import { useLearningActive } from "../lib/learningNavigation";
-import { useEffect, useId, useRef, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { Minus, X } from "lucide-react";
 import { observeVisualViewport } from "../lib/visualViewport";
 import { useLanguage } from "../lib/i18n";
 
-export default function Dialog({ title, children, onClose, onMinimize, dismissible = true, workspace = false, className, toolbar, footer, initialFocus, followFocusedField = false }: {
-  title: string; children: ReactNode; onClose: () => void; onMinimize?: () => void; dismissible?: boolean; workspace?: boolean; className?: string; toolbar?: ReactNode; footer?: ReactNode; initialFocus?: RefObject<HTMLElement | null>; followFocusedField?: boolean;
+export default function Dialog({ title, children, onClose, onMinimize, dismissible = true, workspace = false, className, style, toolbar, footer, initialFocus, followFocusedField = false }: {
+  title: string; children: ReactNode; onClose: () => void; onMinimize?: () => void; dismissible?: boolean; workspace?: boolean; className?: string; style?: CSSProperties; toolbar?: ReactNode; footer?: ReactNode; initialFocus?: RefObject<HTMLElement | null>; followFocusedField?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
   const outsidePointer = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -50,7 +50,7 @@ export default function Dialog({ title, children, onClose, onMinimize, dismissib
     const rect = event.currentTarget.getBoundingClientRect();
     return event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom;
   }
-  return <dialog ref={ref} className={`dialog${workspace ? " dialog-workspace" : ""}${className ? ` ${className}` : ""}`} aria-labelledby={id}
+  return <dialog ref={ref} className={`dialog${workspace ? " dialog-workspace" : ""}${className ? ` ${className}` : ""}`} style={style} aria-labelledby={id}
     onCancel={event => { event.preventDefault(); if (dismissible) onClose(); }}
     onPointerDown={event => {
       outsidePointer.current = workspace && dismissible && event.button === 0 && outside(event) ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;

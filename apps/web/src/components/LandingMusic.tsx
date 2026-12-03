@@ -5,19 +5,19 @@ import { useLandingTyping } from "../hooks/useLandingTyping";
 import { rememberLandingPlaylist } from "../lib/landingHandoff";
 import { parseMusicLink } from "../lib/musicStorage";
 
-export default function LandingMusic({ playlist, cover, preview = false, guest = false }: { playlist: string; cover?: string; preview?: boolean; guest?: boolean }) {
-  return <LandingMusicForm key={playlist} playlist={playlist} cover={cover} preview={preview} guest={guest}/>;
+export default function LandingMusic({ playlist, cover, preview = false, guest = false, visible = true }: { playlist: string; cover?: string; preview?: boolean; guest?: boolean; visible?: boolean }) {
+  return <LandingMusicForm key={playlist} playlist={playlist} cover={cover} preview={preview} guest={guest} visible={visible}/>;
 }
-function LandingMusicForm({ playlist, cover, preview, guest }: { playlist: string; cover?: string; preview: boolean; guest: boolean }) {
+function LandingMusicForm({ playlist, cover, preview, guest, visible }: { playlist: string; cover?: string; preview: boolean; guest: boolean; visible: boolean }) {
   const music = useOptionalMusic();
-  const typing = useLandingTyping(playlist, 19, true);
+  const typing = useLandingTyping(playlist, 19, visible, true);
   const [added, setAdded] = useState(false);
   const [error, setError] = useState("");
   const active = music?.activeTrack;
   const parsed = parseMusicLink(typing.value);
   const current = music && added && active && parseMusicLink(active.url ?? "")?.embedUrl === parsed?.embedUrl;
   return <div className="intro-music">
-    <div className="intro-music-art" aria-hidden="true">{cover ? <img src={cover} alt="" loading="lazy"/> : <AudioLines size={64}/>}</div>
+    <div className="intro-music-art" aria-hidden="true" data-playing={!!(current && music?.playing)}>{cover ? <img src={cover} alt="" loading="lazy"/> : <AudioLines size={64}/>}</div>
     <form onSubmit={async event => {
       event.preventDefault();
       if (!music || preview || music.busy) return;
@@ -29,7 +29,7 @@ function LandingMusicForm({ playlist, cover, preview, guest }: { playlist: strin
       if (saved && guest) rememberLandingPlaylist(parsed.url!);
       setAdded(saved);
     }}>
-      <label className="intro-field">Liên kết nhạc hoặc playlist<input {...typing.input} type="url" required placeholder="https://…" inputMode="url" maxLength={1800}/></label>
+      <label className="intro-field"><span>Liên kết nhạc hoặc playlist {typing.typing && <i className="intro-caret" aria-hidden="true"/>}</span><input {...typing.input} type="url" required placeholder="https://…" inputMode="url" maxLength={1800}/></label>
       <div className="intro-studio-actions">
         <button className="intro-text-button" type="button" onClick={typing.fill}><Link2 size={15}/> Dùng link mẫu</button>
         <button className="landing-cta" type="submit" disabled={!music || music.busy || preview || !typing.complete && !parsed}><Play size={16}/> {music?.busy ? "Đang thêm…" : "Thêm và phát"}</button>

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, FileSignature, Music2, Share2, Video } from "lucide-react";
 import { landingExtension, type LandingAssetUrls, type LandingFeature } from "../lib/landingExperience";
 
@@ -13,20 +13,36 @@ const bundled = [
 export default function LandingGallery({ features, urls, navigate }: { features: LandingFeature[]; urls: LandingAssetUrls; navigate?: (path: string) => void }) {
   const track = useRef<HTMLDivElement>(null);
   const rows = features.length ? features : bundled;
+  const [progress, setProgress] = useState(0);
+  const [canScroll, setCanScroll] = useState(false);
+  const sync = () => {
+    const element = track.current;
+    if (!element) return;
+    const max = Math.max(0, element.scrollWidth - element.clientWidth);
+    setCanScroll(max > 1);
+    setProgress(max > 1 ? Math.min(1, Math.max(0, element.scrollLeft / max)) : 0);
+  };
+  useEffect(() => {
+    sync();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
+    if (track.current) observer?.observe(track.current);
+    window.addEventListener("resize", sync);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", sync); };
+  }, [rows.length]);
   const move = (direction: number) => {
     const scroller = track.current;
     if (!scroller) return;
     const amount = scroller.firstElementChild?.getBoundingClientRect().width ?? 270;
     scroller.scrollBy({ left:direction * (amount + 16), behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
-  return <div className="intro-gallery">
-    {rows.length > 1 && <div className="intro-gallery-nav"><button type="button" aria-label="Tính năng trước" onClick={() => move(-1)}><ArrowLeft size={20}/></button><button type="button" aria-label="Tính năng sau" onClick={() => move(1)}><ArrowRight size={20}/></button></div>}
-    <div className="intro-gallery-track" ref={track} tabIndex={0} aria-label="Các tính năng khác" data-few={rows.length < 4}>
+  return <div className="intro-gallery" style={{ "--intro-gallery-progress":progress } as CSSProperties}>
+    {rows.length > 1 && <div className="intro-gallery-nav"><button type="button" aria-label="Tính năng trước" disabled={!canScroll || progress < .01} onClick={() => move(-1)}><ArrowLeft size={20}/></button><button type="button" aria-label="Tính năng sau" disabled={!canScroll || progress > .99} onClick={() => move(1)}><ArrowRight size={20}/></button></div>}
+    <div className="intro-gallery-track" ref={track} tabIndex={0} onScroll={sync} aria-label="Các tính năng khác" data-few={rows.length < 4}>
       {rows.map((item, index) => {
         const asset = "asset" in item ? item.asset : undefined;
         const url = asset ? urls[asset.path] : undefined;
         const Icon = "icon" in item ? item.icon : FileSignature;
-        return <article className="intro-feature" data-variant={index % 4} key={item.id}>
+        return <article className="intro-feature" data-variant={index % 4} key={item.id} style={{ "--intro-card-index":Math.min(index, 5) } as CSSProperties}>
           <div className="intro-feature-media">
             {url && asset ? /^(mp4|webm)$/.test(landingExtension(asset))
               ? <video src={url} aria-label={item.title} controls playsInline preload="none"/>
@@ -44,5 +60,6 @@ export default function LandingGallery({ features, urls, navigate }: { features:
         </article>;
       })}
     </div>
+    {canScroll && <div className="intro-gallery-progress" aria-hidden="true"><i/></div>}
   </div>;
 }

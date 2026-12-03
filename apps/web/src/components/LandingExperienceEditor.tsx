@@ -162,7 +162,7 @@ export default function LandingExperienceEditor({ legacy }: { legacy: ReactNode 
               if (slot === "board") change(value => ({...value,boardFiles:{},boardViews:{}}));
             },slot)}</div>)}
           {section === "hero" && <details><summary>Theme từ Workspace</summary>
-            <p>Trắng tinh luôn có mặt. Bấm chọn theo thứ tự bạn muốn hiển thị. Nếu bỏ chọn hết, trang dùng bộ theme mặc định.</p>
+            <p>Trắng tinh và Đen thuần luôn được ghim đầu bảng. Chọn thứ tự các màu trong mục Thêm màu. Nếu bỏ chọn hết, mục này hiển thị tất cả theme Workspace.</p>
             <div className="intro-admin-themes">{THEME_OPTIONS.map(option => <label key={option.id}>
               <input type="checkbox" checked={content.themes.includes(option.id)} onChange={event => change(value => ({
                 ...value, themes:event.target.checked ? [...value.themes,option.id] : value.themes.filter(id => id !== option.id),

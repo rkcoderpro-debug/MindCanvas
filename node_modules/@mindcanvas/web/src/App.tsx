@@ -9,7 +9,7 @@ import { BackButton, PageChromeProvider, ShellBack } from "./components/PageNavi
 import { enterLearningSpace, LearningVisibility, leaveLearningSpace, learningTabFromUrl, openLearningTool, type HubTab } from "./lib/learningNavigation";
 import { OnlineRoomSessionProvider, OnlineRoomSessionHost, PersonalMusicIsland, ROOM_ROUTE_CHANGED } from "./components/OnlineRoomSession";
 import { onlineRoomUrl } from "./lib/onlineRoomRoutes";
-import { MusicProvider } from "./components/MusicPlayer";
+import { MusicIsland, MusicProvider } from "./components/MusicPlayer";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import type { ProjectFolder } from "./lib/projectStore";
@@ -169,9 +169,9 @@ function AuthenticatedApp() {
   }, []);
   if (loading && !showIntro) return <main className="auth-loading" role="status"><Sparkles/>{t("checking")}</main>;
   return <MusicProvider key={user?.id ?? "guest"} owner={user?.id ?? null}>
-    {showIntro ? <LandingPage navigate={navigate} guest={!loading && !user}/>
+    {showIntro ? <LandingPage navigate={navigate} guest={!loading && !user} musicIsland={<MusicIsland placement="landing"/>}/>
       : <Workspace user={user} authError={error} onClearAuthError={() => setError("")} onMusicIslandSuppression={setIslandSuppressed}/>}
-    <PersonalMusicIsland suppressed={!showIntro && islandSuppressed}/>
+    {!showIntro && <PersonalMusicIsland suppressed={islandSuppressed}/>}
     {!showIntro && user && <LandingMusicTransfer/>}
   </MusicProvider>;
 }

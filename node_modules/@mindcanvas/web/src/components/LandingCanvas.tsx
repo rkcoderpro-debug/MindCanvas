@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { FileText, Layers2, Maximize2, Network, Pencil, Redo2, RotateCcw, Undo2, X } from "lucide-react";
+import { FileText, Layers2, Maximize2, MousePointer2, Network, Pencil, Redo2, RotateCcw, Undo2, X } from "lucide-react";
 import type { BoardState, ToolMode, Viewport } from "@mindcanvas/shared";
 import CanvasBoard from "./CanvasBoard";
 import { canvasContentBounds, fittedViewport } from "../lib/editorCommands";
@@ -16,23 +16,32 @@ const shortcuts = [
 const tools: ToolMode[] = ["select","hand","text","pen","highlighter","eraser","connector"];
 type History = { board: BoardState; past: BoardState[]; future: BoardState[] };
 type RegionBounds = typeof demoRegions[DemoRegion];
-export default function LandingCanvas({ initialBoard, documents, regions }: { initialBoard?: BoardState; documents?: UploadedDocument[]; regions?: Partial<Record<DemoRegion, RegionBounds>> } = {}) {
+const monochrome = {
+  light:{ ink:"#111111", fill:"#E2E2E2", highlighter:"#A6A6A6" },
+  dark:{ ink:"#F5F5F5", fill:"#474747", highlighter:"#ADADAD" },
+};
+export default function LandingCanvas({ initialBoard, documents, regions, initialView, visible = true, neutral, dark }: {
+  initialBoard?: BoardState; documents?: UploadedDocument[]; regions?: Partial<Record<DemoRegion, RegionBounds>>;
+  initialView?: RegionBounds; visible?: boolean; neutral?: boolean; dark?: boolean;
+} = {}) {
   const start = (): History => ({ board:structuredClone(initialBoard ?? makeLandingBoard()), past:[], future:[] });
   const [history, setHistory] = useState(start);
-  const [region, setRegion] = useState<DemoRegion>("canvas");
+  const [region, setRegion] = useState<DemoRegion | "start">(initialView ? "start" : "canvas");
+  const [interacted, setInteracted] = useState(false);
+  const interact = () => { if (!interacted) setInteracted(true); };
   const [expanded, setExpanded] = useState(false);
   const [touch, setTouch] = useState(() => window.matchMedia?.("(pointer: coarse), (max-width: 640px)")?.matches ?? false);
   const shell = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
 
-  const fit = (target: DemoRegion): Viewport => {
+  const fit = (target: DemoRegion | "start"): Viewport => {
     const { width, height } = (surface.current?.querySelector(".editor-frame") ?? surface.current)?.getBoundingClientRect() ?? {width:1000,height:600};
     const complete = initialBoard ? canvasContentBounds(initialBoard) ?? demoRegions.canvas : demoRegions.canvas;
-    const bounds = regions?.[target] ?? (initialBoard ? complete : demoRegions[target]);
+    const bounds = target === "start" ? initialView ?? complete : regions?.[target] ?? (initialBoard ? complete : demoRegions[target]);
     return fittedViewport(bounds, width || 1000, height || 600);
   };
-  const frameTo = (target: DemoRegion) => {
+  const frameTo = (target: DemoRegion | "start") => {
     const viewport = fit(target);
     setRegion(target);
     setHistory(current => ({...current, board:{...current.board, viewport}}));
@@ -44,9 +53,12 @@ export default function LandingCanvas({ initialBoard, documents, regions }: { in
     const fromHash = () => {
       const hash = window.location.hash.slice(1);
       if (hash === "sources" || hash === "capture" || hash === "mindmap") frameTo(hash);
-      else if (!hash || hash === "canvas" || hash === "intro") frameTo("canvas");
     };
-    const frame = requestAnimationFrame(fromHash);
+    const frame = requestAnimationFrame(() => {
+      const hash = window.location.hash.slice(1);
+      if (hash === "sources" || hash === "capture" || hash === "mindmap") fromHash();
+      else frameTo(initialView ? "start" : "canvas");
+    });
     window.addEventListener("hashchange", fromHash);
     return () => {
       cancelAnimationFrame(frame);
@@ -104,7 +116,8 @@ export default function LandingCanvas({ initialBoard, documents, regions }: { in
     setHistory(fresh);
   };
 
-  return <div className="landing-board-placeholder">
+  return <div className="landing-board-placeholder" data-engaged={interacted || expanded}
+    onPointerDownCapture={interact} onWheelCapture={interact} onKeyDownCapture={interact}>
     <div className={`landing-board-shell${expanded ? " is-expanded" : touch ? " is-touch-preview" : ""}`} ref={shell} role={expanded ? "dialog" : undefined} aria-modal={expanded || undefined} aria-label="Canvas dùng thử">
       <div className="landing-board-header">
         <div className="landing-demo-views" role="group" aria-label="Vùng canvas">
@@ -121,14 +134,16 @@ export default function LandingCanvas({ initialBoard, documents, regions }: { in
       </div>
       <div className="landing-board-surface" ref={surface}>
         <div className="landing-board-editor" inert={touch && !expanded}>
-          <CanvasBoard key={history.board.id} embeddedDemo board={history.board} documents={documents} onChange={commit} onViewportChange={viewportChange}
+          <CanvasBoard key={history.board.id} embeddedDemo demoPalette={neutral ? monochrome[dark ? "dark" : "light"] : undefined} board={history.board} documents={documents} onChange={commit} onViewportChange={viewportChange}
             onUndo={undo} onRedo={redo} canUndo={!!history.past.length} canRedo={!!history.future.length}
             onSave={() => {}} isFullscreen={expanded} onToggleFullscreen={expanded ? () => setExpanded(false) : undefined}
             visibleToolIds={tools} showMobileZoomControls/>
         </div>
         {touch && !expanded && <div className="landing-touch-cover"><button type="button" className="landing-cta" onClick={() => setExpanded(true)}><Maximize2 size={16}/> Mở rộng để thao tác</button></div>}
       </div>
-      <p className="landing-board-hint">{shortcuts.find(item => item.id === region)?.hint}</p>
+      <p className="landing-board-hint" data-guide={visible && !interacted && !expanded}>
+        <MousePointer2 size={15} aria-hidden="true"/>{region === "start" ? "Kéo một tài liệu hoặc mở Toàn cảnh để khám phá cả bảng." : shortcuts.find(item => item.id === region)?.hint}
+      </p>
     </div>
   </div>;
 }

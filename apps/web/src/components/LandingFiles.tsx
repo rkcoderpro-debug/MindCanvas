@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { FileText, Folder, Image as ImageIcon, Pencil, Search, X } from "lucide-react";
 import { demoAssetKind, sampleFiles } from "../lib/landingDemoContent";
 import { demoFile, readLandingDocument, type LandingFile, type LandingContent, type LandingAssetUrls } from "../lib/landingExperience";
@@ -16,6 +16,13 @@ const studyRows: FileRow[] = [
 const canRead = (file: FileRow) => /^(PDF|DOCX|PPTX|XLSX|HTML)$/.test(file.kind);
 
 export default function LandingFiles({ content, urls }: { content: LandingContent; urls: LandingAssetUrls }) {
+  const root = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const savedScroll = useRef(0);
+  const previousRows = useRef(new Map<string, number>());
+  const [wide, setWide] = useState(false);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("Tất cả");
   const [folder, setFolder] = useState<string[]>([]);
@@ -30,7 +37,51 @@ export default function LandingFiles({ content, urls }: { content: LandingConten
   const filtered = (folder.length ? here : rows).filter(file => (kind === "Tất cả" || kind === file.kind)
     && file.name.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
   const subfolders = [...new Set(here.flatMap(file => file.folders[folder.length] ? [file.folders[folder.length]] : []))];
-  return <div className="intro-files">
+  const inline = wide && active !== null;
+  const rowKeys = [...subfolders.map(name => "folder:" + name), ...filtered.map(file => file.id)].join("|");
+  useLayoutEffect(() => {
+    const container = root.current;
+    if (!container) return;
+    const size = () => setWide(container.clientWidth >= 870);
+    size();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(size);
+    observer?.observe(container);
+    window.addEventListener("resize", size);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", size); };
+  }, []);
+  useLayoutEffect(() => {
+    const container = list.current;
+    if (!container) return;
+    const nodes = Array.from(container.querySelectorAll<HTMLElement>("[data-file-key]"));
+    const positions = new Map(nodes.map(node => [node.dataset.fileKey!, node.offsetTop]));
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (!reduced && previousRows.current.size) {
+      const top = container.scrollTop - 50;
+      const bottom = container.scrollTop + container.clientHeight + 50;
+      for (const node of nodes) {
+        const id = node.dataset.fileKey!;
+        const next = positions.get(id)!;
+        if (next < top || next > bottom || !node.animate) continue;
+        const old = previousRows.current.get(id);
+        node.getAnimations?.().forEach(animation => animation.cancel());
+        if (old === undefined) node.animate([{ opacity:.3, transform:"translateY(7px)" }, { opacity:1, transform:"none" }], {duration:190,easing:"ease-out"});
+        else if (old !== next) node.animate([{ transform:`translateY(${Math.max(-45, Math.min(45, old - next))}px)` }, { transform:"none" }], {duration:205,easing:"ease-out"});
+      }
+    }
+    previousRows.current = positions;
+  }, [rowKeys, kind, query]);
+  useLayoutEffect(() => { if (inline) previewHeading.current?.focus({preventScroll:true}); }, [inline]);
+  const close = () => {
+    setActive(null);
+    requestAnimationFrame(() => {
+      if (list.current) list.current.scrollTop = savedScroll.current;
+      if (trigger.current?.isConnected) trigger.current.focus({preventScroll:true});
+    });
+  };
+  const previewContent = active && <OpenedFile key={active.id} file={active} content={content} urls={urls} edited={changes[active.id]}
+    onSave={html => setChanges(old => ({...old, [active.id]:html}))}
+    renamed={renamed[active.id]} onRename={name => setRenamed(old => ({...old, [active.id]:name}))}/>;
+  return <div className="intro-files" ref={root}>
     <div className="intro-files-toolbar">
       <div className="intro-files-path"><button type="button" onClick={() => setFolder([])}>Tệp của tôi</button>
         {folder.map((part, index) => <button type="button" key={index} onClick={() => setFolder(folder.slice(0,index + 1))}>› {part}</button>)}</div>
@@ -39,19 +90,29 @@ export default function LandingFiles({ content, urls }: { content: LandingConten
     <div className="intro-file-filters" role="group" aria-label="Lọc tệp theo loại">
       {options.map(option => <button type="button" key={option} aria-pressed={kind === option} onClick={() => setKind(option)}>{option === "image" ? "Ảnh" : option === "audio" ? "Âm thanh" : option === "video" ? "Video" : option}</button>)}
     </div>
-    <div className="intro-file-list">
-      {kind === "Tất cả" && !query.trim() && subfolders.map(part => <button type="button" key={part} className="intro-file-row" onClick={() => setFolder([...folder, part])}><Folder size={21}/><strong>{part}</strong><span>Thư mục</span></button>)}
-      {filtered.map(file => <button type="button" className="intro-file-row" key={file.id} onClick={() => setActive(file)}>
+    <div className="intro-file-workspace" data-inline={inline}>
+    <div className="intro-file-list" ref={list}>
+      {kind === "Tất cả" && !query.trim() && subfolders.map(part => <button type="button" key={part} data-file-key={"folder:" + part} className="intro-file-row" onClick={() => setFolder([...folder, part])}><Folder size={21}/><strong>{part}</strong><span>Thư mục</span></button>)}
+      {filtered.map(file => <button type="button" className="intro-file-row" key={file.id} data-file-key={file.id} aria-expanded={active?.id === file.id}
+        onClick={event => {
+          trigger.current = event.currentTarget; savedScroll.current = list.current?.scrollTop ?? 0; setActive(file);
+        }}>
         {file.kind === "image" ? <ImageIcon size={20}/> : <FileText size={20}/>}
         <span><strong>{file.name}</strong>{file.folders.length > 0 && <small>{file.folders.join(" › ")}</small>}</span>
         <span className="intro-file-kind">{file.kind === "image" ? "Ảnh" : file.kind}</span>
       </button>)}
       {!filtered.length && <p className="intro-note">Chưa có tệp phù hợp.</p>}
     </div>
-    {active && <Dialog workspace className="intro-document-dialog" title={renamed[active.id] ?? active.name} onClose={() => setActive(null)}>
-      <OpenedFile file={active} content={content} urls={urls} edited={changes[active.id]}
-        onSave={html => setChanges(old => ({...old, [active.id]:html}))}
-        renamed={renamed[active.id]} onRename={name => setRenamed(old => ({...old, [active.id]:name}))}/>
+    {inline && active && <aside className="intro-file-preview" aria-label="Xem tệp" onKeyDown={event => {
+      if (event.key === "Escape" && !(event.target as HTMLElement).closest(".document-viewer.is-fullscreen")) close();
+    }}>
+      <div className="intro-file-preview-heading"><h3 tabIndex={-1} ref={previewHeading}>{renamed[active.id] ?? active.name}</h3>
+        <button type="button" className="icon-button" aria-label="Đóng xem tệp" onClick={close}><X size={18}/></button></div>
+      {previewContent}
+    </aside>}
+    </div>
+    {active && !wide && <Dialog workspace className="intro-document-dialog intro-file-dialog" title={renamed[active.id] ?? active.name} onClose={close}>
+      {previewContent}
     </Dialog>}
   </div>;
 }

@@ -14,7 +14,7 @@ const isYouTube = (track: MusicTrack | null) => track?.source === "youtube" || t
 type Music = {
   tracks: MusicTrack[]; current: string | null; playing: boolean; time: number; duration: number; volume: number;
   repeat: 'off' | 'all' | 'one'; shuffle: boolean; hidden: boolean; error: string; busy: boolean;
-  activeTrack: MusicTrack | null; nowPlayingTitle: string;
+  activeTrack: MusicTrack | null; nowPlayingTitle: string; sessionActive: boolean;
   youtubeOpen: boolean; youtubeMinimized: boolean; youtubeVideoVisible: boolean; youtubeNote: string;
   setYoutubeMinimized: (value: boolean) => void; setPlayerSlot: (slot: HTMLDivElement | null) => void;
   linkOpen: boolean; pending: boolean; stop: () => void; play: (id?: string) => void; pause: () => void; next: (direction: number) => void;
@@ -39,6 +39,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [startedTrack, setStartedTrack] = useState<string | null>(null);
   const [time, setTime] = useState(0), [duration, setDuration] = useState(0), [volume, changeVolume] = useState(.65);
   const [repeat, setRepeat] = useState<Music['repeat']>('off'), [shuffle, setShuffle] = useState(false);
   const [hidden, setHidden] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false);
@@ -181,6 +182,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
     if (changed) { dismissYouTube(); dismissLink(); selectTrack(track.id); }
     setError("");
     wantsPlay.current = true;
+    setStartedTrack(track.id);
     setPending(true);
     if (isYouTube(track)) {
       generation.current++;
@@ -233,6 +235,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
   const stop = () => {
     positionChangedHere.current = true;
     pause(); dismissYouTube(); dismissLink();
+    setStartedTrack(null);
     if (audioRef.current && loadedId.current === activeId.current) audioRef.current.currentTime = 0;
     pendingLocalSeek.current = 0;
     setTime(0);
@@ -314,7 +317,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
     try { await musicStore(scope, 'put', next); setTracks(old => old.map(t => t.id === next.id ? next : t)); }
     catch { setError('Không lưu được tên bài hát.'); }
   };
-  const value: Music = { tracks, current, activeTrack, nowPlayingTitle, playing, time, duration, volume, repeat, shuffle, hidden, error, busy,
+  const value: Music = { tracks, current, activeTrack, nowPlayingTitle, sessionActive: current !== null && startedTrack === current, playing, time, duration, volume, repeat, shuffle, hidden, error, busy,
     youtubeOpen, youtubeMinimized, youtubeVideoVisible: Boolean(playerRect), youtubeNote, setPlayerSlot, setYoutubeMinimized, linkOpen, pending, stop, play, pause, next, add, addOnline, remove, rename, setRepeat, setShuffle, setHidden,
     seek: value => {
       if (duration <= 0 || !Number.isFinite(value)) return;
@@ -461,7 +464,7 @@ function PlaybackOptions({ volume = false }: { volume?: boolean }) {
     <label><input type="checkbox" checked={m.shuffle} onChange={e => m.setShuffle(e.target.checked)}/><Shuffle size={16} aria-hidden="true"/>Ngẫu nhiên</label>
   </div>;
 }
-export function MusicIsland({ suppressed = false }: { suppressed?: boolean }) {
+export function MusicIsland({ suppressed = false, placement = "workspace" }: { suppressed?: boolean; placement?: "workspace" | "landing" }) {
   const m = useMusic(), [expanded, setExpanded] = useState(false), [hovered, setHovered] = useState(false), root = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null), details = useId();
   const track = m.activeTrack;
@@ -479,14 +482,15 @@ export function MusicIsland({ suppressed = false }: { suppressed?: boolean }) {
     videoWasVisible.current = m.youtubeVideoVisible;
   }, [m.youtubeVideoVisible]);
   useEffect(() => { if (m.hidden || !track) { setExpanded(false); setHovered(false); } }, [m.hidden, track?.id]);
-  if (!track || m.hidden || suppressed) return null;
+  if (!track || m.hidden || suppressed || (placement === "landing" && !m.sessionActive)) return null;
   const close = () => { setExpanded(false); toggle.current?.focus(); };
-  return <aside ref={root} data-study-island className={`music-island ${expanded ? 'expanded' : hovered ? 'peek' : ''}`} aria-label="Trình phát nhạc"
+  return <aside ref={root} data-study-island data-placement={placement} className={`music-island ${expanded ? 'expanded' : hovered ? 'peek' : ''}`} aria-label="Trình phát nhạc"
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocusCapture={() => setHovered(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHovered(false); }}
     onKeyDown={event => { if (event.key === 'Escape' && expanded) { event.stopPropagation(); close(); } }}>
     <div className="music-island-summary"><button ref={toggle} type="button" className="music-island-open" aria-label={`${expanded ? "Thu gọn điều khiển" : "Mở điều khiển"} ${m.nowPlayingTitle}`} aria-expanded={expanded} aria-controls={expanded ? details : undefined} onClick={() => setExpanded(value => !value)}><Music2 size={15} aria-hidden="true"/><ScrollingTitle title={m.nowPlayingTitle} visible={expanded || hovered}/><Visualizer/><ChevronDown size={14} aria-hidden="true"/></button></div>
     {expanded && <div className="music-island-details" id={details}>
+      {placement === "landing" && <strong className="intro-island-title">{m.nowPlayingTitle}</strong>}
       <div className="music-island-source">{musicSourceLabel(track.source)}{track.isPlaylist ? ' · Danh sách phát' : ''}</div>
       <PlaybackProgress/>
       <Controls/>

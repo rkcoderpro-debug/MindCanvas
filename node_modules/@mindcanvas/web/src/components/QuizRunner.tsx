@@ -17,12 +17,13 @@ type QuizRunnerProps = {
   practiceHint?: boolean;
   examHint?: boolean;
   error?: string;
+  onCheckAnswer?: () => void;
   onPick: (option: number) => void;
   onNavigate: (index: number) => void;
   onSubmit: () => void;
 };
 
-export default function QuizRunner({ questions, answers, index, freeNavigation, feedback, busy, lockAnswer, practiceHint, examHint, error, onPick, onNavigate, onSubmit }: QuizRunnerProps) {
+export default function QuizRunner({ questions, answers, index, freeNavigation, feedback, busy, lockAnswer, practiceHint, examHint, error, onCheckAnswer, onPick, onNavigate, onSubmit }: QuizRunnerProps) {
   const { t } = useLanguage();
   const question = questions[index];
   if (!question) return null;
@@ -54,6 +55,8 @@ export default function QuizRunner({ questions, answers, index, freeNavigation, 
             <span className="quiz-option-content"><FormulaText text={option}/></span>
           </button>;
         })}</div>
+        {onCheckAnswer && !feedback && <button type="button" className="secondary-button intro-quiz-check"
+          disabled={answer == null || busy || lockAnswer} onClick={onCheckAnswer}>Kiểm tra đáp án</button>}
         {feedback && <div className={`quiz-feedback ${correct ? "correct" : "wrong"}`} role="status">
           <strong>{t(correct ? "quizAnswerCorrect" : "quizAnswerIncorrect")}</strong>
           {feedback.explanation && (feedback.explanation.length > 160 || feedback.explanation.includes("\n")

@@ -1,0 +1,137 @@
+{
+  "version": "6.8.49",
+  "baseVersion": "6.8.48",
+  "extractionRoot": "MindCanvas_V6.8.49_changed_files",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.49.md",
+      "bytes": 2862,
+      "sha256": "597957864df8067c5f2046256baa162d055b276e049bb8f5f0a91b975104847a"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "02f79f3688707a491e93ba0a885c4eda20e1bd9384af5fbbe371605fc021331d"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "6630fe98861062d87da1866a4be5341165ccb4527139606af8eead1b341e179f"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 178485,
+      "sha256": "87876899ab3dd22bdf8fdb5ef1711bb6023dd44af6508321d93ad92f815aa333"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "bytes": 80858,
+      "sha256": "842406f385de4ad4e6f129e25cc89ca5b50a5c8be8d2bd9011a09c5c1cb04d27"
+    },
+    {
+      "path": "apps/web/src/components/CanvasBoard.tsx",
+      "bytes": 174706,
+      "sha256": "1c595ba2ec0f4bfa78a4141ef745ea1a1cc21d1b08e119a4de36c207f1745c98"
+    },
+    {
+      "path": "apps/web/src/components/Dialog.tsx",
+      "bytes": 4227,
+      "sha256": "4acb5aa013236bf8edf38a813fdf5e09b36e4cf4b5f43cdcf3ac6bf4ebc850e8"
+    },
+    {
+      "path": "apps/web/src/components/LandingCanvas.tsx",
+      "bytes": 9603,
+      "sha256": "89ad3f280460f20a7c0de0465dc1f6f6a2f1a596716d916cb994540732b9567b"
+    },
+    {
+      "path": "apps/web/src/components/LandingCanvasDemo.tsx",
+      "bytes": 2884,
+      "sha256": "1cc4e655db3a8df50e711e012c4a892599c97e5b544b8a45549e9ad98191384d"
+    },
+    {
+      "path": "apps/web/src/components/LandingExperienceEditor.tsx",
+      "bytes": 18715,
+      "sha256": "d1887350d909cc400208ff1899866643c3dca33c144cf1a83cbb20659fe2f525"
+    },
+    {
+      "path": "apps/web/src/components/LandingFiles.tsx",
+      "bytes": 11690,
+      "sha256": "5dff53d5b9127d04c0fa0e69c22c7474378333fceefdc428f0d4fa510e0d14fd"
+    },
+    {
+      "path": "apps/web/src/components/LandingGallery.tsx",
+      "bytes": 4796,
+      "sha256": "5f85f03f40cbcbfeabbba5924a8467957f6b2c49945fd95b451de89c99922b68"
+    },
+    {
+      "path": "apps/web/src/components/LandingGeneration.tsx",
+      "bytes": 5024,
+      "sha256": "710225c4a21b67fdc53bc1257bcf09d33c04196a61d07faa15cf8785369977a3"
+    },
+    {
+      "path": "apps/web/src/components/LandingHero.tsx",
+      "bytes": 3354,
+      "sha256": "39d20ff35b27faa51b2399950ac35deec7626ec362243c460cdcb8a0a8be5633"
+    },
+    {
+      "path": "apps/web/src/components/LandingLab.tsx",
+      "bytes": 2691,
+      "sha256": "f5ab19ba6e9fd036ad245868dfbfff8750aec979962a3817e854150a1bfb0e5b"
+    },
+    {
+      "path": "apps/web/src/components/LandingMusic.tsx",
+      "bytes": 3498,
+      "sha256": "2b00e5ef593ea6ec1d501738022a10c7f899f37cb2197846d5c0be455e0c0272"
+    },
+    {
+      "path": "apps/web/src/components/LandingPage.tsx",
+      "bytes": 10481,
+      "sha256": "c72c825174a2d3b46a8bfe2a8d6b5c57fc7095dd313db273198d24cbc456d1eb"
+    },
+    {
+      "path": "apps/web/src/components/LandingStudy.tsx",
+      "bytes": 4511,
+      "sha256": "5b3c7d7b9047a4cd559dd89712f35b6a3477878d36f7801ea1621ae638d49966"
+    },
+    {
+      "path": "apps/web/src/components/LandingTheme.tsx",
+      "bytes": 6937,
+      "sha256": "74207f55eca46e264c309c96d801553fff2263da1bcc90e8c95e106e6555be1d"
+    },
+    {
+      "path": "apps/web/src/components/MusicPlayer.tsx",
+      "bytes": 40322,
+      "sha256": "f86b1446291a1320189bf1d0b75b4ac7376e98584ce47152af6b4c42384eec23"
+    },
+    {
+      "path": "apps/web/src/components/QuizRunner.tsx",
+      "bytes": 6407,
+      "sha256": "2459ec64fade073b29702c1a05953157aec1135e8b5ce1a8a4372b7bc7c7f758"
+    },
+    {
+      "path": "apps/web/src/components/landing.css",
+      "bytes": 45186,
+      "sha256": "400db2a4127ab666f1f173e362338fac54c14195cda8b5f3a65caf52faf5e122"
+    },
+    {
+      "path": "apps/web/src/hooks/useLandingTyping.ts",
+      "bytes": 1640,
+      "sha256": "b49741b86d42aca365e5b6191739ee9d117fe448cd75c2c7d8de35b3fc70e42b"
+    },
+    {
+      "path": "apps/web/src/hooks/useLandingVisibility.ts",
+      "bytes": 1304,
+      "sha256": "4b8e425177aeac567095637bef30dad1cde77b3d4ad6790bc87209f4e4196a0f"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "88cc8a18dec4bf8dfa44a42961aaf2c87f4cee250210ff2874a3967024588b44"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "c66b8531f27b1a46e96562565df64a10731fcbea3ccc5b3f85f54f6706071eda"
+    }
+  ]
+}

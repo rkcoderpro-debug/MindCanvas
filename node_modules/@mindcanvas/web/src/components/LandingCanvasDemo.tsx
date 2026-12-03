@@ -11,7 +11,7 @@ const sampleRegions = {
   capture: { x: 0, y: 290, width: 630, height: 279 },
   mindmap: { x: 640, y: 80, width: 387, height: 326 },
 };
-export default function LandingCanvasDemo({ content, urls }: { content: LandingContent; urls: LandingAssetUrls }) {
+export default function LandingCanvasDemo({ content, urls, visible, neutral, dark }: { content: LandingContent; urls: LandingAssetUrls; visible?: boolean; neutral?: boolean; dark?: boolean }) {
   const asset = content.assets.board;
   const boardUrl = asset ? urls[asset.path] : undefined;
   const key = asset?.path ?? "bundled";
@@ -37,5 +37,6 @@ export default function LandingCanvasDemo({ content, urls }: { content: LandingC
   if (result.error) return <div className="landing-surface-loading" role="alert"><p>{result.error}</p><button type="button" onClick={result.retry}>Thử lại</button></div>;
   if (!result.value) return <div className="landing-surface-loading landing-canvas-loading" role="status">Đang mở canvas mẫu…</div>;
   return <LandingCanvas key={key} initialBoard={result.value.board as BoardState} documents={result.value.documents}
-    regions={asset ? content.boardViews : sampleRegions}/>;
+    regions={asset ? content.boardViews : sampleRegions} initialView={asset ? undefined : {x:-5,y:14,width:1025,height:470}}
+    visible={visible} neutral={neutral} dark={dark}/>;
 }
