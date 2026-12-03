@@ -25,7 +25,7 @@ function LandingMusicForm({ playlist, cover, preview, guest, visible }: { playli
       if (!parsed) { setError("Nhập liên kết YouTube, YouTube Music, Spotify hoặc SoundCloud hợp lệ."); return; }
       music.setHidden(false);
       music.setYoutubeMinimized(false);
-      const saved = await music.addOnline(parsed.url!, undefined, true);
+      const saved = await music.addOnline(parsed.url!, undefined, true, parsed.isPlaylist && (parsed.source === "youtube" || parsed.source === "youtube-music"));
       if (saved && guest) rememberLandingPlaylist(parsed.url!);
       setAdded(saved);
     }}>
@@ -36,6 +36,7 @@ function LandingMusicForm({ playlist, cover, preview, guest, visible }: { playli
       </div>
       {preview && <p className="intro-note">Phát nhạc khả dụng từ trang công khai.</p>}
       {(error || music?.error) && <p role="alert" className="intro-note">{error || music?.error}</p>}
+      {current && active.isPlaylist && music.youtubeNote && !music.pending && <a className="intro-text-button" href={active.url} target="_blank" rel="noreferrer">Mở playlist trên YouTube</a>}
       {current && <div className="intro-music-now" role="status"><strong>{music.nowPlayingTitle}</strong>
         <button className="secondary-button" type="button" aria-label={music.playing ? "Tạm dừng" : "Phát nhạc"} onClick={() => music.playing ? music.pause() : music.play()}>
           {music.playing ? <Pause size={16}/> : <Play size={16}/>}</button>

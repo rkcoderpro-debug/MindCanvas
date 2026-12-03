@@ -455,6 +455,13 @@ async function runChromium() {
         assert(await evaluate("document.querySelector('.intro-theme-toggle').getBoundingClientRect().top >= document.querySelector('.intro-jump').getBoundingClientRect().bottom"), "Theme and canvas actions do not overlap");
       };
       await assertHeroActions();
+      const wheel = (selector, delta) => evaluate("document.querySelector(" + JSON.stringify(selector) + ").dispatchEvent(new WheelEvent('wheel', {bubbles:true, cancelable:true, deltaY:" + delta + "}))");
+      const beforeWheel = await evaluate("scrollY");
+      assert.equal(await wheel(".intro-masthead-copy h1",100), false);
+      const duringWheel = await evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(scrollY)))");
+      assert(duringWheel < beforeWheel + 100, "Mouse wheel eases instead of jumping the full increment");
+      await wait("Math.abs(scrollY - " + (beforeWheel + 100) + ") < 2", "Wheel finishes at the expected position");
+      await evaluate("scrollTo(0,0)");
       const themeButton = await evaluate("document.querySelector('.intro-theme-toggle').getBoundingClientRect().toJSON()");
       await page("Input.dispatchMouseEvent", {type:"mouseMoved",x:themeButton.x+20,y:themeButton.y+12});
       assert.equal(await evaluate("!!document.querySelector('.intro-theme-picker[data-open=true]')"),false);
@@ -515,6 +522,7 @@ async function runChromium() {
       await wait("!!document.querySelector('#lab iframe')", "Lab iframe");
       await checkWidth("Landing on desktop");
       let changed = false;
+      let labContext;
       for (let tries = 0; tries < 45 && !changed; tries++) {
         const { frameTree } = await page("Page.getFrameTree");
         for (const child of frameTree.childFrames ?? []) {
@@ -529,11 +537,26 @@ async function runChromium() {
             slider.dispatchEvent(new Event("input"));
             return wave.getAttribute('d') !== previous && document.querySelector('#freq').value === "0,25 Hz";
           })()`});
-          if (result.result.value) { changed = true; break; }
+          if (result.result.value) { changed = true; labContext = executionContextId; break; }
         }
         if (!changed) await delay(50);
       }
       assert(changed, "Lab slider changes the graph and frequency");
+      const inLab = async expression => (await page("Runtime.evaluate", {contextId:labContext, returnByValue:true, expression})).result.value;
+      await wait("document.querySelector('#lab iframe').clientHeight !== 560", "Initial Lab measurement");
+      const labShort = await evaluate("document.querySelector('#lab iframe').clientHeight");
+      const nextSectionTop = await evaluate("document.querySelector('#takenote').getBoundingClientRect().top + scrollY");
+      await inLab("document.querySelector('main').insertAdjacentHTML('beforeend', '<section id=qa-lab-tail style=height:2350px>Final Lab content</section>')");
+      await wait("document.querySelector('#lab iframe').clientHeight > 2300", "Long Lab resizes past the old frame limit");
+      assert(await evaluate("document.querySelector('#takenote').getBoundingClientRect().top + scrollY > " + (nextSectionTop + 2000)));
+      assert(await inLab("document.querySelector('#qa-lab-tail').getBoundingClientRect().bottom <= innerHeight"));
+      assert(await inLab("document.documentElement.scrollHeight <= innerHeight + 1"));
+      await evaluate("window.qaLabScroll = scrollY");
+      const labPoint = await evaluate("(() => { const r=document.querySelector('#lab iframe').getBoundingClientRect(); return {x:r.left+100,y:Math.max(180,r.top+70)}; })()");
+      await page("Input.dispatchMouseEvent", {type:"mouseWheel", ...labPoint, deltaY:160, deltaX:0});
+      await wait("scrollY > window.qaLabScroll + 50", "Wheel over expanded Lab scrolls the landing page");
+      await inLab("document.querySelector('#qa-lab-tail').remove()");
+      await wait("Math.abs(document.querySelector('#lab iframe').clientHeight - " + labShort + ") < 10", "Lab shrinks when content closes");
       await evaluate("document.querySelector('#takenote').scrollIntoView()");
       await wait("!!document.querySelector('#takenote .intro-text-button')", "Takenote demo");
       await wait("!!document.querySelector('#takenote .intro-caret') || document.querySelector('#takenote textarea').value.length > 6", "Prompt starts typing on-screen");
@@ -558,6 +581,11 @@ async function runChromium() {
       await click("dialog[open] .dialog-header-actions button");
       await evaluate("document.querySelector('#files').scrollIntoView()");
       await wait("!!document.querySelector('.intro-file-filters button')", "File browser loads");
+      assert(await evaluate("(() => { const list=document.querySelector('.intro-file-list'); return list.offsetWidth - list.clientWidth <= 5 && innerWidth - document.documentElement.clientWidth <= 5; })()"));
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.intro-file-row')).backgroundColor"),"rgb(23, 23, 23)");
+      const listPosition = await evaluate("document.querySelector('.intro-file-list').scrollTop");
+      assert.equal(await wheel(".intro-file-list button",100),false);
+      await wait("document.querySelector('.intro-file-list').scrollTop > " + listPosition, "Wheel scrolls the file list first");
       await tap(".intro-file-filters", "XLSX");
       await wait("document.querySelectorAll('.intro-file-list button').length === 1 && document.querySelector('.intro-file-list').textContent.includes('Ôn tập › Lịch học')", "Filter and nested folder address");
       await click(".intro-file-list button");
@@ -567,13 +595,42 @@ async function runChromium() {
       await evaluate("document.querySelector('#music').scrollIntoView()");
       await wait("!!document.querySelector('#music .intro-text-button')", "Music demo");
       await click("#music .intro-text-button");
+      assert.equal(await evaluate("document.querySelector('#music input').value"), "https://music.youtube.com/playlist?list=PLSGUlJ8UXGqI");
+      await evaluate(`(() => {
+        Math.random = () => .65;
+        window.YT = {Player:class {
+          constructor(iframe, {events}) {
+            this.events = events; this.frame = iframe; this.index = 0; this.time = 16;
+            this.playlist = ["qa-song-a","qa-song-b","qa-song-c"];
+            window.qaMusicPlayer = this; window.qaMusicStarts = (window.qaMusicStarts || 0) + 1;
+            setTimeout(() => events.onReady({target:this}), 0);
+            setTimeout(() => this.playlistReady = true, 120);
+          }
+          setVolume() {}
+          getPlaylist() { return this.playlistReady ? this.playlist : undefined; }
+          getPlaylistIndex() { return this.index; }
+          getDuration() { return 120; }
+          getCurrentTime() { return this.time; }
+          playVideoAt(index) {
+            window.qaPlaylistIndices ??= []; window.qaPlaylistIndices.push(index);
+            this.index = index; this.playVideo();
+          }
+          playVideo() { this.events.onStateChange({data:1}); }
+          pauseVideo() { this.events.onStateChange({data:2}); }
+          setShuffle(value) { this.shuffled = value; }
+          setLoop(value) { this.loop = value; }
+          destroy() { window.qaMusicDestroys = (window.qaMusicDestroys || 0) + 1; }
+        }};
+      })()`);
       await click("#music .landing-cta");
       await wait("window.qaMusicStarts === 1 && !!document.querySelector('.music-island [data-playing=true]')", "Music starts in the island");
+      assert(await evaluate("window.qaPlaylistIndices.join(',') === '1' && window.qaMusicPlayer.shuffled && window.qaMusicPlayer.loop"));
       await click(".landing-nav .landing-cta");
       await wait("location.search === '?workspace=1' && !!document.querySelector('.app-shell .main-area')", "Opens Workspace in the same document");
       assert.equal(await evaluate("window.qaMusicStarts"),1);
       assert.equal(await evaluate("window.qaMusicDestroys || 0"),0);
       await wait("!!document.querySelector('.music-island [data-playing=true]')", "Music keeps playing in Workspace");
+      assert(await evaluate("window.qaPlaylistIndices.join(',') === '1' && window.qaMusicPlayer.index === 1 && window.qaMusicPlayer.time === 16"));
       await open("/?view=intro#canvas", "#canvas");
       await evaluate("document.querySelector('#canvas').scrollIntoView()");
       await wait("!!document.querySelector('.landing-board-editor .canvas-svg')", "Canvas loads on anchor");
@@ -585,6 +642,11 @@ async function runChromium() {
       await click(".landing-board-actions .landing-expand", true);
       await wait("!document.querySelector('.landing-board-shell.is-expanded')", "Mobile exit expanded canvas");
       await checkWidth("Landing at phone width");
+      await evaluate("document.querySelector('#lab').scrollIntoView()");
+      await wait("!!document.querySelector('#lab .intro-lab-cover button')", "Lab on phone");
+      await click("#lab .intro-lab-cover button", true);
+      await wait("document.querySelector('#lab iframe')?.clientHeight > 0 && document.querySelector('#lab iframe').clientHeight !== 560", "Phone Lab follows content height");
+      await checkWidth("Landing Lab on phone");
       await open("/?view=intro", ".intro-masthead h1");
       await assertHeroActions();
       await click(".intro-theme-toggle", true);

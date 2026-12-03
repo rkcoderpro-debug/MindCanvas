@@ -6,8 +6,8 @@ import { readLabBridgeMessage } from "../lib/labPreview";
 import { useLanguage } from "../lib/i18n";
 import { isIOSDevice } from "../lib/canvasInput";
 
-export default function LabViewer({ html, title, allowExternalResources = false, viewerConfig, onThumbnail, frameClassName, fitViewport = false }: {
-  html: string; title: string; allowExternalResources?: boolean; viewerConfig?: LabViewerConfig; onThumbnail?: (image: string, manual: boolean) => void; frameClassName?: string; fitViewport?: boolean;
+export default function LabViewer({ html, title, allowExternalResources = false, viewerConfig, onThumbnail, frameClassName, fitViewport = false, expandToContent = false }: {
+  html: string; title: string; allowExternalResources?: boolean; viewerConfig?: LabViewerConfig; onThumbnail?: (image: string, manual: boolean) => void; frameClassName?: string; fitViewport?: boolean; expandToContent?: boolean;
 }) {
   const { language } = useLanguage(); const vi = language === "vi";
   const shell = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
@@ -20,16 +20,16 @@ export default function LabViewer({ html, title, allowExternalResources = false,
   const config = cleanLabViewer(viewerConfig);
   const check = useMemo(() => validateLabHtml(html, { allowExternalResources }), [html, allowExternalResources]);
   const runnable = check.ok && !stopped && (!allowExternalResources || consent);
-  const srcDoc = useMemo(() => runnable ? labSandboxDocument(html, { allowExternalResources, bridgeToken: token }) : "", [html, allowExternalResources, runnable, token]);
+  const srcDoc = useMemo(() => runnable ? labSandboxDocument(html, { allowExternalResources, bridgeToken: token, fullHeight:expandToContent }) : "", [html, allowExternalResources, runnable, token, expandToContent]);
   useEffect(() => { setConsent(false); setStopped(false); setHeight(560); setError(""); }, [html, allowExternalResources]);
   useEffect(() => {
     const listener = (event: MessageEvent) => {
-      const data = readLabBridgeMessage(event, frame.current?.contentWindow ?? null, token);
+      const data = readLabBridgeMessage(event, frame.current?.contentWindow ?? null, token, expandToContent);
       if (data?.height) setHeight(data.height);
       if (data?.thumbnail) { window.clearTimeout(captureTimeout.current); setError(""); previewRef.current?.(data.thumbnail, manualPreview.current); manualPreview.current = false; }
     };
     window.addEventListener("message", listener); return () => { window.clearTimeout(captureTimeout.current); window.removeEventListener("message", listener); };
-  }, [token]);
+  }, [token, expandToContent]);
   useEffect(() => {
     const doc = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => Promise<void> };
     const target = shell.current;
@@ -58,18 +58,18 @@ export default function LabViewer({ html, title, allowExternalResources = false,
       await request.call(target); setFullscreen(true);
     } catch { setFallback(true); setFullscreen(true); }
   }
-  return <div className={`lab-player ${fallback ? "lab-player-fullscreen" : ""}${fitViewport ? " lab-player-fit" : ""}`} ref={shell}
+  return <div className={`lab-player ${fallback ? "lab-player-fullscreen" : ""}${fitViewport ? " lab-player-fit" : ""}${expandToContent ? " lab-player-content-height" : ""}`} ref={shell}
     data-reader-scroll-guard={fitViewport || fullscreen || undefined} data-reader-overlay={fallback || undefined}>
     <div className="lab-player-toolbar"><span><span className="lab-live-dot"/>{vi ? "Khung Lab" : "Lab viewer"}</span><div>
       {onThumbnail && runnable && <button className="secondary-button" onClick={() => { manualPreview.current = true; window.clearTimeout(captureTimeout.current); frame.current?.contentWindow?.postMessage({ channel: "mindcanvas-lab-preview", token }, "*"); captureTimeout.current = window.setTimeout(() => { manualPreview.current = false; setError(vi ? "Lab chưa hỗ trợ tạo ảnh bìa. Bạn có thể chọn ảnh bìa trong phần tùy chọn." : "This Lab cannot generate a cover. Upload one in the options."); }, 4000); }}>{vi ? "Lấy ảnh bìa" : "Capture cover"}</button>}
-      {fitViewport && runnable && <button className="icon-button" onClick={() => setStopped(true)} aria-label={vi ? "Dừng Lab" : "Stop Lab"} title={vi ? "Dừng Lab" : "Stop Lab"}><Square size={16}/></button>}
+      {(fitViewport || expandToContent) && runnable && <button className="icon-button" onClick={() => setStopped(true)} aria-label={vi ? "Dừng Lab" : "Stop Lab"} title={vi ? "Dừng Lab" : "Stop Lab"}><Square size={16}/></button>}
       <button className="icon-button" disabled={!runnable} onClick={() => { if (window.confirm(vi ? "Chạy lại Lab từ đầu?" : "Restart the Lab?")) setSession(n => n + 1); }} aria-label={vi ? "Chạy lại Lab" : "Restart Lab"}><RefreshCw size={17}/></button>
       <button className="icon-button" disabled={!runnable} onClick={() => void toggleFullscreen()} aria-label={fullscreen ? (vi ? "Thoát toàn màn hình" : "Exit fullscreen") : (vi ? "Toàn màn hình" : "Fullscreen")}>{fullscreen ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}</button>
     </div></div>
     {!check.ok ? <div className="lab-player-empty" role="alert"><Beaker size={32}/><p>{vi ? "Không thể chạy HTML này. Hãy chỉnh sửa Lab và kiểm tra tệp, dung lượng hoặc tài nguyên bên ngoài." : "This HTML cannot run. Edit the Lab and check the file, size or external resources."}</p><small>{check.warnings.join(" · ")}</small></div>
       : stopped ? <div className="lab-player-empty"><button className="primary-button" onClick={() => { setStopped(false); setSession(n => n + 1); }}><Play size={17}/>{vi ? "Chạy Lab" : "Run Lab"}</button></div>
       : !runnable ? <div className="lab-player-empty"><Beaker size={32}/><p>{vi ? "Lab này cần tải thư viện từ CDN. Cho phép tải để bắt đầu; cần kết nối Internet." : "This Lab needs CDN libraries. Allow loading to start; Internet is required."}</p><button className="primary-button" onClick={() => setConsent(true)}><Play size={17}/>{vi ? "Cho phép tải thư viện và chạy" : "Allow libraries and run"}</button></div>
-      : <div className={`lab-player-content lab-player-${config.presentation}`} style={fitViewport ? undefined : config.presentation === "scene" ? { aspectRatio: config.aspectRatio.replace(":", "/") } : { height: config.presentation === "document" ? "72dvh" : `${height}px` }}><iframe className={frameClassName} ref={frame} title={title} sandbox="allow-scripts" srcDoc={srcDoc} onError={() => setError(vi ? "Không tải được Lab. Hãy thử chạy lại." : "Lab could not load. Try restarting.")}/></div>}
+      : <div className={`lab-player-content lab-player-${config.presentation}`} style={expandToContent ? { height } : fitViewport ? undefined : config.presentation === "scene" ? { aspectRatio: config.aspectRatio.replace(":", "/") } : { height: config.presentation === "document" ? "72dvh" : `${height}px` }}><iframe className={frameClassName} ref={frame} title={title} sandbox="allow-scripts" srcDoc={srcDoc} onError={() => setError(vi ? "Không tải được Lab. Hãy thử chạy lại." : "Lab could not load. Try restarting.")}/></div>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </div>;
 }

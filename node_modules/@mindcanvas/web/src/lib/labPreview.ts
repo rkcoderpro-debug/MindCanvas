@@ -1,26 +1,36 @@
 import { cleanLabThumbnail } from "./labModes";
 
 /** Messages from an opaque-origin iframe must be tied to its Window and session. */
-export function readLabBridgeMessage(event: MessageEvent, source: Window | null, token: string): { height?: number; thumbnail?: string } | null {
+export function readLabBridgeMessage(event: MessageEvent, source: Window | null, token: string, fullHeight = false): { height?: number; thumbnail?: string } | null {
   if (!source || event.source !== source || !event.data || event.data.channel !== "mindcanvas-lab" || event.data.token !== token) return null;
   return {
-    height: typeof event.data.height === "number" && Number.isFinite(event.data.height) ? Math.max(240, Math.min(1200, event.data.height)) : undefined,
+    height: typeof event.data.height === "number" && Number.isFinite(event.data.height) ? Math.max(fullHeight ? 1 : 240, Math.min(fullHeight ? 1_000_000 : 1200, fullHeight ? Math.ceil(event.data.height) : event.data.height)) : undefined,
     thumbnail: cleanLabThumbnail(event.data.thumbnail),
   };
 }
 
 /** Injected by the host after validating HTML; user HTML never gets parent DOM access. */
-export function labBridgeScript(token: string): string {
-  function bridge(session: string) {
+export function labBridgeScript(token: string, fullHeight = false): string {
+  function bridge(session: string, expand: boolean) {
     const send = (data: object) => window.parent.postMessage({ channel: "mindcanvas-lab", token: session, ...data }, "*");
     let timer: number;
+    let sentHeight = 0;
+    let width = window.innerWidth;
+    let viewportHeight = window.innerHeight;
+    let layoutTimer = 0;
     const measure = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         const body = document.body, style = getComputedStyle(body);
         const margin = (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
-        // documentElement.scrollHeight includes the iframe viewport even for tiny content.
-        send({ height: Math.ceil(Math.max(body.scrollHeight, body.getBoundingClientRect().height) + margin) });
+        const bodyBox = body.getBoundingClientRect();
+        let height = Math.ceil(Math.max(body.scrollHeight, bodyBox.height) + margin);
+        if (expand) {
+          const rootHeight = document.documentElement.scrollHeight;
+          // The root reports at least the iframe viewport. Only use its overflow beyond that.
+          if (rootHeight > window.innerHeight) height = Math.max(height, rootHeight);
+        }
+        if (height !== sentHeight) { sentHeight = height; send({ height }); }
       }, 100);
     };
     const snapshot = async () => {
@@ -53,10 +63,31 @@ export function labBridgeScript(token: string): string {
     window.addEventListener("message", event => {
       if (event.source === window.parent && event.data?.channel === "mindcanvas-lab-preview" && event.data.token === session) void snapshot();
     });
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(document.body);
+    if (expand) {
+      const changed = () => {
+        if (layoutTimer) return;
+        layoutTimer = window.setTimeout(() => { layoutTimer = 0; measure(); }, 55);
+      };
+      const syncSize = () => {
+        const widthChanged = width !== window.innerWidth;
+        const heightChanged = viewportHeight !== window.innerHeight;
+        width = window.innerWidth;
+        viewportHeight = window.innerHeight;
+        // Ignore reflows caused solely by the host applying our last height.
+        if (widthChanged || !heightChanged) changed();
+      };
+      if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncSize).observe(document.body);
+      window.addEventListener("resize", () => {
+        if (width !== window.innerWidth) syncSize();
+      });
+      document.addEventListener("load", changed, true);
+      document.addEventListener("toggle", changed, true);
+      new MutationObserver(changed).observe(document.body, { subtree:true, childList:true, characterData:true, attributes:true });
+      document.fonts?.ready.then(changed);
+    } else if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(document.body);
     measure(); window.setTimeout(() => void snapshot(), 900);
   }
-  return `<script>(${bridge.toString()})(${JSON.stringify(token).replace(/</g, "\\u003c")});<\/script>`;
+  return `<script>(${bridge.toString()})(${JSON.stringify(token).replace(/</g, "\\u003c")},${fullHeight});<\/script>`;
 }
 
 export async function labCoverFromFile(file: File): Promise<string> {

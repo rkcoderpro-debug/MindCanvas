@@ -28,7 +28,7 @@ export default function LandingLab({ asset, url, cover }: { asset?: LandingAsset
   }, [result.value]);
 
   return <div className="intro-lab-stage" ref={stage} data-running={Boolean(result.value)}>
-    {result.value ? <LabViewer title={result.value.title} html={result.value.html} fitViewport viewerConfig={{presentation:"scene",aspectRatio:"16:9"}}/>
+    {result.value ? <LabViewer title={result.value.title} html={result.value.html} expandToContent/>
       : <div className="intro-lab-cover">
         {cover ? <img src={cover} alt="" loading="lazy"/> : <div className="intro-lab-diagram" aria-hidden="true">
           <div className="intro-lab-grid"/><Activity size={160} strokeWidth={1.1}/>

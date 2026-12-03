@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Clapperboard, Facebook, Sparkles } from "lucide-react";
 import { readShowcases, videoUrl, type Showcase } from "../lib/landing";
-import { defaultExamPrompt, defaultLandingPlaylist, defaultTakenotePrompt, emptyLandingContent, landingCopy, landingExtension, readLandingExperience, type LandingAssetUrls, type LandingContent, type LandingSection } from "../lib/landingExperience";
+import { defaultExamPrompt, defaultTakenotePrompt, landingPlaylist, emptyLandingContent, landingCopy, landingExtension, readLandingExperience, type LandingAssetUrls, type LandingContent, type LandingSection } from "../lib/landingExperience";
 import { SurfaceTheme } from "../lib/i18n";
 import LandingHero from "./LandingHero";
+import { useLandingScroll } from "../hooks/useLandingScroll";
 import { useLandingVisibility } from "../hooks/useLandingVisibility";
 import { isLandingDark, landingThemeStyle, type LandingThemeId } from "./LandingTheme";
 import "./landing.css";
@@ -61,6 +62,8 @@ function SectionCopy({ section, content, rows }: { section: LandingSection; cont
 }
 
 export default function LandingPage({ draft, navigate, guest = false, musicIsland }: PageProps = {}) {
+  const root = useRef<HTMLDivElement>(null);
+  useLandingScroll(root, !draft);
   const [published, setPublished] = useState<{ content: LandingContent; urls: LandingAssetUrls } | null>(null);
   const [rows, setRows] = useState<Showcase[]>([]);
   const [selected, setSelected] = useState<LandingThemeId>("pure");
@@ -79,6 +82,19 @@ export default function LandingPage({ draft, navigate, guest = false, musicIslan
   const content = data?.content ?? emptyLandingContent();
   const urls = data?.urls ?? {};
   const theme = hover ?? selected;
+  useLayoutEffect(() => {
+    const page = root.current;
+    if (draft || !page || page.parentElement?.id !== "root") return;
+    const html = document.documentElement;
+    const palette = getComputedStyle(page);
+    const slots = { thumb:"scroll-thumb", panel:"panel", ink:"ink", muted:"muted", line:"line" };
+    for (const [key, color] of Object.entries(slots)) {
+      html.style.setProperty("--landing-root-" + key, palette.getPropertyValue("--intro-" + color));
+    }
+    return () => {
+      for (const key of Object.keys(slots)) html.style.removeProperty("--landing-root-" + key);
+    };
+  }, [theme, draft]);
   const hero = content.copy.hero ?? landingCopy.hero;
   const footer = content.copy.footer ?? landingCopy.footer;
   const cover = content.assets.portrait;
@@ -92,7 +108,7 @@ export default function LandingPage({ draft, navigate, guest = false, musicIslan
   const featureAsset = content.assets.musicCover;
   const canvasTheme = theme === "pure" ? "light" : theme === "black" ? "dark" : theme;
   const neutral = theme === "pure" || theme === "black";
-  return <div className="mc-intro" data-tone={isLandingDark(theme) ? "dark" : "light"} data-intro-theme={theme} data-neutral={neutral} style={landingThemeStyle(theme)}>
+  return <div ref={root} className="mc-intro" data-tone={isLandingDark(theme) ? "dark" : "light"} data-intro-theme={theme} data-neutral={neutral} style={landingThemeStyle(theme)}>
     <header className="landing-nav">
       <a href="#intro" className="landing-brand"><span>{logo && urls[logo.path] ? <img src={urls[logo.path]} alt=""/> : <Sparkles size={20}/>}</span> MindCanvas</a>
       <nav aria-label="Trang giới thiệu"><a href="#canvas">Canvas</a><a href="#quiz">Ôn tập</a><a href="#features">Khám phá</a></nav>
@@ -141,7 +157,7 @@ export default function LandingPage({ draft, navigate, guest = false, musicIslan
 
       <section id="music" className="intro-chapter intro-chapter-split">
         {sectionCopy("music")}
-        <ViewportReveal variant="music">{visible => <LandingMusic visible={visible} playlist={content.playlist || defaultLandingPlaylist} cover={featureAsset ? urls[featureAsset.path] : undefined} preview={!!draft} guest={guest}/>}</ViewportReveal>
+        <ViewportReveal variant="music">{visible => <LandingMusic visible={visible} playlist={landingPlaylist(content.playlist)} cover={featureAsset ? urls[featureAsset.path] : undefined} preview={!!draft} guest={guest}/>}</ViewportReveal>
       </section>
 
       <section id="features" className="intro-chapter">

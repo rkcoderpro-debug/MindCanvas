@@ -2,6 +2,8 @@ export type Player = {
   destroy(): void; playVideo(): void; pauseVideo(): void; seekTo(seconds: number, allowSeekAhead: boolean): void;
   getDuration(): number; getCurrentTime(): number; setVolume(percent: number): void;
   getVideoUrl?(): string; getPlaylist(): string[] | undefined; getPlaylistIndex(): number; playVideoAt(index: number): void;
+  cuePlaylist?(options: { listType: "playlist"; list: string }): void;
+  setShuffle?(enabled: boolean): void; setLoop?(enabled: boolean): void;
 };
 type PlayerEvents = { onReady: (event: { target: Player }) => void; onStateChange: (event: { data: number }) => void; onAutoplayBlocked: () => void; onError: (event: { data: number }) => void };
 type YouTube = { Player: new (iframe: HTMLIFrameElement, config: { events: PlayerEvents }) => Player };

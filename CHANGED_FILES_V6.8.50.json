@@ -1,0 +1,92 @@
+{
+  "version": "6.8.50",
+  "baseVersion": "6.8.49",
+  "extractionRoot": "MindCanvas_V6.8.50_changed_files",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.50.md",
+      "bytes": 2265,
+      "sha256": "0baed11cff5168f05c61eb1861476fb919e4d5f42c8e170474fb6f914dba8f14"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "a3582d3e11de375839577de94a33b57136323038f760b31fc066c46a5223216b"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "adbbff6912c49733cceac5d4ae5e926b2e81c7c00df3d8c5d0d885890dc61fae"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 183853,
+      "sha256": "ac153574630b6d083c33d86f1b3f87ffd75de03f3c94fd7bf8877c94a9c0b285"
+    },
+    {
+      "path": "apps/web/src/components/LabViewer.tsx",
+      "bytes": 8186,
+      "sha256": "d2f02d48af785ccdbd48a5e33ee088b07cb0af7697cd4c7c6b852f74bccd8f67"
+    },
+    {
+      "path": "apps/web/src/components/LandingLab.tsx",
+      "bytes": 2685,
+      "sha256": "53305b47987f33330c6ea0f7d91ae04e1d36f6f98da2d361bcd945d547f7ffce"
+    },
+    {
+      "path": "apps/web/src/components/LandingMusic.tsx",
+      "bytes": 3830,
+      "sha256": "03fcfd69b11da1e1b0fb9908f7a3208605443f5beb1a2b87004ba806cc621e32"
+    },
+    {
+      "path": "apps/web/src/components/LandingPage.tsx",
+      "bytes": 11445,
+      "sha256": "fba51a1d8ee81ffab6016723e5ffee9a9dc693bebedbd271d0658fb88e1f3ce1"
+    },
+    {
+      "path": "apps/web/src/components/MusicPlayer.tsx",
+      "bytes": 42728,
+      "sha256": "9fcb4000a93e3be057d67402dd2c78b6e2d7db1294aa426695813753dee32fb9"
+    },
+    {
+      "path": "apps/web/src/components/landing.css",
+      "bytes": 48547,
+      "sha256": "8f3702e99e218706367a59f9740307eec54eaf1bb5a8cff2989580241006865b"
+    },
+    {
+      "path": "apps/web/src/hooks/useLandingScroll.ts",
+      "bytes": 4825,
+      "sha256": "d3030b23de9a00e4556bf4bce2efcdf045fe2d7b341b56a586d64d8124042bfe"
+    },
+    {
+      "path": "apps/web/src/lib/lab.ts",
+      "bytes": 19410,
+      "sha256": "8365cf235fbcefd02e0f773eebea46aa0dc4734fd9be433ce5de88faddbe3728"
+    },
+    {
+      "path": "apps/web/src/lib/labPreview.ts",
+      "bytes": 6891,
+      "sha256": "70af0b6f7a0f6e65a000d54b5b7db6b0b05927f4ba0dc3c5afbca92d10800036"
+    },
+    {
+      "path": "apps/web/src/lib/landingExperience.ts",
+      "bytes": 6555,
+      "sha256": "e300460175b415f0b66017b1350e9ada34ae32f9b4935b134f5006f223da86af"
+    },
+    {
+      "path": "apps/web/src/lib/youtubeIframe.ts",
+      "bytes": 2072,
+      "sha256": "8fabfaab2a5ca4df23f60b642f42eaa09afa0343f6f6be0e13d28a6dea46546a"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "4fdf3c374b96a2770cbf3789eccf9ae01d8f953c0b438d73785dc6975a9162c5"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "8ba7002141d7c3e8d635e0b46f44148c2b1deaf6acdc999f1b47db2dba284618"
+    }
+  ]
+}

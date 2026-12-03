@@ -19,7 +19,12 @@ export const landingCopy: Record<LandingSection, { label: string; title: string;
 
 export const defaultTakenotePrompt = "Tạo Takenote về cách tự học một chủ đề mới. Chia thành từng bước từ đặt mục tiêu tới tự kiểm tra, thêm một ví dụ và bảng lịch ôn.";
 export const defaultExamPrompt = "Tạo đề 5 câu trong 5 phút về phương pháp tự học. Gồm 3 câu trắc nghiệm, 1 câu đúng sai và 1 câu trả lời ngắn. Thang điểm 10, có lời giải.";
-export const defaultLandingPlaylist = "https://open.spotify.com/playlist/0vvXsWCC9xrXsKd4FyS8kM";
+export const defaultLandingPlaylist = "https://music.youtube.com/playlist?list=PLSGUlJ8UXGqI";
+
+export function landingPlaylist(value?: string) {
+  const url = value?.trim();
+  return !url || url === "https://open.spotify.com/playlist/0vvXsWCC9xrXsKd4FyS8kM" ? defaultLandingPlaylist : url;
+}
 
 export const emptyLandingContent = (): LandingContent => ({
   copy: {}, assets: {}, boardFiles: {}, boardViews: {}, files: [], features: [],

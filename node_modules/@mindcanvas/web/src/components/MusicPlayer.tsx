@@ -20,7 +20,7 @@ type Music = {
   linkOpen: boolean; pending: boolean; stop: () => void; play: (id?: string) => void; pause: () => void; next: (direction: number) => void;
   seek: (time: number) => void; setVolume: (value: number) => void; setRepeat: (value: 'off' | 'all' | 'one') => void;
   setShuffle: (value: boolean) => void; setHidden: (value: boolean) => void;
-  add: (files: File[]) => Promise<boolean>; addOnline: (url: string, title?: string, playNow?: boolean) => Promise<boolean>; remove: (track: MusicTrack) => Promise<void>; rename: (track: MusicTrack, title: string) => Promise<void>;
+  add: (files: File[]) => Promise<boolean>; addOnline: (url: string, title?: string, playNow?: boolean, randomPlaylist?: boolean) => Promise<boolean>; remove: (track: MusicTrack) => Promise<void>; rename: (track: MusicTrack, title: string) => Promise<void>;
 };
 const Context = createContext<Music | null>(null);
 const AudioPriority = createContext<((active: boolean) => void) | null>(null);
@@ -71,6 +71,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
   const playerRect = roomAudio || youtubeMinimized ? null : inlineRect;
   const [youtubeStart, setYoutubeStart] = useState(0), [youtubeAttempt, setYoutubeAttempt] = useState(0);
   const youtube = useRef<Player | null>(null), wantsPlay = useRef(false), youtubeFailed = useRef(false);
+  const randomYoutube = useRef<{ id: string; phase: "waiting" | "starting" | "playing"; deadline: number } | null>(null);
   const activeId = useRef<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const pendingLocalSeek = useRef(0), pendingLinkSeek = useRef(0);
@@ -161,6 +162,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
     setCurrent(id); setTime(0); setDuration(0); setPlaying(false);
   };
   const dismissYouTube = () => {
+    randomYoutube.current = null;
     wantsPlay.current = false;
     youtube.current?.pauseVideo();
     youtube.current = null;
@@ -173,7 +175,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
     link.current = null;
     setLinkOpen(false);
   };
-  const playTrack = (track: MusicTrack) => {
+  const playTrack = (track: MusicTrack, randomPlaylist = false) => {
     if (roomAudio) { setError("Âm thanh phòng đang được ưu tiên. Hãy dừng nghe trong phòng để phát nhạc cá nhân."); return; }
     if ((!track.source || track.source === "local") && !track.blob) { setError('Bài hát này không còn dữ liệu trên thiết bị. Hãy xóa và thêm lại.'); return; }
     if (isYouTube(track) && (!track.url || !parseMusicLink(track.url)?.embedUrl)) { setError("Liên kết YouTube không còn hợp lệ. Hãy thêm lại từ nguồn nhạc."); return; }
@@ -187,9 +189,13 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
     if (isYouTube(track)) {
       generation.current++;
       audioRef.current?.pause();
-      if (!changed && youtubeOpen && youtube.current && !youtubeFailed.current) {
+      const random = parseMusicLink(track.url ?? "")?.isPlaylist &&
+        (randomPlaylist || randomYoutube.current?.id === track.id);
+      if (!changed && youtubeOpen && youtube.current && !youtubeFailed.current &&
+          (!random || randomYoutube.current?.phase === "playing")) {
         setYoutubeNote(""); youtube.current.playVideo();
       } else {
+        if (random) randomYoutube.current = { id:track.id, phase:"waiting", deadline:performance.now() + 7000 };
         if (youtubeFailed.current) { youtube.current = null; youtubeFailed.current = false; setYoutubeAttempt(n => n + 1); }
         setYoutubeStart(changed ? 0 : time);
         setYoutubeOpen(true);
@@ -277,7 +283,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
     } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : 'Không lưu được nhạc; dung lượng thiết bị có thể đã đầy.'); return false; }
     finally { lock.current = false; if (alive.current) setBusy(false); }
   };
-  const addOnline = async (rawUrl: string, title?: string, playNow = false) => {
+  const addOnline = async (rawUrl: string, title?: string, playNow = false, randomPlaylist = false) => {
     if (lock.current) return false;
     const parsed = parseMusicLink(rawUrl);
     if (!parsed) { setError('Liên kết không được hỗ trợ. Dùng URL YouTube, YouTube Music, Spotify hoặc SoundCloud hợp lệ.'); return false; }
@@ -288,7 +294,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
       if (existing) {
         if (!alive.current) return false;
         setTracks(old => old.some(item => item.id === existing.id) ? old : [...old, existing]);
-        if (playNow) playTrack(existing);
+        if (playNow) playTrack(existing, randomPlaylist);
         return true;
       }
       const detected = !title?.trim() && parsed.youtubeVideoId ? await getYouTubeMusicTitle(parsed.youtubeVideoId) : null;
@@ -297,7 +303,7 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
       await musicStore(scope, 'put', track);
       if (alive.current) {
         setTracks(old => [...old, track]);
-        if (playNow) playTrack(track);
+        if (playNow) playTrack(track, randomPlaylist);
       }
       return true;
     } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : 'Không lưu được liên kết nhạc.'); return false; }
@@ -335,6 +341,19 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
   const syncYouTube = (player: Player, state?: number) => {
     if (!alive.current || !activeTrack || activeTrack.id !== activeId.current || player !== youtube.current || youtubeFailed.current) return;
     const list = isActivePlaylist ? player.getPlaylist() : undefined;
+    const random = randomYoutube.current?.id === activeTrack.id ? randomYoutube.current : null;
+    if (random?.phase === "waiting") {
+      if (!wantsPlay.current || roomAudio) return;
+      if (list?.length) {
+        random.phase = "starting";
+        player.playVideoAt(Math.floor(Math.random() * list.length));
+      } else if (performance.now() >= random.deadline) {
+        wantsPlay.current = false;
+        setPending(false);
+        setYoutubeNote("YouTube chưa tải được danh sách. Thử phát lại hoặc mở playlist trên YouTube.");
+      }
+      return;
+    }
     const index = list?.length ? player.getPlaylistIndex() : -1;
     if (isActivePlaylist && state !== 0) {
       const videoUrl = player.getVideoUrl?.();
@@ -346,6 +365,11 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
     if (Number.isFinite(progress) && progress >= 0) setTime(progress);
     if (state === 1) {
       if (roomAudio || (!playerRect && !wantsPlay.current)) { pause(); return; }
+      if (random?.phase === "starting") {
+        random.phase = "playing";
+        player.setShuffle?.(true);
+        player.setLoop?.(true);
+      }
       wantsPlay.current = true; setPending(false); setPlaying(true); setYoutubeNote("");
     } else if (state === 3) {
       setPending(wantsPlay.current); setPlaying(false);
@@ -360,8 +384,8 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
         else { player.seekTo(0, true); player.playVideo(); }
         return;
       }
-      // Preserve playback intent while YouTube queues the next item in the same playlist.
-      if (list?.length && index >= 0 && index < list.length - 1) return;
+      // YouTube advances this playlist, including when a shuffled round wraps.
+      if ((random?.phase === "playing" && player.setLoop) || (list?.length && index >= 0 && index < list.length - 1)) return;
       wantsPlay.current = false;
       if (shuffle || repeat === "all" || tracks.findIndex(t => t.id === current) < tracks.length - 1) {
         const id = nextMusicId(tracks.map(t => t.id), current, 1, shuffle);
@@ -407,9 +431,16 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
       embedUrl={youtubeEmbed} title={nowPlayingTitle} start={youtubeStart} onMinimize={() => setYoutubeMinimized(true)}
       onReady={player => {
         if (activeId.current !== activeTrack.id || youtubeFailed.current) return;
-        youtube.current = player; player.setVolume(Math.round(volume * 100)); syncYouTube(player);
+        youtube.current = player; player.setVolume(Math.round(volume * 100));
+        const random = randomYoutube.current?.id === activeTrack.id ? randomYoutube.current : null;
+        if (random?.phase === "waiting") {
+          random.deadline = performance.now() + 7000;
+          const list = new URL(youtubeEmbed).searchParams.get("list");
+          if (list && !player.getPlaylist()?.length) player.cuePlaylist?.({ listType:"playlist", list });
+        }
         setYoutubeNote("");
-        if (wantsPlay.current && !roomAudio) player.playVideo();
+        syncYouTube(player);
+        if (!random && wantsPlay.current && !roomAudio) player.playVideo();
       }}
       onUpdate={syncYouTube}
       onBlocked={() => { wantsPlay.current = false; setPending(false); setPlaying(false); setYoutubeNote("Bấm Phát ngay trên khung YouTube để bắt đầu."); }}
