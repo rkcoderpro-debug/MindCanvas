@@ -11,6 +11,7 @@ import { listSavedExams } from "../lib/examStore";
 import { getStudioOriginal, listStudioItems, type StudioItem } from "../lib/examStudioStore";
 import { downloadManualFile } from "../lib/examManualSource";
 import { exportExamPdf } from "../lib/examPdf";
+import { readLandingCreation } from "../lib/landingHandoff";
 import { LearningVisibility, useLearningTool } from "../lib/learningNavigation";
 import { useLanguage } from "../lib/i18n";
 import ExamBuilderPage from "./ExamBuilderPage";
@@ -27,11 +28,12 @@ const dateOf = (entry: Entry) => entry.type === "note" ? entry.note.updatedAt : 
 const idOf = (entry: Entry) => entry.type === "note" ? entry.note.id : entry.type === "auto" ? entry.exam.id : entry.item.id;
 export default function DocumentCreatorPage({ owner, documents = [], onDocumentsChanged, quizzes, accountPlan, onOpenQuiz }: Props) {
   const { language } = useLanguage(), vi = language === "vi";
-  const [choice, setChoice] = useState<"note" | "exam" | null>(null), [visited, setVisited] = useState<Set<string>>(new Set());
+  const [handoff, setHandoff] = useState(readLandingCreation);
+  const [choice, setChoice] = useState<"note" | "exam" | null>(handoff?.kind ?? null), [visited, setVisited] = useState<Set<string>>(() => new Set(handoff ? [handoff.kind] : []));
   const [entries, setEntries] = useState<Entry[]>([]), [filter, setFilter] = useState("all"), [query, setQuery] = useState(""), [version, setVersion] = useState(0);
   const [openNote, setOpenNote] = useState<SavedNote | null>(null), [preview, setPreview] = useState<Exclude<Entry, { type: "note" }> | null>(null), [previewVisible, setPreviewVisible] = useState(false), [error, setError] = useState("");
   const navigation = useLearningTool(), listScroll = useListScrollReturn();
-  const closeCreator = () => { listScroll.restore(); setChoice(null); if (navigation?.active) navigation.back(); refresh(); };
+  const closeCreator = () => { listScroll.restore(); setChoice(null); if (!handoff && navigation?.active) navigation.back(); setHandoff(null); refresh(); };
   const refresh = () => setVersion(value => value + 1);
   useEffect(() => {
     let alive = true;
@@ -67,8 +69,8 @@ export default function DocumentCreatorPage({ owner, documents = [], onDocuments
     </div>
     <div hidden={!choice || previewVisible}>
       <PageBack active={!!choice && !previewVisible} onBack={closeCreator}>{vi ? "Thư viện tài liệu" : "Document library"}</PageBack>
-      {visited.has("note") && <LearningVisibility active={choice === "note" && !previewVisible}><TakenoteBuilderPage key={owner} owner={owner} documents={documents} onDocumentsChanged={onDocumentsChanged} onSaved={refresh} openNote={openNote}/></LearningVisibility>}
-      {visited.has("exam") && <LearningVisibility active={choice === "exam" && !previewVisible}><ExamBuilderPage key={owner} owner={owner} documents={documents} quizzes={quizzes} accountPlan={accountPlan} onOpenQuiz={onOpenQuiz}/></LearningVisibility>}
+      {visited.has("note") && <LearningVisibility active={choice === "note" && !previewVisible}><TakenoteBuilderPage key={owner} owner={owner} documents={documents} onDocumentsChanged={onDocumentsChanged} onSaved={refresh} openNote={openNote} landingPrompt={handoff?.kind === "note" ? handoff.prompt : undefined}/></LearningVisibility>}
+      {visited.has("exam") && <LearningVisibility active={choice === "exam" && !previewVisible}><ExamBuilderPage key={owner} owner={owner} documents={documents} quizzes={quizzes} accountPlan={accountPlan} onOpenQuiz={onOpenQuiz} landingPrompt={handoff?.kind === "exam" ? handoff.prompt : undefined}/></LearningVisibility>}
     </div>
     {preview && <LearningVisibility active={previewVisible}><CreatedExamViewer owner={owner} entry={preview} onBack={backFromPreview}/></LearningVisibility>}
   </section>;

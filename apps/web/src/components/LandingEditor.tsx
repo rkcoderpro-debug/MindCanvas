@@ -2,10 +2,14 @@ import {useEffect,useState} from "react";
 import {publishLandingShowcase} from "../lib/api";
 import {LANDING_PAGE_HREF} from "../lib/landingRoute";
 import LandingLabEditor from "./LandingLabEditor";
+import LandingExperienceEditor from "./LandingExperienceEditor";
 import {readShowcases,showcases,videoUrl,type Showcase} from "../lib/landing";
 import "./landing.css";
 
-export default function LandingEditor(){
+export default function LandingEditor() {
+  return <LandingExperienceEditor legacy={<LegacyLandingEditor/>}/>;
+}
+function LegacyLandingEditor(){
   const [rows,setRows]=useState<Showcase[]>([]),[ready,setReady]=useState(false),[failure,setFailure]=useState(false),[reload,setReload]=useState(0);
   const [index,setIndex]=useState(0);
   useEffect(()=>{let active=true;setFailure(false);readShowcases().then(data=>{if(active){setRows(data);setReady(true)}}).catch(()=>{if(active)setFailure(true)});return()=>{active=false}},[reload]);

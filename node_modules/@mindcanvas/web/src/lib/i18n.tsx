@@ -398,3 +398,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 }
 export const useLanguage = () => useContext(Context);
 export const useTheme = () => useContext(ThemeContext);
+export function SurfaceTheme({ theme, children }: { theme: Theme; children: ReactNode }) {
+  const value = useContext(ThemeContext);
+  return <ThemeContext.Provider value={{ ...value, theme, selectedTheme:theme, previewTheme:null }}>{children}</ThemeContext.Provider>;
+}

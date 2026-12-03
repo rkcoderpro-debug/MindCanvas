@@ -76,16 +76,47 @@ const ShareDialog = lazy(() => import("./components/ShareDialog"));
 const FeatureGuidePage = lazy(() => import("./components/FeatureGuidePage"));
 
 import LandingPage from "./components/LandingPage";
+import LandingMusicTransfer from "./components/LandingMusicTransfer";
 import { isLandingPageRoute } from "./lib/landingRoute";
 
 export default function App() {
-  if (isLandingPageRoute(window.location)) return <LandingPage/>;
   return <LanguageProvider><AuthenticatedApp/></LanguageProvider>;
 }
 function AuthenticatedApp() {
   const { t } = useLanguage();
   const [user, setUser] = useState<User | null>(null), [loading, setLoading] = useState(isSupabaseConfigured);
   const [error, setError] = useState("");
+  const [islandSuppressed, setIslandSuppressed] = useState(false);
+  const implicitIntro = () => window.location.pathname === "/" && !window.location.search
+    && ["", "#intro", "#canvas", "#sources", "#capture", "#mindmap", "#quiz", "#lab", "#takenote", "#exam", "#files", "#music", "#features", "#creator"].includes(window.location.hash);
+  const [surface, setSurface] = useState<"intro" | "default" | "workspace">(
+    () => isLandingPageRoute(window.location) ? "intro" : implicitIntro() ? "default" : "workspace",
+  );
+  const showIntro = surface === "intro" || surface === "default" && !user && (!loading || !hasRememberedAuthUser());
+  useEffect(() => {
+    if (!showIntro) return;
+    const markLandingEntry = () => {
+      if ((implicitIntro() || isLandingPageRoute(window.location)) && !window.history.state?.mindcanvasLandingEntry) {
+        window.history.replaceState({ ...window.history.state, mindcanvasLandingEntry:true }, "", window.location.href);
+      }
+    };
+    markLandingEntry();
+    window.addEventListener("hashchange", markLandingEntry);
+    return () => window.removeEventListener("hashchange", markLandingEntry);
+  }, [showIntro]);
+  useEffect(() => {
+    const refresh = () => setSurface(previous => {
+      if (isLandingPageRoute(window.location) || window.history.state?.mindcanvasLandingEntry) return "intro";
+      return previous !== "workspace" && implicitIntro() ? previous : "workspace";
+    });
+    window.addEventListener("popstate", refresh);
+    return () => window.removeEventListener("popstate", refresh);
+  }, []);
+  const navigate = (path: string, state: Record<string, unknown> = {}) => {
+    window.history.pushState(state, "", path);
+    setSurface(isLandingPageRoute(window.location) ? "intro" : "workspace");
+    window.scrollTo(0, 0);
+  };
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
@@ -96,7 +127,7 @@ function AuthenticatedApp() {
     const settle = () => {
       if (!alive || settled || !initialEventSeen || !sessionChecked) return;
       settled = true;
-      restoreWorkspaceShareSignIn();
+      if (!isLandingPageRoute(window.location)) restoreWorkspaceShareSignIn();
       setLoading(false);
     };
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -130,20 +161,19 @@ function AuthenticatedApp() {
     const timeout = window.setTimeout(() => {
       if (!alive || settled) return;
       settled = true;
-      restoreWorkspaceShareSignIn();
+      if (!isLandingPageRoute(window.location)) restoreWorkspaceShareSignIn();
       setLoading(false);
       setError("Không thể khôi phục phiên đăng nhập sau khi tải lại. Hãy thử đăng nhập lại; dữ liệu Lab trên thiết bị vẫn được giữ.");
     }, 10_000);
     return () => { alive = false; window.clearTimeout(timeout); data.subscription.unsubscribe(); };
   }, []);
-  if (loading) return <main className="auth-loading" role="status"><Sparkles/>{t("checking")}</main>;
-  const location = window.location;
-  if (!user && location.pathname === "/" && !location.search
-      && ["", "#canvas", "#sources", "#capture", "#mindmap", "#quiz", "#lab"].includes(location.hash)) {
-    return <LandingPage/>;
-  }
-  // Keying by identity prevents account A's boards/history from appearing for account B.
-  return <MusicProvider key={user?.id ?? "guest"} owner={user?.id ?? null}><Workspace user={user} authError={error} onClearAuthError={() => setError("")}/></MusicProvider>;
+  if (loading && !showIntro) return <main className="auth-loading" role="status"><Sparkles/>{t("checking")}</main>;
+  return <MusicProvider key={user?.id ?? "guest"} owner={user?.id ?? null}>
+    {showIntro ? <LandingPage navigate={navigate} guest={!loading && !user}/>
+      : <Workspace user={user} authError={error} onClearAuthError={() => setError("")} onMusicIslandSuppression={setIslandSuppressed}/>}
+    <PersonalMusicIsland suppressed={!showIntro && islandSuppressed}/>
+    {!showIntro && user && <LandingMusicTransfer/>}
+  </MusicProvider>;
 }
 function filterFromLocation() {
   if (isSharedInboxRoute() || workspaceShareToken()) return "__shared";
@@ -152,7 +182,7 @@ function filterFromLocation() {
   return route === FOLDER_ROOT ? "__manager" : route === FOLDER_LIBRARY ? "__documents" : route;
 }
 
-export function Workspace({ user, authError, onClearAuthError }: { user: User | null; authError: string; onClearAuthError: () => void }) {
+export function Workspace({ user, authError, onClearAuthError, onMusicIslandSuppression }: { user: User | null; authError: string; onClearAuthError: () => void; onMusicIslandSuppression?: (suppressed: boolean) => void }) {
   const { t, language, setLanguage } = useLanguage(), { selectedTheme, setTheme } = useTheme(), ws = useWorkspace(user?.id ?? null), pwa = usePwaInstall();
   const iosDevice = isIOSDevice();
   const personalProfile = usePersonalProfile(user?.id ?? null);
@@ -804,7 +834,7 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
     {user && <ChatBubble key={`chat:${user.id}`} owner={user.id} request={chatRequest?.owner === user.id ? chatRequest : null} onOpenShared={openChatShared} onOpenLink={(token, trigger) => shared.open(workspaceShareUrl(token), "chat", trigger)} suspended={!!sharedDetail} onVisibilityChange={setChatVisible}/>}
     <input ref={fileInput} hidden type="file" accept=".json,.mindcanvas" onChange={e => void importFile(e.target.files?.[0])}/>
     <FloatingTimer visible={timerVisible}/>
-    <PersonalMusicIsland/>
+    <PersonalMusicIsland onSuppressionChange={onMusicIslandSuppression}/>
     <FeatureGuideManager key={`feature-guide:${guideOwner ?? "guest"}`} ownerId={guideOwner} trigger={guideTrigger} autoplay={guideAutoplay} activeBoardId={ws.board?.id ?? null} manualGuideId={manualGuideId} onManualConsumed={() => setManualGuideId(null)} onOpenPractice={() => askName("project")} onRecover={(id, route) => {
       if (id === "learning-hub") openQuickLearning(route ?? "overview");
       else if (id === "pdf-annotation" || id === "document-library") manageFolders();

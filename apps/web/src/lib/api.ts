@@ -267,3 +267,22 @@ export function publishLandingLab(lab: import("./landing").PublishedLandingLab |
     body:JSON.stringify(lab ?? {useDefault:true}),
   });
 }
+
+type LandingContent = import("./landingExperience").LandingContent;
+type LandingAdminState = import("./landingExperience").LandingAdminState;
+const landingExperienceApi = "/api/admin/landing/experience";
+export const loadLandingEditor = () => accountRequest<LandingAdminState>(landingExperienceApi);
+export function saveLandingEditor(revision: number, action: "draft" | "publish" | "restore", content: LandingContent | null) {
+  return accountRequest<LandingAdminState>(landingExperienceApi, { method:"PUT", body:JSON.stringify({ revision, action, content }) });
+}
+export function previewLandingEditor(paths: string[]) {
+  return accountRequest<{ urls: import("./landingExperience").LandingAssetUrls }>(landingExperienceApi + "/preview", { method:"POST", body:JSON.stringify({ paths }) });
+}
+export async function uploadLandingAsset(file: File): Promise<import("./landingExperience").LandingAsset> {
+  const body = new FormData();
+  body.append("asset", file);
+  const response = await fetch(apiBase + landingExperienceApi + "/asset", { method:"POST", headers:await authHeaders(), body });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Chưa tải được tệp mẫu.");
+  return result;
+}

@@ -64,6 +64,13 @@ const htmlSharePreview = process.env.MINDCANVAS_SHARED_HTML_FIXTURE
   <script>document.querySelector("#show-energy").onclick = () => { document.querySelector("#energy").hidden = false; };</script>
 </body></html>`;
 const assets = new Map();
+for (const [name, mime] of Object.entries({
+  "Hoc_Cach_Tu_Hoc.html":"text/html; charset=utf-8","Ban_Do_Tu_Hoc.pdf":"application/pdf","So_Do_Tu_Hoc.png":"image/png",
+  "Lich_On.xlsx":"application/octet-stream","Cac_Buoc_Tu_Hoc.pptx":"application/octet-stream","Ghi_Chu.docx":"application/octet-stream","Am_Bao.wav":"audio/wav",
+})) {
+  const filename = "MindCanvas_" + name;
+  assets.set("/landing-demo/" + filename, [mime,await readFile(join(web,"public","landing-demo",filename))]);
+}
 const compiled = await build({
   absWorkingDir: web, entryPoints: ["scripts/responsive/fixture.tsx"], outdir: "qa", entryNames: "app",
   write: false, bundle: true, format: "iife", jsx: "automatic", external: ["livekit-client"],
@@ -157,6 +164,21 @@ function fixtureResponse(url, postData) {
         if (data === "blue") document.body.dataset.scene = data;
       });
     </script>` };
+  }
+  if (url.href === "https://open.spotify.com/embed/iframe-api/v1") {
+    return {status:200,mime:"text/javascript",body:`window.onSpotifyIframeApiReady({
+      createController(slot, config, ready) {
+        window.qaMusicStarts = (window.qaMusicStarts || 0) + 1;
+        const listeners = {};
+        const controller = {
+          addListener: (event, listener) => listeners[event] = listener,
+          play: () => listeners.playback_update?.({data:{position:16000,duration:120000,isPaused:false,isBuffering:false}}),
+          pause: () => listeners.playback_update?.({data:{position:16000,duration:120000,isPaused:true,isBuffering:false}}),
+          seek() {}, destroy() { window.qaMusicDestroys = (window.qaMusicDestroys || 0) + 1; }
+        };
+        slot.dataset.mockPlayer = "spotify"; ready(controller); listeners.ready?.();
+      }
+    });`};
   }
   if (url.origin !== origin) return { status: 404, mime: "text/plain", body: "" };
   if (url.pathname === "/api/ai/manual/usage/consume" && postData) {
@@ -373,10 +395,12 @@ async function runChromium() {
 
     if (process.argv.includes("--canvas-zoom-only")) {
       await resize(1366, 900, false);
-      await open("/?view=intro", ".landing-board-editor .canvas-svg");
+      await open("/?view=intro", ".intro-masthead h1");
+      await evaluate("document.querySelector('#canvas').scrollIntoView()");
+      await wait("!!document.querySelector('.landing-board-editor .canvas-svg')", "Canvas loaded", 8000);
       const viewportScale = `Number(document.querySelector('[data-canvas-viewport]').getAttribute('transform').match(/scale\\(([^)]+)/)[1])`;
       const pageScale = "[devicePixelRatio, visualViewport.scale, innerWidth]";
-      const zoom = async (selector, deltaY, modifier = 2) => {
+      const wheelPoint = async selector => {
         const hit = await evaluate(`(() => {
           const target = ${dom(selector)};
           const rect = target.getBoundingClientRect();
@@ -388,6 +412,10 @@ async function runChromium() {
           return {rect:rect.toJSON(),covering:covering?.outerHTML.slice(0,180)};
         })()`);
         assert(hit?.hit, "Wheel target must be under pointer: " + selector + " " + JSON.stringify(hit));
+        return { x:hit.x, y:hit.y };
+      };
+      const zoom = async (selector, deltaY, modifier = 2) => {
+        const hit = await wheelPoint(selector);
         const expectedScale = await evaluate(viewportScale);
         const browserScale = await evaluate(pageScale);
         await page("Input.dispatchMouseEvent", {type:"mouseWheel",x:hit.x,y:hit.y,deltaX:0,deltaY,modifiers:modifier});
@@ -395,31 +423,23 @@ async function runChromium() {
         await delay(180);
         assert.deepEqual(await evaluate(pageScale), browserScale, "The browser page scale is unchanged");
       };
-      const html = '[data-element="intro-lesson"] iframe';
+      const html = '[data-element="Học có mục tiêu"] iframe';
       await wait(`!!${dom(html)}?.getClientRects().length`, "HTML preview");
       await zoom(html, -80);
       await zoom(html, 80);
-      const image = '[data-element="intro-graph"] img';
+      const image = '[data-element="study-image"] img';
       await zoom(image, -70);
       await zoom(image, 70, 4);
-      const pdf = await samplePdf();
-      await evaluate(`(() => {
-        const input = document.querySelector('.landing-board-editor .media-file-input');
-        const transfer = new DataTransfer();
-        const bytes = Uint8Array.from(atob(${JSON.stringify(pdf.split(",")[1])}), char => char.charCodeAt(0));
-        transfer.items.add(new File([bytes],"zoom.pdf",{type:"application/pdf"}));
-        input.files = transfer.files;
-        input.dispatchEvent(new Event("change",{bubbles:true}));
-      })()`);
-      await wait("!!document.querySelector('.landing-board-editor .document-pdf-body [data-pdf-page]')", "PDF rendered");
-      const pdfBody = ".landing-board-editor .document-pdf-body";
+      const pdfBody = '[data-element="map-pdf"] .document-pdf-body';
+      await wait(`!!${dom(pdfBody + " [data-pdf-page]")}`, "Sample PDF rendered");
       const pdfZoom = () => evaluate(`document.querySelector('${pdfBody} [data-pdf-page]').style.width`);
       const pdfWidth = await pdfZoom();
       await zoom(pdfBody, -80);
       await zoom(pdfBody, 80);
       assert.equal(await pdfZoom(), pdfWidth, "The embedded PDF zoom is unchanged");
-      const body = await evaluate(`(() => { const rect = ${dom(pdfBody)}.getBoundingClientRect(); return {x:rect.left + rect.width / 2,y:rect.top + rect.height / 2}; })()`);
-      await page("Input.dispatchMouseEvent", {type:"mouseWheel",...body,deltaX:0,deltaY:190});
+      const body = await wheelPoint(pdfBody);
+      await page("Input.dispatchMouseEvent", {type:"mouseMoved",...body,modifiers:0});
+      await page("Input.dispatchMouseEvent", {type:"mouseWheel",...body,deltaX:0,deltaY:190,modifiers:0});
       await wait(`document.querySelector('${pdfBody}').scrollTop > 0`, "Ordinary wheel scrolls the PDF itself");
       console.log("Canvas wheel zoom over sandboxed HTML, image and PDF passed. Browser and PDF scale stayed unchanged.");
       return;
@@ -427,12 +447,27 @@ async function runChromium() {
 
     if (process.argv.includes("--landing-only")) {
       await resize(1366, 900, false);
-      await open("/?view=intro", ".landing-board-editor .canvas-svg");
+      await open("/?view=intro", ".intro-masthead h1");
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.mc-intro')).backgroundColor"), "rgb(255, 255, 255)");
+      const themeButton = await evaluate("document.querySelector('.intro-theme-toggle').getBoundingClientRect().toJSON()");
+      await page("Input.dispatchMouseEvent", {type:"mouseMoved",x:themeButton.x+20,y:themeButton.y+12});
+      assert.equal(await evaluate("!!document.querySelector('.intro-theme-picker')"),false);
+      await click(".intro-theme-toggle");
+      await wait("!!document.querySelector('.intro-theme-picker')", "Theme picker opens on click");
+      const option = await evaluate("document.querySelectorAll('.intro-theme-tile')[1].getBoundingClientRect().toJSON()");
+      await page("Input.dispatchMouseEvent", {type:"mouseMoved",x:option.x+20,y:option.y+12});
+      await wait("document.querySelector('.mc-intro').dataset.introTheme === 'ocean'", "Theme previews on hover");
+      await page("Input.dispatchMouseEvent", {type:"mouseMoved",x:6,y:65});
+      await wait("document.querySelector('.mc-intro').dataset.introTheme === 'pure'", "Theme restores after hover");
+      await click(".intro-theme-tile:nth-child(2)");
+      await wait("document.querySelector('.mc-intro').dataset.introTheme === 'ocean' && !document.querySelector('.intro-theme-picker')", "Theme commit");
+      await evaluate("document.querySelector('#canvas').scrollIntoView()");
+      await wait("!!document.querySelector('.landing-board-editor .canvas-svg')", "Canvas loaded", 8000);
       await wait("document.querySelectorAll('.landing-board-editor .document-viewer').length >= 2", "Two sample documents");
       const tap = (scope, label) => evaluate(`[...document.querySelectorAll(${JSON.stringify(scope + " button")})].find(button => button.textContent.trim() === ${JSON.stringify(label)}).click()`);
       await tap(".landing-demo-views", "Mind map");
       const before = await evaluate("document.querySelectorAll('.landing-board-editor .mind-node').length");
-      await click('.landing-board-editor [data-element="demo-root"]');
+      await click('.landing-board-editor [data-element="root-study"]');
       await click('.landing-board-editor .drawing-toolbar button:has(.lucide-plus)');
       await wait(`document.querySelectorAll('.landing-board-editor .mind-node').length === ${before + 1}`, "Added a branch");
       await tap(".landing-demo-views", "Tài liệu");
@@ -450,7 +485,7 @@ async function runChromium() {
         input.files = transfer.files;
         input.dispatchEvent(new Event("change",{bubbles:true}));
       })()`);
-      await wait("document.querySelectorAll('.landing-board-editor .document-viewer').length === 4", "Two PDFs imported in one batch");
+      await wait("document.querySelectorAll('.landing-board-editor .document-viewer').length === 5", "Two PDFs imported in one batch");
       await evaluate("document.querySelector('#quiz').scrollIntoView()");
       await wait("!!document.querySelector('.review-card-face.front')", "Flashcard front");
       await click(".landing-study-panel .show-answer");
@@ -463,6 +498,8 @@ async function runChromium() {
       await click(".landing-quiz .quiz-early-submit");
       await wait("!!document.querySelector('.landing-quiz .quiz-answer-review')", "Results and explanations");
       await evaluate("document.querySelector('#lab').scrollIntoView()");
+      await wait("!!document.querySelector('#lab .intro-lab-cover button')", "Lab call to action");
+      await click("#lab .intro-lab-cover button");
       await wait("!!document.querySelector('#lab iframe')", "Lab iframe");
       await checkWidth("Landing on desktop");
       let changed = false;
@@ -485,6 +522,47 @@ async function runChromium() {
         if (!changed) await delay(50);
       }
       assert(changed, "Lab slider changes the graph and frequency");
+      await evaluate("document.querySelector('#takenote').scrollIntoView()");
+      await wait("!!document.querySelector('#takenote .intro-text-button')", "Takenote demo");
+      await click("#takenote .intro-text-button");
+      await click("#takenote .landing-cta");
+      await wait("!!document.querySelector('dialog[open] iframe')", "Takenote opens in the viewer");
+      await click("dialog[open] .dialog-header-actions button");
+      await evaluate("document.querySelector('#exam').scrollIntoView()");
+      await wait("!!document.querySelector('#exam .intro-text-button')", "Exam demo");
+      await click("#exam .intro-text-button");
+      await click("#exam .landing-cta");
+      await wait("!!document.querySelector('.exam-start-panel button')", "Exam start gate");
+      await click(".exam-start-panel button");
+      await wait("!!document.querySelector('.exam-runner-toolbar')", "Timer and answer sheet display");
+      await click(".exam-option-grid label:nth-child(2)");
+      await wait("!!document.querySelector('.exam-map-grid button[data-filled=yes]')", "Answer recorded on the sheet");
+      await tap(".exam-mode-tabs", "Phiếu thi");
+      await wait("!!document.querySelector('.exam-sheet-card input:checked')", "Sheet reflects the selected answer");
+      await click(".exam-runner-actions > .primary-button");
+      await click(".exam-submit-panel .primary-button");
+      await wait("document.querySelector('.exam-total-score')?.textContent.includes('2 / 10')", "Sample exam awards the expected score");
+      await click("dialog[open] .dialog-header-actions button");
+      await evaluate("document.querySelector('#files').scrollIntoView()");
+      await wait("!!document.querySelector('.intro-file-filters button')", "File browser loads");
+      await tap(".intro-file-filters", "XLSX");
+      await wait("document.querySelectorAll('.intro-file-list button').length === 1 && document.querySelector('.intro-file-list').textContent.includes('Ôn tập › Lịch học')", "Filter and nested folder address");
+      await click(".intro-file-list button");
+      await wait("!!document.querySelector('dialog[open] .document-viewer')", "Spreadsheet viewer loads");
+      await click("dialog[open] .dialog-header-actions button");
+      await evaluate("document.querySelector('#music').scrollIntoView()");
+      await wait("!!document.querySelector('#music .intro-text-button')", "Music demo");
+      await click("#music .intro-text-button");
+      await click("#music .landing-cta");
+      await wait("window.qaMusicStarts === 1 && !!document.querySelector('.music-island [data-playing=true]')", "Music starts in the island");
+      await click(".landing-nav .landing-cta");
+      await wait("location.search === '?workspace=1' && !!document.querySelector('.app-shell .main-area')", "Opens Workspace in the same document");
+      assert.equal(await evaluate("window.qaMusicStarts"),1);
+      assert.equal(await evaluate("window.qaMusicDestroys || 0"),0);
+      await wait("!!document.querySelector('.music-island [data-playing=true]')", "Music keeps playing in Workspace");
+      await open("/?view=intro#canvas", "#canvas");
+      await evaluate("document.querySelector('#canvas').scrollIntoView()");
+      await wait("!!document.querySelector('.landing-board-editor .canvas-svg')", "Canvas loads on anchor");
       await resize(390, 740, true);
       await page("Emulation.setTouchEmulationEnabled", {enabled:true,maxTouchPoints:2});
       await evaluate("document.querySelector('#canvas').scrollIntoView()");
@@ -493,7 +571,7 @@ async function runChromium() {
       await click(".landing-board-actions .landing-expand", true);
       await wait("!document.querySelector('.landing-board-shell.is-expanded')", "Mobile exit expanded canvas");
       await checkWidth("Landing at phone width");
-      console.log("Interactive landing: canvas branch and undo, flashcard, quiz results, Lab slider and mobile expanded canvas passed.");
+      console.log("Interactive landing: theme, canvas edits, flashcard, quiz, Lab, Takenote, exam, files, music continuity and mobile canvas passed.");
       return;
     }
 

@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { FileText, Layers2, Maximize2, Network, Pencil, Redo2, RotateCcw, Undo2, X } from "lucide-react";
 import type { BoardState, ToolMode, Viewport } from "@mindcanvas/shared";
 import CanvasBoard from "./CanvasBoard";
-import { fittedViewport } from "../lib/editorCommands";
+import { canvasContentBounds, fittedViewport } from "../lib/editorCommands";
+import type { UploadedDocument } from "../lib/documentStore";
 import { sameBoardContent } from "../lib/boardEquality";
 import { demoRegions, makeLandingBoard, type DemoRegion } from "../lib/landingLesson";
 
@@ -14,9 +15,9 @@ const shortcuts = [
 ] as const;
 const tools: ToolMode[] = ["select","hand","text","pen","highlighter","eraser","connector"];
 type History = { board: BoardState; past: BoardState[]; future: BoardState[] };
-const start = (): History => ({ board:makeLandingBoard(), past:[], future:[] });
-
-export default function LandingCanvas() {
+type RegionBounds = typeof demoRegions[DemoRegion];
+export default function LandingCanvas({ initialBoard, documents, regions }: { initialBoard?: BoardState; documents?: UploadedDocument[]; regions?: Partial<Record<DemoRegion, RegionBounds>> } = {}) {
+  const start = (): History => ({ board:structuredClone(initialBoard ?? makeLandingBoard()), past:[], future:[] });
   const [history, setHistory] = useState(start);
   const [region, setRegion] = useState<DemoRegion>("canvas");
   const [expanded, setExpanded] = useState(false);
@@ -27,7 +28,9 @@ export default function LandingCanvas() {
 
   const fit = (target: DemoRegion): Viewport => {
     const { width, height } = (surface.current?.querySelector(".editor-frame") ?? surface.current)?.getBoundingClientRect() ?? {width:1000,height:600};
-    return fittedViewport(demoRegions[target], width || 1000, height || 600);
+    const complete = initialBoard ? canvasContentBounds(initialBoard) ?? demoRegions.canvas : demoRegions.canvas;
+    const bounds = regions?.[target] ?? (initialBoard ? complete : demoRegions[target]);
+    return fittedViewport(bounds, width || 1000, height || 600);
   };
   const frameTo = (target: DemoRegion) => {
     const viewport = fit(target);
@@ -41,7 +44,7 @@ export default function LandingCanvas() {
     const fromHash = () => {
       const hash = window.location.hash.slice(1);
       if (hash === "sources" || hash === "capture" || hash === "mindmap") frameTo(hash);
-      else if (!hash || hash === "canvas") frameTo("canvas");
+      else if (!hash || hash === "canvas" || hash === "intro") frameTo("canvas");
     };
     const frame = requestAnimationFrame(fromHash);
     window.addEventListener("hashchange", fromHash);
@@ -118,7 +121,7 @@ export default function LandingCanvas() {
       </div>
       <div className="landing-board-surface" ref={surface}>
         <div className="landing-board-editor" inert={touch && !expanded}>
-          <CanvasBoard key={history.board.id} embeddedDemo board={history.board} onChange={commit} onViewportChange={viewportChange}
+          <CanvasBoard key={history.board.id} embeddedDemo board={history.board} documents={documents} onChange={commit} onViewportChange={viewportChange}
             onUndo={undo} onRedo={redo} canUndo={!!history.past.length} canRedo={!!history.future.length}
             onSave={() => {}} isFullscreen={expanded} onToggleFullscreen={expanded ? () => setExpanded(false) : undefined}
             visibleToolIds={tools} showMobileZoomControls/>

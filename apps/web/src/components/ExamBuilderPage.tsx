@@ -28,23 +28,23 @@ import ExamPlanEditor from "./ExamPlanEditor";
 
 export const EXAM_FILE_ACCEPT = ".pdf,.docx,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp";
 const MAX_FILE = 10 * 1024 * 1024;
-export default function ExamBuilderPage({ owner, documents = [], quizzes, accountPlan, onOpenQuiz }: { owner: string | null; documents?: UploadedDocument[]; quizzes: QuizStore; accountPlan?: AccountPlan; onOpenQuiz: () => void }) {
+export default function ExamBuilderPage({ owner, documents = [], quizzes, accountPlan, onOpenQuiz, landingPrompt }: { owner: string | null; documents?: UploadedDocument[]; quizzes: QuizStore; accountPlan?: AccountPlan; onOpenQuiz: () => void; landingPrompt?: string }) {
   const { language: interfaceLanguage } = useLanguage();
   const initialLanguage = readContentLanguage("exam-auto", interfaceLanguage, true);
   const initial = useMemo(() => { try { return { work: loadExamWorkspace(owner, initialLanguage), error: "" }; } catch { return { work: emptyExamWorkspace(initialLanguage), error: "Không thể khôi phục bản nháp trên thiết bị. Hãy kiểm tra quyền lưu trữ của trình duyệt." }; } }, [owner]);
-  const [work, setWork] = useState(initial.work);
+  const [work, setWork] = useState(() => landingPrompt ? { ...initial.work, aiMode:"auto" as const } : initial.work);
   const [error, setError] = useState(initial.error), [notice, setNotice] = useState("");
   const [persistError, setPersistError] = useState("");
   const [busy, setBusy] = useState("");
   const [library, setLibrary] = useState<SavedExam[]>([]);
-  const [showResult, setShowResult] = useState(!!initial.work.result);
+  const [showResult, setShowResult] = useState(!landingPrompt && !!initial.work.result);
   const navigation = useLearningTool();
   const showExam = () => { if (navigation) navigation.open("auto-result", () => setShowResult(true), () => setShowResult(false)); else setShowResult(true); };
   const backToSetup = () => { setShowResult(false); navigation?.back(); };
   const [answers, setAnswers] = useState(false), [editing, setEditing] = useState(false);
   const [sourceRole, setSourceRole] = useState<ExamSource["role"]>("material");
   const [documentId, setDocumentId] = useState("");
-  const [paste, setPaste] = useState(""), [pasteName, setPasteName] = useState("Văn bản");
+  const [paste, setPaste] = useState(landingPrompt ?? ""), [pasteName, setPasteName] = useState("Văn bản");
   const [reference, setReference] = useState<{ sourceId: string; page: number | null } | null>(null);
   const locked = useRef(false), alive = useRef(true), controller = useRef<AbortController | null>(null);
   const maxQuestions = Math.min(100, accountPlan?.maxCards ?? 50);

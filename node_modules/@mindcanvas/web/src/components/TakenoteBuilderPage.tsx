@@ -29,8 +29,8 @@ import ManualAiProviderLinks from "./ManualAiProviderLinks";
 
 const SOURCE_ACCEPT = ".pdf,.docx,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp";
 const visualNames: Record<string, string> = { auto: "AI tự chọn", diagram: "Sơ đồ", steps: "Diễn tiến từng bước", simulation: "Mô phỏng", examples: "Ví dụ tương tác", review: "Tự kiểm tra" };
-type Props = { owner: string | null; documents: UploadedDocument[]; onDocumentsChanged: () => void; onSaved: () => void; openNote?: SavedNote | null };
-export default function TakenoteBuilderPage({ owner, documents, onDocumentsChanged, onSaved, openNote }: Props) {
+type Props = { owner: string | null; documents: UploadedDocument[]; onDocumentsChanged: () => void; onSaved: () => void; openNote?: SavedNote | null; landingPrompt?: string };
+export default function TakenoteBuilderPage({ owner, documents, onDocumentsChanged, onSaved, openNote, landingPrompt }: Props) {
   const { language: interfaceLanguage } = useLanguage();
   const initialLanguage = readContentLanguage("takenote", interfaceLanguage, true);
   const [work, setWork] = useState<NoteWorkspace>(() => emptyNoteWorkspace(initialLanguage)), [ready, setReady] = useState(false), [showResult, setShowResult] = useState(false);
@@ -42,7 +42,7 @@ export default function TakenoteBuilderPage({ owner, documents, onDocumentsChang
   const persist = (value: NoteWorkspace) => { const next = saveQueue.current.catch(() => {}).then(() => persistNoteWorkspace(owner, value)); saveQueue.current = next; return next; };
   useEffect(() => {
     alive.current = true; let current = true;
-    void loadNoteWorkspace(owner, initialLanguage).then(value => { if (current) { hydrated.current = value; setWork(value); setReady(true); } }).catch(() => { if (current) { hydrated.current = work; setStorageError("Không khôi phục được bản nháp Takenote. Hãy kiểm tra quyền lưu trữ của trình duyệt."); setReady(true); } });
+    void loadNoteWorkspace(owner, initialLanguage).then(value => { if (current) { hydrated.current = value; setWork(landingPrompt ? { ...value, sourceText:landingPrompt, mode:"auto" } : value); setReady(true); } }).catch(() => { if (current) { hydrated.current = work; setStorageError("Không khôi phục được bản nháp Takenote. Hãy kiểm tra quyền lưu trữ của trình duyệt."); setReady(true); } });
     return () => { current = false; alive.current = false; controller.current?.abort(); };
   }, [owner]);
   useEffect(() => { if (ready && work !== hydrated.current) void persist(work).then(() => { if (alive.current) setStorageError(""); }).catch(() => { if (alive.current) setStorageError("Chưa lưu được bản nháp. Hãy giữ tab này và tải tài liệu về trước khi rời đi."); }); }, [work, ready]);

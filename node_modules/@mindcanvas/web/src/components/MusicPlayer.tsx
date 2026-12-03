@@ -32,7 +32,8 @@ export function useRoomAudioPriority(active: boolean) {
     return () => set(false);
   }, [active, set]);
 }
-function useMusic() { const value = useContext(Context); if (!value) throw new Error('MusicProvider missing'); return value; }
+export const useOptionalMusic = () => useContext(Context);
+function useMusic() { const value = useOptionalMusic(); if (!value) throw new Error('MusicProvider missing'); return value; }
 export function MusicProvider({ owner, children }: { owner: string | null; children: ReactNode }) {
   const scope = owner ?? 'guest';
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
@@ -279,6 +280,14 @@ export function MusicProvider({ owner, children }: { owner: string | null; child
     if (!parsed) { setError('Liên kết không được hỗ trợ. Dùng URL YouTube, YouTube Music, Spotify hoặc SoundCloud hợp lệ.'); return false; }
     lock.current = true; setBusy(true); setError('');
     try {
+      const saved = await musicStore(scope, 'list');
+      const existing = [...tracks, ...saved].find(track => track.url && parseMusicLink(track.url)?.embedUrl === parsed.embedUrl);
+      if (existing) {
+        if (!alive.current) return false;
+        setTracks(old => old.some(item => item.id === existing.id) ? old : [...old, existing]);
+        if (playNow) playTrack(existing);
+        return true;
+      }
       const detected = !title?.trim() && parsed.youtubeVideoId ? await getYouTubeMusicTitle(parsed.youtubeVideoId) : null;
       if (!alive.current) return false;
       const track: MusicTrack = { id: crypto.randomUUID(), owner: scope, title: title?.trim().slice(0, 160) || detected || parsed.title, source: parsed.source, url: parsed.url, embedUrl: parsed.embedUrl, isPlaylist: parsed.isPlaylist };

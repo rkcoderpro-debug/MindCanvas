@@ -98,7 +98,7 @@ function AnswerFields({ question, response, index, disabled, update }: QuestionR
     {(question.type === "essay" || (question.type === "short" && !shortInput)) && <label>Bài làm<textarea aria-label={`Bài làm câu ${displayNumber}`} rows={question.type === "essay" ? 6 : 3} maxLength={20000} value={response.text ?? ""} onChange={event => update({ text: event.target.value })} placeholder="Nhập bài làm của bạn"/></label>}
   </fieldset>;
 }
-type ExamRunnerProps = { owner: string | null; onBack: () => void; onReference?: (id: string) => void } & (
+type ExamRunnerProps = { owner: string | null; onBack: () => void; backLabel?: string; onReference?: (id: string) => void } & (
   | { exam: OnlineExam; getSolutions?: undefined; onReload?: undefined }
   | { exam: OnlineExamPaper; getSolutions: (attempt: OnlineAttempt, signal: AbortSignal) => Promise<OnlineExam>; onReload: () => void }
 );
@@ -222,7 +222,7 @@ export default function ExamOnlineRunner(props: ExamRunnerProps) {
   };
   return <section className="exam-online-runner exam-studio-runner" data-sheet={sheet && !submitted}>
     <header className="exam-runner-hero">
-      <PageBack priority={30} disabled={leaving || finishing} onBack={leave}>{getSolutions ? "Về mục được chia sẻ" : "Quay lại thư viện đề"}</PageBack>
+      <PageBack priority={30} disabled={leaving || finishing} onBack={leave}>{props.backLabel ?? (getSolutions ? "Về mục được chia sẻ" : "Quay lại thư viện đề")}</PageBack>
       <h1>{exam.title}</h1>
       <ExamMetadata exam={exam}/>
       {!attempt && exam.description && <p>{exam.description}</p>}

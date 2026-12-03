@@ -4,10 +4,12 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
 import { requireAdmin } from "./auth.js";
+import { landingExperienceAdmin } from "./landingExperience.js";
 import { MAX_LAB_HTML, validateLabHtml } from "../../../packages/shared/src/labHtml.js";
 
 export const landingAdmin = Router();
 landingAdmin.use(requireAdmin);
+landingAdmin.use("/experience", landingExperienceAdmin);
 const receive = multer({storage: multer.memoryStorage(), limits: {files: 1, fileSize: 40 * 1024 * 1024, fields: 3, fieldSize: 4096}}).single("video");
 const slot = z.enum(["canvas","sources","capture","mindmap","quiz","lab"]);
 const copy = z.object({ title: z.string().trim().min(1).max(90), description: z.string().trim().min(1).max(400) });

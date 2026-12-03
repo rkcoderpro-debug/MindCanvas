@@ -35,7 +35,7 @@ describe("Public landing page", () => {
     async (path) => {
       window.history.replaceState({}, "", path);
       await act(async () => root.render(<App/>));
-      expect(host.querySelectorAll(".landing-content > section")).toHaveLength(3);
+      expect(host.querySelectorAll(".landing-content > section")).toHaveLength(10);
       expect(host.querySelector<HTMLAnchorElement>(".mc-intro .landing-cta[href='/?workspace=1']")).toBeTruthy();
     },
   );

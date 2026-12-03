@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLanguage } from "../lib/i18n";
 import { forgetOnlineRoomInvite, onlineRoomUrl, readOnlineRoomLink, type OnlineRoomLink } from "../lib/onlineRoomRoutes";
@@ -79,7 +79,12 @@ export function OnlineRoomSessionHost({ owner }: { owner: string | null }) {
   </Suspense>;
 }
 
-export function PersonalMusicIsland() {
+export function PersonalMusicIsland({ suppressed = false, onSuppressionChange }: {
+  suppressed?: boolean; onSuppressionChange?: (suppressed: boolean) => void;
+} = {}) {
   const session = useRoomSession();
-  return createPortal(<MusicIsland suppressed={Boolean(session?.state.held && !session.state.foreground)}/>, document.body);
+  const roomMinimized = Boolean(session?.state.held && !session.state.foreground);
+  useEffect(() => { onSuppressionChange?.(roomMinimized); return () => onSuppressionChange?.(false); }, [onSuppressionChange, roomMinimized]);
+  if (onSuppressionChange) return null;
+  return createPortal(<MusicIsland suppressed={suppressed || roomMinimized}/>, document.body);
 }

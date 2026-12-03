@@ -1,0 +1,252 @@
+{
+  "version": "6.8.48",
+  "baseVersion": "6.8.47",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.48.md",
+      "bytes": 3604,
+      "sha256": "9d8f67e1becda09263a801f770e9558af753cdeb204f54d6183191dfd4b30982"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 849,
+      "sha256": "97c18f41cfbeccfbc95288402d37832e3e830672de85e06150ca19890e899b05"
+    },
+    {
+      "path": "apps/server/src/landingExperience.ts",
+      "bytes": 9523,
+      "sha256": "4c5b09b794af6b14c170aebd0efa2c0825b55e6994706b789422ffba0a79e295"
+    },
+    {
+      "path": "apps/server/src/landingShowcases.ts",
+      "bytes": 4956,
+      "sha256": "4150ce1040ac5897b25f2eeb50feaf8a37d603599cfa1060e83caef80bf6024c"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1142,
+      "sha256": "2685b119aff3c715a2d5b15189ff59ec0cf52c8cca04510d2fc5f2bc0b1e1bd4"
+    },
+    {
+      "path": "apps/web/public/landing-demo/MindCanvas_Am_Bao.wav",
+      "bytes": 64044,
+      "sha256": "f2e83a5acfe910d72918f59fdea4dbf98ff0eb3a57e238ef47e6282ffd9b50ee"
+    },
+    {
+      "path": "apps/web/public/landing-demo/MindCanvas_Ban_Do_Tu_Hoc.pdf",
+      "bytes": 120144,
+      "sha256": "4f989155873cffd6f12531dab0ea8ced78b356ae072aa185e5b9d0d361d3c779"
+    },
+    {
+      "path": "apps/web/public/landing-demo/MindCanvas_Cac_Buoc_Tu_Hoc.pptx",
+      "bytes": 3634,
+      "sha256": "452404861daac3cf75cb764bacf45e017e22f1bcafee6294da3f88e1451554e7"
+    },
+    {
+      "path": "apps/web/public/landing-demo/MindCanvas_Ghi_Chu.docx",
+      "bytes": 1343,
+      "sha256": "3b48dae7682c90a872ec63651f805630965708969b2e0021fb5a4f58b1f3087d"
+    },
+    {
+      "path": "apps/web/public/landing-demo/MindCanvas_Hoc_Cach_Tu_Hoc.html",
+      "bytes": 3645,
+      "sha256": "b8675435c908d28dadccf7a3a1962ff99f9ef3b455ec2a63e439cf95361830ae"
+    },
+    {
+      "path": "apps/web/public/landing-demo/MindCanvas_Lich_On.xlsx",
+      "bytes": 16570,
+      "sha256": "1cd55adec2f2dbc2fa259b6fcbcd6673fd16517a852becd1aa9661c2320a0808"
+    },
+    {
+      "path": "apps/web/public/landing-demo/MindCanvas_So_Do_Tu_Hoc.png",
+      "bytes": 67233,
+      "sha256": "154e2de566948a9a92ded1bb18d57a654132a6c54797418174ce664738016d0b"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 173701,
+      "sha256": "5c7525b6b06d6270164a35b2d76e741e120069dce6a5131c672665b37e4b018b"
+    },
+    {
+      "path": "apps/web/src/App.test.tsx",
+      "bytes": 60989,
+      "sha256": "b43b35a8c03f0a40d872c24791a783aea714264130f210228d1b003f1371d5aa"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "bytes": 80794,
+      "sha256": "81fc2f492af9c7896c3a0d36e311261bd56244334236e613e63e29e45c8f5738"
+    },
+    {
+      "path": "apps/web/src/components/DocumentCreatorPage.tsx",
+      "bytes": 12815,
+      "sha256": "e5ce1d486cac5a1304e681902b3a0e412a2608f4c401611c8a7429cf2ec02eed"
+    },
+    {
+      "path": "apps/web/src/components/ExamBuilderPage.tsx",
+      "bytes": 28398,
+      "sha256": "2a67a7c81b8ba2f7d7509625eb12755f93d4e837b0938e2fab69bb2e74b86299"
+    },
+    {
+      "path": "apps/web/src/components/ExamOnlineRunner.tsx",
+      "bytes": 27388,
+      "sha256": "79580f9ebf8d90619f55b93c417a0585827b2ec29fc4158be7e4dc16354d791c"
+    },
+    {
+      "path": "apps/web/src/components/LandingCanvas.tsx",
+      "bytes": 8552,
+      "sha256": "be806965dc767e649e829eda9ba5a5f11a80c5e21d5c16f22b1a652b138df48c"
+    },
+    {
+      "path": "apps/web/src/components/LandingCanvasDemo.tsx",
+      "bytes": 2686,
+      "sha256": "01a140ec607fc87da1ad64e992f53a5c5a4c24927f48118c66943c208e73f7dc"
+    },
+    {
+      "path": "apps/web/src/components/LandingEditor.tsx",
+      "bytes": 3759,
+      "sha256": "7b148bd81e0a6db525c52478d453be0679e62f7b44f14c7b97fc5b429a61cddd"
+    },
+    {
+      "path": "apps/web/src/components/LandingExperienceEditor.tsx",
+      "bytes": 18670,
+      "sha256": "76127494d8c343161c13c8bcd20e23b25731ac87a1394f367a695ae2a8932427"
+    },
+    {
+      "path": "apps/web/src/components/LandingFiles.tsx",
+      "bytes": 8214,
+      "sha256": "f96a0378689573795f5001f0fe3c4897d94574c802a58fa97c69e355f5792f4a"
+    },
+    {
+      "path": "apps/web/src/components/LandingGallery.tsx",
+      "bytes": 3726,
+      "sha256": "67e53c8034f88d0c5d3a9682c7dfb40394c8ba292f49e800247f9d4428b6ec34"
+    },
+    {
+      "path": "apps/web/src/components/LandingGeneration.tsx",
+      "bytes": 4300,
+      "sha256": "71955b469d9312d6c14d49937a30b2a8c8035ac9f25cb095021977d57eb11907"
+    },
+    {
+      "path": "apps/web/src/components/LandingLab.tsx",
+      "bytes": 1906,
+      "sha256": "dc59cfa0ff53049071b06e2ba02f82166c9c8755fd072ca49d4f00d8c3aaa234"
+    },
+    {
+      "path": "apps/web/src/components/LandingMusic.tsx",
+      "bytes": 3284,
+      "sha256": "64e5a16c3932c78d0b0d590e631af7ce4a56e438d65106e92960050c0dccedcf"
+    },
+    {
+      "path": "apps/web/src/components/LandingMusicTransfer.tsx",
+      "bytes": 1075,
+      "sha256": "8ed5a69d0f14b8cba07eced74b7eb661aa492ad9a54d6ef51a1de3a28a563fea"
+    },
+    {
+      "path": "apps/web/src/components/LandingPage.test.tsx",
+      "bytes": 5291,
+      "sha256": "225aaa44ca520ac4ecd5d3f2fe4c62f57ad26f8628d4d8e9a0d146ad98d91b06"
+    },
+    {
+      "path": "apps/web/src/components/LandingPage.tsx",
+      "bytes": 10574,
+      "sha256": "e66174551bf29deb9b8716dd400c25a0860c81d1c71da7393621b646480234dd"
+    },
+    {
+      "path": "apps/web/src/components/LandingStudy.tsx",
+      "bytes": 3903,
+      "sha256": "9592f81073ef06694972972c70578bdbe48dbd9bf5d164e132560f116bf53498"
+    },
+    {
+      "path": "apps/web/src/components/LandingStudyDemo.tsx",
+      "bytes": 1577,
+      "sha256": "549fe4d6ed919247d2f76ee2146a26c4420b21e42c25fd85bcb018b156f20e1c"
+    },
+    {
+      "path": "apps/web/src/components/LandingTheme.tsx",
+      "bytes": 3919,
+      "sha256": "4ce2e81d18251dbf10c8606a140b371bfebae39ba4bde9510d0a640b91d0c202"
+    },
+    {
+      "path": "apps/web/src/components/MusicPlayer.tsx",
+      "bytes": 39865,
+      "sha256": "6c0e6f84b8ecaaec7fbdbc7c13f577aebb181486168d751b122d62953853f40f"
+    },
+    {
+      "path": "apps/web/src/components/OnlineRoomSession.tsx",
+      "bytes": 4803,
+      "sha256": "ad20d81ef7eb3ebacd8ea28cdc2b8883ba0cd4431b53682de64caa5d8d5f3580"
+    },
+    {
+      "path": "apps/web/src/components/TakenoteBuilderPage.tsx",
+      "bytes": 31814,
+      "sha256": "09d13f5f51d3b902f03a2874a33f111c8e8b94363594d06533d871bc9c6f4ff1"
+    },
+    {
+      "path": "apps/web/src/components/landing.css",
+      "bytes": 30596,
+      "sha256": "9dbc3108807656e38f2d2fc52296635e87d986d887d3efe361ca5198d1ed59be"
+    },
+    {
+      "path": "apps/web/src/hooks/useLandingResource.ts",
+      "bytes": 1085,
+      "sha256": "10fce670f39cd2535d3a41de2aeabb08998e761f0890ce55844b759a64190e17"
+    },
+    {
+      "path": "apps/web/src/hooks/useLandingTyping.ts",
+      "bytes": 1385,
+      "sha256": "06139b7ae03ca6d930f76585d929b07a55eee95e8cc23089901bcb04cd88d06a"
+    },
+    {
+      "path": "apps/web/src/lib/api.ts",
+      "bytes": 17337,
+      "sha256": "78c0698becb08f947237db7cdbcb973c3607608e87aba1b94fea585ce98bac57"
+    },
+    {
+      "path": "apps/web/src/lib/i18n.tsx",
+      "bytes": 129786,
+      "sha256": "11916295467dc15cb6c47ffd1775b5e5a245bb9f28ad1c81461813b2b3176b83"
+    },
+    {
+      "path": "apps/web/src/lib/landingDemoContent.ts",
+      "bytes": 11757,
+      "sha256": "195845afa364fae3a2325655b2198fad92015ecd62f1216a12e601d3f9a39a50"
+    },
+    {
+      "path": "apps/web/src/lib/landingExperience.ts",
+      "bytes": 6287,
+      "sha256": "90d79ae56503ec036cb96a5a0ddf1665e0f790adb4bc5fdf3ceb438d8154c67a"
+    },
+    {
+      "path": "apps/web/src/lib/landingHandoff.ts",
+      "bytes": 968,
+      "sha256": "91bee1ae86584e31cf7d60544c2a56ccae0ed62dac47c6bc304f881f9efda474"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 188553,
+      "sha256": "2f3a5f1f08868e896c41e44f2b377dd8866a96fb55047baeb0117f16b18a2657"
+    },
+    {
+      "path": "package.json",
+      "bytes": 708,
+      "sha256": "73c7bfc1b25aa7cef8f8e7484886d6bea863a6b9dfc0c4a8e34a594d3c001db3"
+    },
+    {
+      "path": "packages/shared/src/landingExperience.d.ts",
+      "bytes": 1411,
+      "sha256": "91519c067cfd02b3fcc52061a25a7a2bb683184e186a57120c7bb58e6efcdc50"
+    },
+    {
+      "path": "packages/shared/src/landingExperience.js",
+      "bytes": 550,
+      "sha256": "b15b8db32d83b437f30a99151c6b660ee3fb5468562ccc57f3c2181525de7a63"
+    },
+    {
+      "path": "supabase/migrations/0054_landing_experience.sql",
+      "bytes": 3931,
+      "sha256": "7f521c0d8449deb7aa360b70aaffc039ea96dc948451a14ad1faadb5dfdefb54"
+    }
+  ]
+}
