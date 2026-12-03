@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createQuizTest, type QuizAttempt, type QuizQuestion, type QuizTest } from "../lib/quiz";
-import { deleteQuizTest, fetchQuizAttempts, fetchQuizTests, recordQuizAttempt, saveQuizStudio, upsertQuizTest } from "../lib/quizStore";
+import { deleteQuizTest, fetchQuizAttempts, fetchQuizTests, recordQuizAttempt, renameQuizTest, saveQuizStudio, upsertQuizTest } from "../lib/quizStore";
 import { listMyLearningCopySources } from "../lib/learningShare";
 
 export function useQuizzes(owner: string | null, enabled = true) {
@@ -58,10 +58,15 @@ export function useQuizzes(owner: string | null, enabled = true) {
     return result.item;
   }, [owner]);
 
-  const removeQuiz = useCallback(async (quiz: QuizTest) => {
+  const renameQuiz = useCallback(async (quiz: QuizTest, title: string) => {
+    const saved = await renameQuizTest(owner, quiz, title);
+    setQuizzes(items => items.map(item => item.id === saved.id ? saved : item));
+  }, [owner]);
+
+  const removeQuiz = useCallback(async (quiz: QuizTest, respectSource = false) => {
     setBusy(true); setError("");
     try {
-      const result = await deleteQuizTest(owner, quiz);
+      const result = await deleteQuizTest(owner, quiz, respectSource);
       setQuizzes(items => items.filter(item => item.id !== quiz.id));
       setAttempts(items => items.filter(item => item.quizId !== quiz.id));
       setSource(result);
@@ -78,7 +83,7 @@ export function useQuizzes(owner: string | null, enabled = true) {
     return result.item;
   }, [owner]);
 
-  return { quizzes, attempts, loading, busy, error, setError, source, refresh, saveQuiz, createQuiz, createStudioQuiz, removeQuiz, saveAttempt };
+  return { quizzes, attempts, loading, busy, error, setError, source, refresh, saveQuiz, createQuiz, createStudioQuiz, renameQuiz, removeQuiz, saveAttempt };
 }
 
 export type QuizStore = ReturnType<typeof useQuizzes>;

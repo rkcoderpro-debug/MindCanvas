@@ -197,6 +197,8 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
   const [chatRequest, setChatRequest] = useState<(ChatRequest & { owner: string }) | null>(null);
   const [notificationDestination, setNotificationDestination] = useState<{ tab: "connections" | "shared" | "classrooms"; peerId?: string; classId?: string; nonce: number } | null>(null);
   const [name, setName] = useState(""), [folder, setFolder] = useState(""), [filter, setFilter] = useState<string | null>(filterFromLocation), [folderAction, setFolderAction] = useState<{ folder: ProjectFolder; kind: "rename" | "delete" } | null>(null);
+  const [folderWorking, setFolderWorking] = useState(false), [folderError, setFolderError] = useState("");
+  const folderLock = useRef(false);
   const [recent, setRecent] = useState(false), [working, setWorking] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => { try { return localStorage.getItem("mindcanvas:sidebar-collapsed") === "true"; } catch { return false; } });
   const [sidebarWidth, setSidebarWidth] = useState(() => { try { const raw = localStorage.getItem("mindcanvas:sidebar-width"); const saved = raw?.trim() ? Number(raw) : NaN; return Number.isFinite(saved) ? clampSidebarWidth(saved) : SIDEBAR_DEFAULT_WIDTH; } catch { return SIDEBAR_DEFAULT_WIDTH; } });
@@ -696,6 +698,39 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
     },
     duplicate: ws.duplicateProject,
   };
+  const openFolderAction = (target: ProjectFolder, kind: "rename" | "delete" = "rename") => {
+    setName(target.name);
+    setFolderError("");
+    setFolderAction({ folder: target, kind });
+  };
+  const commitFolderAction = async () => {
+    if (!folderAction || folderLock.current || (folderAction.kind === "rename" && !name.trim())) return;
+    const { folder: target, kind } = folderAction;
+    folderLock.current = true;
+    setFolderWorking(true);
+    setFolderError("");
+    try {
+      if (kind === "rename") {
+        const next = name.trim();
+        await ws.renameFolder(target, next);
+        emitGuideAction("folder:renamed", { folderId: target.id, name: next });
+      } else {
+        await ws.removeFolder(target);
+        workspaceFiles.setFiles(items => items.map(item => item.folderId === target.id ? { ...item, folderId: null } : item));
+        emitGuideAction("folder:deleted", { folderId: target.id });
+        if (filter === target.id || (filter === "__documents" && libraryScope === target.id)) {
+          goToFolder(target.parentId ?? FOLDER_ROOT, "replace");
+        }
+      }
+      setFolderAction(null);
+    } catch (cause) {
+      setFolderError(errorMessage(cause, t("error")));
+    } finally {
+      folderLock.current = false;
+      setFolderWorking(false);
+    }
+  };
+
   const workspaceFolderArea = (current: ProjectFolder | null, view: FilesView = "folder", inLearning = false) => {
     const key = `${user?.id ?? "guest"}:${inLearning ? "learning" : view}:${current?.id ?? FOLDER_ROOT}`;
     const browseState = filesBrowse.current.get(key) ?? { query: "", filter: "all" as const, sort: "newest" as const };
@@ -708,7 +743,7 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
           else openDocumentLibrary(next === "recent" ? FOLDER_RECENT : null);
         }}
         repository={workspaceFiles} onOpenFile={openWorkspaceFile} documents={documents} onDocumentsChanged={refreshDocuments}
-        onFolder={openFolder} onRoot={manageFolders} onNewFolder={() => askName("folder",current?.id ?? null)}
+        onFolder={openFolder} onRoot={manageFolders} onFolderAction={openFolderAction} onNewFolder={() => askName("folder",current?.id ?? null)}
         onNewProject={() => askName("project")} onImportProject={() => fileInput.current?.click()}
         projectList={(query, sort, listView) => <FolderProjectList folderId={listView === "folder" ? current?.id ?? null : undefined} onFolder={openFolder} projects={ws.projects} folders={ws.folders} loading={ws.loading}
           query={query} sort={sort} onOpen={project => void ws.open(project)} onManage={ws.manageProject} onDuplicate={ws.duplicateProject}
@@ -734,7 +769,7 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
   return <PageChromeProvider openQuickActions={showQuickActions}><OpenChatContext.Provider value={user ? openChat : undefined}><OnlineRoomSessionProvider owner={user?.id ?? null} onRestore={returnToOnlineRoom}><div inert={profileOpen} aria-hidden={profileOpen || undefined} className={`app-shell ${showBoard ? "canvas-open-mode" : ""} ${!sharedDetail && canvasFullscreen ? "canvas-fullscreen-mode" : ""} ${!sharedDetail && focusMode ? "focus-mode" : ""} ${iosDevice ? "ios-device" : ""} ${webBackground ? "web-background-active" : ""}`}>
     {webBackground && <div className="web-background-layer" aria-hidden="true">{webBackground.kind === "video" ? <video src={webBackground.src} muted autoPlay loop playsInline style={{ objectFit: webBackground.fit ?? "cover", objectPosition: webBackground.position ?? "center", opacity: webBackground.opacity ?? 1, filter: `blur(${webBackground.blur ?? 0}px) brightness(${webBackground.brightness ?? 1})` }}/> : <img src={webBackground.src} alt="" style={{ objectFit: webBackground.fit ?? "cover", objectPosition: webBackground.position ?? "center", opacity: webBackground.opacity ?? 1, filter: `blur(${webBackground.blur ?? 0}px) brightness(${webBackground.brightness ?? 1})` }}/>}<span style={{ background: webBackground.overlay ?? "#000000" }}/></div>}
     <AppSidebar projects={ws.projects} folders={ws.folders} files={workspaceFiles.files}
-      activeFileId={activeFileId} onBrowseFiles={() => setBrowseFiles(true)} onOpenFile={openWorkspaceFile} boardOpen={!!showBoard} recent={!sharedDetail && recent} filter={sharedDetail ? "__shared" : selectedFolder?.id ?? filter} sidebarCollapsed={sidebarCollapsed} sidebarWidth={sidebarWidth} language={language} selectedTheme={selectedTheme} onHome={home} onOpenView={openView} onOpenFolder={openFolder} onOpenProject={project => { shared.leave(); void ws.open(project); }} onDropProject={dropProjectInto} onNewFolder={() => askName("folder")} onFolderAction={folder => { setName(folder.name); setFolderAction({ folder, kind: "rename" }); }} onManageFolders={manageFolders} onLanguageChange={setLanguage} onThemeChange={setTheme} canUsePremiumTheme={accountPlan.effectivePlanId !== "free"} onLockedTheme={openPlans} onSettings={() => setModal("settings")} onToggleCollapsed={() => setSidebarCollapsed(value => !value)} onResizeStart={resizeSidebar} onResizeWidth={setSidebarWidth} onResetWidth={() => setSidebarWidth(SIDEBAR_DEFAULT_WIDTH)}/>
+      activeFileId={activeFileId} onBrowseFiles={() => setBrowseFiles(true)} onOpenFile={openWorkspaceFile} boardOpen={!!showBoard} recent={!sharedDetail && recent} filter={sharedDetail ? "__shared" : selectedFolder?.id ?? filter} sidebarCollapsed={sidebarCollapsed} sidebarWidth={sidebarWidth} language={language} selectedTheme={selectedTheme} onHome={home} onOpenView={openView} onOpenFolder={openFolder} onOpenProject={project => { shared.leave(); void ws.open(project); }} onDropProject={dropProjectInto} onNewFolder={() => askName("folder")} onFolderAction={openFolderAction} onManageFolders={manageFolders} onLanguageChange={setLanguage} onThemeChange={setTheme} canUsePremiumTheme={accountPlan.effectivePlanId !== "free"} onLockedTheme={openPlans} onSettings={() => setModal("settings")} onToggleCollapsed={() => setSidebarCollapsed(value => !value)} onResizeStart={resizeSidebar} onResizeWidth={setSidebarWidth} onResetWidth={() => setSidebarWidth(SIDEBAR_DEFAULT_WIDTH)}/>
     <main ref={mainArea} className={`main-area ${modal === "share" ? "share-open-mode" : ""}`} data-topbar-pinned={stickyTopbar}>
       <header className={`topbar ${showBoard ? "canvas-desktop-topbar" : ""}`}><div className="topbar-location">{sharedDetail ? <BackButton className="shell-back" buttonRef={sharedBackButton} onClick={backFromShare}>
         {shareBackLabel}
@@ -855,8 +890,24 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
       </fieldset>}
       <label>{t("name")}<input className={modal === "project" ? "guide-project-name-input" : "guide-folder-name-input"} autoFocus required maxLength={120} value={name} onChange={e => setName(e.target.value)} onFocus={e => e.target.select()}/></label>
       <footer className="actions"><button type="button" className="secondary-button" disabled={working} onClick={() => setModal(null)}>{t("cancel")}</button><button className={`primary-button ${modal === "project" ? "guide-project-create-submit" : "guide-folder-create-submit"}`} disabled={!name.trim() || working}>{working ? t("saving") : t("create")}</button></footer></form></Dialog>}
-    {folderAction?.kind === "rename" && <Dialog title={t("renameFolder")} onClose={() => setFolderAction(null)}><form onSubmit={e => { e.preventDefault(); const n = name.trim(); if (n) void ws.renameFolder(folderAction.folder, n).then(() => { emitGuideAction("folder:renamed", { folderId: folderAction.folder.id, name: n }); setFolderAction(null); }); }}><label>{t("name")}<input autoFocus required maxLength={80} defaultValue={folderAction.folder.name} onChange={e => setName(e.target.value)}/></label><footer className="actions"><button type="button" className="secondary-button" onClick={() => setFolderAction(null)}>{t("cancel")}</button><button className="primary-button">{t("save")}</button></footer></form><button className="text-danger-button" onClick={() => setFolderAction({ ...folderAction, kind: "delete" })}>{t("deleteFolder")}</button></Dialog>}
-    {folderAction?.kind === "delete" && <Dialog title={t("deleteFolder")} onClose={() => setFolderAction(null)}><p>{t("deleteFolderHint")}</p><footer className="actions"><button className="secondary-button" onClick={() => setFolderAction(null)}>{t("cancel")}</button><button className="danger-button" onClick={() => void ws.removeFolder(folderAction.folder).then(() => { emitGuideAction("folder:deleted", { folderId: folderAction.folder.id }); if (filter === folderAction.folder.id) goToFolder(folderAction.folder.parentId ?? FOLDER_ROOT,"replace"); setFolderAction(null); })}>{t("deleteFolder")}</button></footer></Dialog>}
+    {folderAction && <Dialog title={t(folderAction.kind === "rename" ? "renameFolder" : "deleteFolder")}
+      onClose={() => setFolderAction(null)} dismissible={!folderWorking} followFocusedField>
+      <form onSubmit={event => { event.preventDefault(); void commitFolderAction(); }}>
+        {folderAction.kind === "rename" ? <label>{t("name")}<input autoFocus required maxLength={120} disabled={folderWorking}
+          value={name} onChange={event => setName(event.target.value)} onFocus={event => event.target.select()}/></label>
+          : <><p className="workspace-file-status"><strong>{folderAction.folder.name}</strong></p><p>{t("deleteFolderHint")}</p></>}
+        {folderError && <p className="form-error" role="alert">{folderError}</p>}
+        <footer className="actions">
+          {folderAction.kind === "rename" && <button type="button" className="text-danger-button" disabled={folderWorking}
+            onClick={() => openFolderAction(folderAction.folder, "delete")}>{t("deleteFolder")}</button>}
+          <button type="button" className="secondary-button" disabled={folderWorking} onClick={() => setFolderAction(null)}>{t("cancel")}</button>
+          <button type="submit" className={folderAction.kind === "delete" ? "danger-button" : "primary-button"}
+            disabled={folderWorking || (folderAction.kind === "rename" && (!name.trim() || name.trim() === folderAction.folder.name))}>
+            {folderWorking ? t("saving") : t(folderAction.kind === "rename" ? "save" : "deleteFolder")}
+          </button>
+        </footer>
+      </form>
+    </Dialog>}
     {modal === "move" && <Dialog title={t("move")} onClose={() => setModal(null)}><form onSubmit={e => { e.preventDefault(); ws.move(folder || null); setModal(null); }}><label>{t("folders")}<select value={folder} onChange={e => setFolder(e.target.value)}><option value="">{t("noFolder")}</option>{ws.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label><footer className="actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>{t("cancel")}</button><button className="primary-button">{t("save")}</button></footer></form></Dialog>}
     {modal === "settings" && <SettingsDialog onClose={() => setModal(null)}
       profile={user ? { name: accountName, email: user.email, open: () => { setModal(null); openProfileRoute(); } } : null}

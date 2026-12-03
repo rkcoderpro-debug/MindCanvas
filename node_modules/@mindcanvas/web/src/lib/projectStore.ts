@@ -921,9 +921,21 @@ export async function upsertFlashcardDeck(owner: string | null, deck: FlashcardD
   return finishFlashcardFallback(await cacheDeck(owner, { ...deck, source: "local" }), cloudError);
 }
 
-export async function deleteFlashcardDeck(owner: string | null, deckId: string): Promise<FlashcardStorage> {
+export async function renameFlashcardDeck(owner: string | null, deck: FlashcardDeck): Promise<FlashcardStorage> {
+  if (owner && deck.source === "cloud") {
+    const client = await clientFor(owner);
+    const { error } = await client.from("flashcard_decks").update({ name: deck.name, updated_at: deck.updatedAt })
+      .eq("user_id", owner).eq("id", deck.id).select("id").abortSignal(requestTimeoutSignal(20000)).single();
+    if (error) throw error;
+    await cacheDeck(owner, deck);
+    return "cloud";
+  }
+  return finishFlashcardFallback(await cacheDeck(owner, { ...deck, source: "local" }), undefined);
+}
+
+export async function deleteFlashcardDeck(owner: string | null, deckId: string, source?: FlashcardStorage): Promise<FlashcardStorage> {
   await hydrateLocalList<FlashcardDeck>(flashcardDeckCacheKey(owner));
-  if (owner) {
+  if (owner && source !== "local") {
     try {
       const client = await clientFor(owner);
       const { error } = await client.from("flashcard_decks").delete().eq("user_id", owner).eq("id", deckId).abortSignal(requestTimeoutSignal(20000));
@@ -931,7 +943,8 @@ export async function deleteFlashcardDeck(owner: string | null, deckId: string):
       await persistLocalList(flashcardDeckCacheKey(owner), localDecks(owner).filter(deck => deck.id !== deckId));
       removeLocalList(flashcardCacheKey(owner, deckId));
       return "cloud";
-    } catch {
+    } catch (error) {
+      if (source === "cloud") throw error;
       // Keep the app usable until the flashcard migration/network is available.
     }
   }

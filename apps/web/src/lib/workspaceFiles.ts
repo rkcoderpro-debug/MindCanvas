@@ -137,6 +137,23 @@ export async function moveWorkspaceFile(owner: string | null, id: string, folder
   if (error) throw error;
   return fromRow(data);
 }
+export async function renameWorkspaceFile(owner: string | null, id: string, name: string): Promise<WorkspaceFile> {
+  const trimmed = name.trim();
+  if (!trimmed || Array.from(trimmed).length > 255 || /[\x00-\x1f\x7f/\\]/.test(trimmed)) throw new Error("WORKSPACE_FILE_NAME");
+  if (!owner) return local("readwrite", async rows => {
+    const file = await storeRequest<WorkspaceFile | undefined>(rows.get(id));
+    if (!file) throw new Error("WORKSPACE_FILE_MISSING");
+    const updated = { ...file, name: trimmed };
+    await storeRequest(rows.put(updated));
+    return updated;
+  });
+  const client = await cloud(owner);
+  const { data, error } = await client.from(table).update({ name: trimmed }).eq("user_id", owner).eq("id", id)
+    .is("canvas_id", null).select(columns).abortSignal(requestTimeoutSignal(20000)).single();
+  if (error) throw error;
+  return fromRow(data);
+}
+
 export async function deleteWorkspaceFile(owner: string | null, id: string) {
   if (!owner) return local("readwrite", async (rows, bytes) => {
     await Promise.all([storeRequest(bytes.delete(id)), storeRequest(rows.delete(id))]);

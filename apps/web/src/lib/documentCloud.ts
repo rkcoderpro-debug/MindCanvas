@@ -45,6 +45,25 @@ export async function listOwnedCloudDocuments(owner: string | null): Promise<Clo
   }
 }
 
+export async function renameOwnedCloudDocument(owner: string, id: string, name: string): Promise<void> {
+  const client = await clientFor(owner);
+  const { error } = await client.from("documents").update({ file_name: name }).eq("user_id", owner).eq("id", id)
+    .select("id").abortSignal(requestTimeoutSignal(20000)).single();
+  if (error) throw error;
+}
+
+export async function deleteOwnedCloudDocument(owner: string, id: string): Promise<void> {
+  const client = await clientFor(owner);
+  const { data, error } = await client.from("documents").select("file_path").eq("user_id", owner).eq("id", id)
+    .abortSignal(requestTimeoutSignal(20000)).maybeSingle();
+  if (error) throw error;
+  if (!data) return;
+  const removed = await client.storage.from("documents").remove([data.file_path]);
+  if (removed.error) throw removed.error;
+  const deleted = await client.from("documents").delete().eq("user_id", owner).eq("id", id).abortSignal(requestTimeoutSignal(20000));
+  if (deleted.error) throw deleted.error;
+}
+
 /** Hydrate a cloud document only when the learner opens it, avoiding a bulk
  * download of every file on initial sign-in. */
 export async function downloadOwnedCloudDocument(owner: string, documentId: string): Promise<UploadedDocument> {

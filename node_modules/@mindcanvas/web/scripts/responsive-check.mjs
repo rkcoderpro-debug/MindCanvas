@@ -924,9 +924,31 @@ async function runChromium() {
       await open(nested, ".workspace-folder-area");
       await click(filter("flashcard"));
       await wait(`${readPath(flashcard)} === ${JSON.stringify(chain)}`, "Placement survives reload");
+      const changeName = async (rowSelector, title) => {
+        await click(".workspace-file-list li:has(" + rowSelector + ") .files-row-menu summary");
+        await named(".workspace-file-list .files-row-menu[open] button", "Đổi tên");
+        await wait("!!document.querySelector('dialog[open] .workspace-rename-field input')", "Name dialog");
+        await evaluate("document.querySelector('dialog[open] .workspace-rename-field input').select()");
+        await page("Input.insertText", { text: title });
+        await click("dialog[open] button[type=submit]");
+        await wait(dom(rowSelector) + "?.textContent.includes(" + JSON.stringify(title) + ")", "Learning item renamed");
+      };
+      await changeName(flashcard, "Bộ thẻ đã đổi tên");
+      await click(filter("quiz"));
+      const newQuiz = quiz + '[data-workspace-study-id="' + await evaluate(dom(quiz) + '?.dataset.workspaceStudyId') + '"]';
+      await changeName(newQuiz, "Quiz đã đổi tên");
+      await click(filter("flashcard"));
+      await click(".workspace-file-list li:has(" + flashcard + ") .files-row-menu summary");
+      await named(".workspace-file-list .files-row-menu[open] button", "Xóa");
+      await click("dialog[open] .danger-button");
+      await wait("!" + dom(flashcard), "Deck removed from My files");
+
       await resize(390, 780, true);
       await wait('document.documentElement.scrollWidth <= innerWidth + 1', "File paths do not widen mobile layout");
-      console.log("My files passed Quiz and Flashcard creation, move, direct open, Back, filtering, nested paths, mobile width and reload.");
+      await page("Emulation.setTouchEmulationEnabled", { enabled:true, maxTouchPoints:1 });
+      await click(".workspace-folder-header .files-row-menu summary", true);
+      await wait("!!document.querySelector('.workspace-folder-header .files-row-menu[open] button')", "Folder actions available by touch");
+      console.log("My files passed Quiz and Flashcard creation, rename, move, deletion, Back, nested paths and mobile folder actions.");
       return;
     }
 

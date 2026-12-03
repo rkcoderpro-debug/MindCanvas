@@ -54,7 +54,7 @@ async function clientFor(owner: string) {
 }
 
 function localTests(owner: string | null) {
-  return readList<QuizTest>(testsKey(owner)).map(item => quizFromRow(item, "local")).filter((item): item is QuizTest => !!item);
+  return readList<QuizTest>(testsKey(owner)).map(item => quizFromRow(item, owner && item?.source === "cloud" ? "cloud" : "local")).filter((item): item is QuizTest => !!item);
 }
 
 function localAttempts(owner: string | null) {
@@ -122,17 +122,37 @@ export async function saveQuizStudio(owner: string | null, quiz: QuizTest, mode:
   return { item: saved, source: "cloud" };
 }
 
-export async function deleteQuizTest(owner: string | null, quiz: QuizTest) {
-  if (owner) {
+export async function renameQuizTest(owner: string | null, quiz: QuizTest, title: string): Promise<QuizTest> {
+  const updatedAt = new Date().toISOString();
+  if (owner && quiz.source === "cloud") {
+    const client = await clientFor(owner);
+    const { error } = await client.from("quiz_tests").update({ title, updated_at: updatedAt }).eq("user_id", owner)
+      .eq("id", quiz.id).select("id").abortSignal(requestTimeoutSignal(20000)).single();
+    if (error) throw error;
+  }
+  const renamed = { ...quiz, title, updatedAt };
+  if (owner && quiz.source === "cloud") cacheTest(owner, renamed);
+  else {
+    const items = localTests(owner);
+    if (!items.some(item => item.id === quiz.id)) throw new Error("Quiz unavailable.");
+    localStorage.setItem(testsKey(owner), JSON.stringify(items.map(item => item.id === quiz.id ? { ...item, title, updatedAt } : item)));
+  }
+  return renamed;
+}
+
+export async function deleteQuizTest(owner: string | null, quiz: QuizTest, respectSource = false) {
+  if (owner && (!respectSource || quiz.source === "cloud")) {
     try {
       const client = await clientFor(owner);
       const { error } = await client.from("quiz_tests").delete().eq("user_id", owner).eq("id", quiz.id).abortSignal(requestTimeoutSignal(20000));
       if (error) throw error;
       writeList(testsKey(owner), localTests(owner).filter(item => item.id !== quiz.id));
       return "cloud" as const;
-    } catch { /* use the local cache until cloud is available */ }
+    } catch (error) { if (respectSource) throw error; }
   }
-  writeList(testsKey(owner), localTests(owner).filter(item => item.id !== quiz.id));
+  const remaining = localTests(owner).filter(item => item.id !== quiz.id);
+  if (respectSource) localStorage.setItem(testsKey(owner), JSON.stringify(remaining));
+  else writeList(testsKey(owner), remaining);
   return "local" as const;
 }
 

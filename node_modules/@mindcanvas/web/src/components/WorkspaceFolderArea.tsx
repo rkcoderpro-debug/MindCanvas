@@ -3,7 +3,7 @@ import { formatStorage, type AccountPlan } from "../lib/account";
 import { WorkspaceShareButton } from "./WorkspaceShareDialog";
 import { ensureFolderAttachments } from "../lib/shareAttachments";
 import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDownUp, BookOpen, ChevronRight, ClipboardList, Download, File, FilePlus2, Folder, FolderPlus, Link2, MoreHorizontal, Move, RefreshCw, Search, Trash2, Upload } from "lucide-react";
+import { ArrowDownUp, BookOpen, ChevronRight, ClipboardList, Download, File, FilePlus2, Folder, FolderPlus, Link2, MoreHorizontal, Move, Pencil, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import Dialog from "./Dialog";
 import type { useWorkspaceFiles } from "../hooks/useWorkspaceFiles";
 import WorkspaceFileUpload from "./WorkspaceFileUpload";
@@ -11,10 +11,10 @@ import { useLanguage } from "../lib/i18n";
 import { folderPermalink } from "../lib/folderLinks";
 import { copyTextWithFallback } from "../lib/share";
 import { type Project, type ProjectFolder } from "../lib/projectStore";
-import { deleteWorkspaceFile, downloadWorkspaceBlob, moveWorkspaceFile, readWorkspaceFile, type WorkspaceFile } from "../lib/workspaceFiles";
+import { deleteWorkspaceFile, downloadWorkspaceBlob, moveWorkspaceFile, readWorkspaceFile, renameWorkspaceFile, type WorkspaceFile } from "../lib/workspaceFiles";
 import { useDocumentLibrary } from "../hooks/useDocumentLibrary";
-import { downloadOwnedCloudDocument } from "../lib/documentCloud";
-import { documentKindFor, type DocumentKind, type UploadedDocument } from "../lib/documentStore";
+import { deleteOwnedCloudDocument, downloadOwnedCloudDocument, renameOwnedCloudDocument } from "../lib/documentCloud";
+import { deleteDocument, documentKindFor, renameDocument, type DocumentKind, type UploadedDocument } from "../lib/documentStore";
 import { emitGuideAction } from "../lib/featureGuides";
 import { useQuizzes } from "../hooks/useQuizzes";
 import { useFlashcards } from "../hooks/useFlashcards";
@@ -42,6 +42,15 @@ type StudyItem = {
 };
 
 type StudyEntry = { kind: WorkspaceLearningKind; id: string };
+type WorkspaceFileTarget = { source: "workspace"; file: WorkspaceFile };
+type FileTarget = WorkspaceFileTarget | { source: "document"; file: UploadedDocument }
+  | { source: "learning"; item: StudyItem; file: { name: string; id: string } };
+type FileAction = { kind: "move"; target: WorkspaceFileTarget } | { kind: "rename" | "delete"; target: FileTarget };
+
+function filenameParts(name: string) {
+  const at = name.lastIndexOf(".");
+  return at > 0 && at < name.length - 1 ? { base: name.slice(0, at), suffix: name.slice(at) } : { base: name, suffix: "" };
+}
 function studyFromHistory(owner: string | null): StudyEntry | null {
   const entry = window.history.state?.mindcanvasWorkspaceStudy;
   if (entry?.owner !== owner || typeof entry?.id !== "string" || !["quiz", "flashcard"].includes(entry.kind)) return null;
@@ -55,6 +64,7 @@ type Props = {
   folders: ProjectFolder[];
   onFolder: (id: string) => void;
   onRoot: () => void;
+  onFolderAction: (folder: ProjectFolder, kind: "rename" | "delete") => void;
   onNewFolder: () => void;
   onNewProject: () => void;
   onImportProject: () => void;
@@ -69,7 +79,7 @@ type Props = {
   projects?: Project[];
   projectList: (query: string, sort: FileSort, view: FilesView) => ReactNode;
 };
-export default function WorkspaceFolderArea({ owner, accountPlan, current, folders, onFolder, onRoot, onNewFolder, onNewProject,
+export default function WorkspaceFolderArea({ owner, accountPlan, current, folders, onFolder, onRoot, onFolderAction, onNewFolder, onNewProject,
   onImportProject, onView, view, browseState, onOpenFile, repository, documents, onDocumentsChanged, projectList, includeLearning = true, projects = [] }: Props) {
   const { language,t } = useLanguage();
   const vn = language === "vi";
@@ -91,7 +101,8 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
   const [status,setStatus] = useState("");
   const [error,setError] = useState("");
   const [working,setWorking] = useState(false);
-  const [action,setAction] = useState<{ file: WorkspaceFile; kind: "move" | "delete" } | null>(null);
+  const [action,setAction] = useState<FileAction | null>(null);
+  const [name, setName] = useState("");
   const [destination,setDestination] = useState("");
   const quizStore = useQuizzes(owner, includeLearning);
   const flashcardStore = useFlashcards(owner, includeLearning);
@@ -112,7 +123,8 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
   const alive = useRef(false);
   const ownedDocuments = useMemo(() => documents.filter(file => file.owner === (owner ?? "guest")), [documents, owner]);
   const catalog = useDocumentLibrary(owner, ownedDocuments);
-  const inScope = (folderId: string | null) => view !== "folder" || (folderId ?? null) === currentId;
+  // Device records may still point to a folder deleted from the tree.
+  const inScope = (folderId: string | null) => view !== "folder" || (folderId && folderPaths.has(folderId) ? folderId : null) === currentId;
   const rootName = label("Tệp của tôi", "My files");
   const workspaceIds = new Set(files.map(file => file.id));
   const learningItems: StudyItem[] = includeLearning ? [
@@ -280,24 +292,97 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
     finally { locked.current = false; if (alive.current) setWorking(false); }
   };
 
+  const nameParts = action?.kind === "rename" && action.target.source !== "learning"
+    ? filenameParts(action.target.file.name) : { base: action?.target.file.name ?? "", suffix: "" };
+  const nextName = name.trim() + nameParts.suffix;
+  const maxNameLength = action?.target.source === "learning" ? 120 : 255;
+  const invalidName = Array.from(nextName).length > maxNameLength || /[\x00-\x1f\x7f/\\]/.test(nextName);
+  const canRename = name.trim() && !invalidName && nextName !== action?.target.file.name;
+
+  const changeLearningItem = async (item: StudyItem, kind: "rename" | "delete") => {
+    if (item.kind === "quiz") {
+      const quiz = quizStore.quizzes.find(value => value.id === item.id);
+      if (!quiz) throw new Error("QUIZ_UNAVAILABLE");
+      if (kind === "rename") await quizStore.renameQuiz(quiz, nextName);
+      else await quizStore.removeQuiz(quiz, true);
+    } else {
+      const deck = flashcardStore.decks.find(value => value.id === item.id);
+      if (!deck) throw new Error("DECK_UNAVAILABLE");
+      if (kind === "rename") await flashcardStore.renameDeck(deck, nextName, true);
+      else await flashcardStore.removeDeck(deck, true);
+    }
+  };
+
   const commit = async () => {
-    if (!action || locked.current) return;
+    if (!action || locked.current || (action.kind === "rename" && !canRename)) return;
+    const { target, kind } = action;
     locked.current = true; setWorking(true); setError(""); setStatus("");
     try {
-      if (action.kind === "delete") {
-        await deleteWorkspaceFile(owner,action.file.id);
-        setFiles(rows => rows.filter(row => row.id !== action.file.id));
-      } else {
-        const moved = await moveWorkspaceFile(owner,action.file.id,destination || null);
+      if (kind === "move") {
+        const moved = await moveWorkspaceFile(owner, target.file.id, destination || null);
         setFiles(rows => rows.map(row => row.id === moved.id ? moved : row));
+      } else if (target.source === "workspace") {
+        if (kind === "rename") {
+          const renamed = await renameWorkspaceFile(owner, target.file.id, nextName);
+          setFiles(rows => rows.map(row => row.id === renamed.id ? renamed : row));
+        } else {
+          await deleteWorkspaceFile(owner, target.file.id);
+          setFiles(rows => rows.filter(row => row.id !== target.file.id));
+        }
+      } else if (target.source === "document") {
+        const { id } = target.file;
+        const isCloud = owner && catalog.cloudIds.has(id);
+        if (kind === "rename") {
+          if (isCloud) await renameOwnedCloudDocument(owner, id, nextName);
+          if (target.file.dataUrl) await renameDocument(owner, id, nextName);
+          catalog.setCloudFiles(rows => rows.map(row => row.id === id ? { ...row, name: nextName } : row));
+        } else {
+          if (isCloud) await deleteOwnedCloudDocument(owner, id);
+          if (target.file.dataUrl) await deleteDocument(owner, id);
+          catalog.setCloudFiles(rows => rows.filter(row => row.id !== id));
+        }
+        onDocumentsChanged();
+        if (isCloud) catalog.refresh();
+      } else {
+        await changeLearningItem(target.item, kind);
       }
-      setStatus(action.kind === "delete" ? label("Đã xóa tệp.", "File deleted.") : label("Đã chuyển tệp.", "File moved."));
+      if (!alive.current) return;
+      setStatus(kind === "rename" ? label("Đã đổi tên.", "Renamed.")
+        : kind === "delete" ? label("Đã xóa tệp.", "File deleted.") : label("Đã chuyển tệp.", "File moved."));
       setAction(null);
-    } catch (cause) { setError(issue(cause)); }
-    finally { locked.current = false; setWorking(false); }
+    } catch (cause) { if (alive.current) setError(issue(cause)); }
+    finally { locked.current = false; if (alive.current) setWorking(false); }
   };
   const enabled = !working;
-  const originalFolder = action?.file.folderId && folderPaths.has(action.file.folderId) ? action.file.folderId : "";
+  const originalFolder = action?.kind === "move" && action.target.file.folderId && folderPaths.has(action.target.file.folderId)
+    ? action.target.file.folderId : "";
+  const closeMenu = (trigger: HTMLElement) => {
+    const menu = trigger.closest("details");
+    menu?.removeAttribute("open");
+    menu?.querySelector("summary")?.focus({ preventScroll: true });
+  };
+  const editButtons = (target: FileTarget) => (["rename", "delete"] as const).map(kind =>
+    <button key={kind} type="button" className={kind === "delete" ? "workspace-file-danger" : undefined}
+      disabled={!enabled || (target.source === "document" && (catalog.loading || !!catalog.error))} onClick={event => {
+        closeMenu(event.currentTarget);
+        setError("");
+        setName(target.source === "learning" ? target.file.name : filenameParts(target.file.name).base);
+        setAction({ target, kind });
+      }}>
+      {kind === "rename" ? <Pencil size={17}/> : <Trash2 size={17}/>}
+      {t(kind)}
+    </button>);
+  const folderMenu = (folder: ProjectFolder) => <details className="folder-more-menu files-row-menu">
+    <summary className="icon-button" aria-label={t("folderActions") + ": " + folder.name}><MoreHorizontal size={18}/></summary>
+    <div>
+      <button type="button" onClick={event => { closeMenu(event.currentTarget); onFolderAction(folder, "rename"); }}>
+        <Pencil size={17}/>{t("renameFolder")}
+      </button>
+      <button type="button" className="workspace-file-danger" onClick={event => { closeMenu(event.currentTarget); onFolderAction(folder, "delete"); }}>
+        <Trash2 size={17}/>{t("deleteFolder")}
+      </button>
+    </div>
+  </details>;
   if (study) return <>
     <PageBack onBack={closeStudy}>{label("Về Tệp của tôi", "Back to My files")}</PageBack>
     {learningPending ? <p role="status">{t("loading")}</p> : !learningItems.some(item => item.id === study.id && item.kind === study.kind)
@@ -322,6 +407,7 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
           <button type="button" className="secondary-button" onClick={() => void copy()}><Link2 size={17}/>{label("Sao chép link thư mục", "Copy folder link")}</button>
           {current && <WorkspaceShareButton item={{kind:"folder",id:current.id,title:current.name}} friends={{plan:accountPlan}} available={!!owner}
             prepare={owner ? () => ensureFolderAttachments(owner, current.id) : undefined}/>}
+          {current && folderMenu(current)}
         </div>}
       </div>
       <div className="files-views" role="group" aria-label={label("Chế độ xem tệp", "File views")}>
@@ -374,7 +460,7 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
         {children.map(folder => <li key={folder.id}><Folder size={18} aria-hidden="true"/>
           <div className="files-row-body"><button type="button" className="workspace-file-open workspace-file-name" onClick={() => onFolder(folder.id)}>
             <strong>{folder.name}</strong>
-          </button>{location(folder.parentId ?? null)}</div><ChevronRight size={16} aria-hidden="true"/>
+          </button>{location(folder.parentId ?? null)}</div>{folderMenu(folder)}<ChevronRight size={16} aria-hidden="true"/>
         </li>)}
       </ul>}
         {(error || readError != null) && !action && <p className="form-error" role="alert">{error || issue(readError)}</p>}
@@ -403,10 +489,13 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
               <span className="document-browse-type">{item.kind === "quiz" ? "Quiz" : "Flashcard"}</span>
               <details className="folder-more-menu files-row-menu">
                 <summary className="icon-button" aria-label={label("Thao tác", "Actions") + ": " + item.name}><MoreHorizontal size={18}/></summary>
-                <div><button type="button" onClick={event => {
-                  event.currentTarget.closest("details")?.removeAttribute("open");
-                  setStudyError(""); setStudyDestination(item.folderId); setMovingStudy(item);
-                }}><Move size={17}/>{label("Chuyển vào thư mục", "Move to folder")}</button></div>
+                <div>
+                  <button type="button" onClick={event => {
+                    closeMenu(event.currentTarget);
+                    setStudyError(""); setStudyDestination(item.folderId); setMovingStudy(item);
+                  }}><Move size={17}/>{label("Chuyển vào thư mục", "Move to folder")}</button>
+                  {editButtons(entry)}
+                </div>
               </details>
             </li>;
           }
@@ -430,26 +519,25 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
             {location(entry.file.folderId)}
             </div>
             <span className="document-browse-type">{entry.kind?.toUpperCase() ?? label("Tệp", "File")}</span>
-            {workspaceFile && <details className="folder-more-menu files-row-menu">
-              <summary className="icon-button" aria-label={label("Thao tác tệp", "File actions") + ": " + workspaceFile.name}><MoreHorizontal size={18}/></summary>
+            <details className="folder-more-menu files-row-menu">
+              <summary className="icon-button" aria-label={label("Thao tác tệp", "File actions") + ": " + entry.file.name}><MoreHorizontal size={18}/></summary>
               <div>
-                {workspaceFile.ready && <WorkspaceShareButton item={{ kind: "file", id: workspaceFile.id, title: workspaceFile.name }} friends={{ plan: accountPlan }} available={!!owner}/>}
-                <button type="button" disabled={!enabled || !workspaceFile.ready}
-                  onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); void download(workspaceFile); }}>
-                  <Download size={17}/>{label("Tải xuống", "Download")}
-                </button>
-                <button type="button" disabled={!enabled || !workspaceFile.ready} onClick={event => {
-                  event.currentTarget.closest("details")?.removeAttribute("open");
-                  setError("");
-                  setDestination(workspaceFile.folderId && folderPaths.has(workspaceFile.folderId) ? workspaceFile.folderId : "");
-                  setAction({ file: workspaceFile, kind: "move" });
-                }}><Move size={17}/>{t("move")}</button>
-                <button type="button" className="workspace-file-danger" disabled={!enabled} onClick={event => {
-                  event.currentTarget.closest("details")?.removeAttribute("open");
-                  setError(""); setAction({ file: workspaceFile, kind: "delete" });
-                }}><Trash2 size={17}/>{t("delete")}</button>
+                {workspaceFile && <>
+                  {workspaceFile.ready && <WorkspaceShareButton item={{ kind: "file", id: workspaceFile.id, title: workspaceFile.name }} friends={{ plan: accountPlan }} available={!!owner}/>}
+                  <button type="button" disabled={!enabled || !workspaceFile.ready}
+                    onClick={event => { closeMenu(event.currentTarget); void download(workspaceFile); }}>
+                    <Download size={17}/>{label("Tải xuống", "Download")}
+                  </button>
+                  <button type="button" disabled={!enabled || !workspaceFile.ready} onClick={event => {
+                    closeMenu(event.currentTarget);
+                    setError("");
+                    setDestination(workspaceFile.folderId && folderPaths.has(workspaceFile.folderId) ? workspaceFile.folderId : "");
+                    setAction({ target: { source: "workspace", file: workspaceFile }, kind: "move" });
+                  }}><Move size={17}/>{t("move")}</button>
+                </>}
+                {editButtons(entry)}
               </div>
-            </details>}
+            </details>
           </li>;
         })}</ul>}
         {(view === "folder" || includeLearning) && (filter === "all" || filter === "project") && projectList(normalizedQuery, ordering, view)}
@@ -478,15 +566,30 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
         <button type="button" className="primary-button" disabled={studyBusy || studyDestination === movingStudy.folderId ||
           (!!studyDestination && !folderPaths.has(studyDestination))} onClick={() => void moveStudy()}>{studyBusy ? t("saving") : t("move")}</button></footer>
     </Dialog>}
-    {action && <Dialog title={action.kind === "move" ? label("Chuyển tài liệu", "Move file") : label("Xóa tài liệu?", "Delete file?")} dismissible={!working} onClose={() => setAction(null)}>
-      <p className="workspace-file-status">{action.file.name}</p>
-      {action.kind === "move" && <FolderTreePicker folders={folders} selected={destination || null}
-        onSelect={id => setDestination(id ?? "")} label={t("folders")} disabled={working}/>}
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <footer className="actions">
-        <button className="secondary-button" disabled={working} onClick={() => setAction(null)}>{t("cancel")}</button>
-        <button className={action.kind === "delete" ? "danger-button" : "primary-button"} disabled={working || (action.kind === "move" && destination === originalFolder)} onClick={() => void commit()}>{working ? t("loading") : action.kind === "delete" ? t("delete") : t("move")}</button>
-      </footer>
+    {action && <Dialog title={action.kind === "move" ? label("Chuyển tài liệu", "Move file")
+      : action.kind === "rename" ? label("Đổi tên tệp", "Rename file") : label("Xóa tệp?", "Delete file?")}
+      dismissible={!working} followFocusedField onClose={() => setAction(null)}>
+      <form onSubmit={event => { event.preventDefault(); void commit(); }}>
+        {action.kind === "rename" ? <label>{t("name")}
+          <span className="workspace-rename-field"><input required autoFocus value={name} maxLength={maxNameLength}
+            disabled={working} onFocus={event => event.target.select()} onChange={event => setName(event.target.value)}/>
+            {nameParts.suffix && <span>{nameParts.suffix}</span>}
+          </span>
+        </label> : <p className="workspace-file-status"><strong>{action.target.file.name}</strong></p>}
+        {action.kind === "rename" && invalidName && <p className="form-error" role="alert">
+          {label("Tên quá dài hoặc chứa ký tự không hợp lệ.", "The name is too long or contains invalid characters.")}</p>}
+        {action.kind === "delete" && <p>{label("Tệp này sẽ bị xóa vĩnh viễn.", "This file will be permanently deleted.")}</p>}
+        {action.kind === "move" && <FolderTreePicker folders={folders} selected={destination || null}
+          onSelect={id => setDestination(id ?? "")} label={t("folders")} disabled={working}/>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <footer className="actions">
+          <button type="button" className="secondary-button" disabled={working} onClick={() => setAction(null)}>{t("cancel")}</button>
+          <button type="submit" className={action.kind === "delete" ? "danger-button" : "primary-button"}
+            disabled={working || (action.kind === "move" && destination === originalFolder) || (action.kind === "rename" && !canRename)}>
+            {working ? t("saving") : t(action.kind === "rename" ? "save" : action.kind)}
+          </button>
+        </footer>
+      </form>
     </Dialog>}
   </section>;
 }

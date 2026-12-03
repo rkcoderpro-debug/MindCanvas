@@ -115,16 +115,43 @@ export async function saveDocument(owner: string | null, input: Omit<UploadedDoc
   } finally { database.close(); }
 }
 
-export async function deleteDocument(owner: string | null, id: string): Promise<void> {
+async function changeStoredDocument(owner: string | null, id: string, change: (file: UploadedDocument) => UploadedDocument | null) {
+  const ownerKey = owner ?? "guest";
   let database: IDBDatabase;
   try { database = await openDatabase(); } catch {
-    if (!owner) { writeGuestDocuments(readGuestDocuments().filter(row => row.id !== id)); return; }
-    throw new Error("Không thể mở kho tài liệu trên thiết bị này.");
+    if (owner) throw new Error("Không thể mở kho tài liệu trên thiết bị này.");
+    writeGuestDocuments(readGuestDocuments().flatMap(file => {
+      if (file.id !== id || (file.owner ?? "guest") !== ownerKey) return [file];
+      const next = change(file);
+      return next ? [next] : [];
+    }));
+    return;
   }
   try {
-    const tx = database.transaction(STORE, "readwrite"); tx.objectStore(STORE).delete(id);
-    await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error ?? new Error("Không thể xóa tài liệu.")); });
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      const lookup = store.get(id);
+      lookup.onsuccess = () => {
+        const file: UploadedDocument | undefined = lookup.result;
+        if (file?.owner !== ownerKey) return;
+        const next = change(file);
+        if (next) store.put(next);
+        else store.delete(id);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error("Không thể cập nhật tài liệu."));
+      tx.onerror = () => reject(tx.error ?? new Error("Không thể cập nhật tài liệu."));
+    });
   } finally { database.close(); }
+}
+
+export function renameDocument(owner: string | null, id: string, name: string): Promise<void> {
+  return changeStoredDocument(owner, id, file => ({ ...file, name }));
+}
+
+export function deleteDocument(owner: string | null, id: string): Promise<void> {
+  return changeStoredDocument(owner, id, () => null);
 }
 
 export async function readDocument(owner: string | null, id: string): Promise<UploadedDocument | null> {

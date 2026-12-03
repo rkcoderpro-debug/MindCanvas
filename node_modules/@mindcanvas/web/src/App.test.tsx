@@ -6,8 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { addFolder, cacheProject, fetchFolders, waitForProjectCache } from "./lib/projectStore";
-import { addWorkspaceFile, moveWorkspaceFile } from "./lib/workspaceFiles";
-import { saveDocument } from "./lib/documentStore";
+import { addWorkspaceFile, listWorkspaceFiles, moveWorkspaceFile } from "./lib/workspaceFiles";
+import { listDocuments, saveDocument } from "./lib/documentStore";
 import { workspaceFilePermalink } from "./lib/folderLinks";
 import { blankBoard } from "./lib/board";
 import { openProfileRoute } from "./lib/profileNavigation";
@@ -136,6 +136,71 @@ describe("Workspace UI", () => {
     await waitForUI(() => expect(main().querySelector("h1")?.textContent).toBe(child.name));
     expect(main().querySelector(".document-library-list")?.textContent).toContain("bai4.cpp");
     expect(main().querySelector(".document-library-list")?.textContent).not.toContain("lab.pcapng");
+  });
+
+  it("renames and deletes entries from My files while preserving a removed folder's contents", async () => {
+    const folder = await addFolder(null, "Ôn tập");
+    const child = await addFolder(null, "Bài cũ", folder.id);
+    const file = await addWorkspaceFile(null, folder.id, new NodeFile(["a,b"], "bai.csv") as unknown as File);
+    const legacy = await saveDocument(null, {
+      name: "Tài liệu.html", mimeType: "text/html", kind: "html", size: 14,
+      dataUrl: "data:text/html,%3Ch1%3EB%C3%A0i%3C/h1%3E", folderId: folder.id,
+    });
+    window.history.replaceState({}, "", "/?folders=" + folder.id);
+    await act(async () => root.render(<App/>));
+    const click = async (scope: ParentNode, name: string) => {
+      const button = [...scope.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.trim() === name);
+      expect(button).toBeTruthy();
+      await act(async () => button!.click());
+      if (scope instanceof HTMLDialogElement && name !== "Hủy") {
+        await waitForUI(() => expect(host.querySelector("dialog[open]")).toBeNull());
+      }
+    };
+    const openMenu = async (name: string) => {
+      const summary = [...host.querySelectorAll<HTMLElement>(".workspace-folder-area summary")].find(item => item.getAttribute("aria-label") === name);
+      expect(summary).toBeTruthy();
+      await act(async () => summary!.click());
+      return summary!.closest("details")!;
+    };
+    const dialog = () => host.querySelector<HTMLDialogElement>("dialog[open]")!;
+    const rename = async (next: string) => {
+      const input = dialog().querySelector<HTMLInputElement>("input")!;
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      await act(async () => { set.call(input, next); input.dispatchEvent(new Event("input", { bubbles: true })); });
+      await click(dialog(), "Lưu");
+    };
+    const browser = () => host.querySelector(".workspace-folder-area")!;
+    await waitForUI(() => expect(browser().textContent).toContain(file.name));
+    await click(await openMenu("Thao tác thư mục: Bài cũ"), "Đổi tên thư mục");
+    await rename("Bài mới");
+    expect((await fetchFolders(null)).find(item => item.id === child.id)?.name).toBe("Bài mới");
+    await click(await openMenu("Thao tác tệp: bai.csv"), "Đổi tên");
+    expect(dialog().textContent).toContain(".csv");
+    await rename("kết quả");
+    expect((await listWorkspaceFiles(null)).find(item => item.id === file.id)?.name).toBe("kết quả.csv");
+    await click(await openMenu("Thao tác tệp: Tài liệu.html"), "Đổi tên");
+    await rename("Tóm tắt");
+    expect((await listDocuments(null)).find(item => item.id === legacy.id)?.name).toBe("Tóm tắt.html");
+
+    await click(await openMenu("Thao tác thư mục: Ôn tập"), "Xóa thư mục");
+    expect(dialog().textContent).toContain("cấp ngoài cùng");
+    await click(dialog(), "Xóa thư mục");
+    await waitForUI(() => expect(browser().querySelector("h1")?.textContent).toBe("Tệp của tôi"));
+    expect(window.location.search).toBe("?folders=all");
+    expect(browser().textContent).toContain("Bài mới");
+    expect(browser().textContent).toContain("kết quả.csv");
+    expect(browser().textContent).toContain("Tóm tắt.html");
+    expect((await fetchFolders(null)).find(item => item.id === child.id)?.parentId).toBeNull();
+
+    await click(await openMenu("Thao tác tệp: kết quả.csv"), "Xóa");
+    await click(dialog(), "Hủy");
+    expect((await listWorkspaceFiles(null)).some(item => item.id === file.id)).toBe(true);
+    await click(await openMenu("Thao tác tệp: kết quả.csv"), "Xóa");
+    await click(dialog(), "Xóa");
+    expect((await listWorkspaceFiles(null)).some(item => item.id === file.id)).toBe(false);
+    await click(await openMenu("Thao tác tệp: Tóm tắt.html"), "Xóa");
+    await click(dialog(), "Xóa");
+    expect((await listDocuments(null)).some(item => item.id === legacy.id)).toBe(false);
   });
 
   it("opens documents from the folder manager and sorts the complete library", async () => {

@@ -33,6 +33,7 @@ import {
   upsertFlashcard,
   upsertFlashcards,
   upsertFlashcardDeck,
+  renameFlashcardDeck,
 } from "../lib/projectStore";
 import { listMyLearningCopySources } from "../lib/learningShare";
 
@@ -128,11 +129,11 @@ export function useFlashcards(owner: string | null, enabled = true) {
     } finally { setBusy(false); }
   }, [owner]);
 
-  const renameDeck = useCallback(async (deck: FlashcardDeck, name: string) => {
+  const renameDeck = useCallback(async (deck: FlashcardDeck, name: string, respectSource = false) => {
     const next = { ...deck, name: name.trim(), updatedAt: new Date().toISOString() };
     setBusy(true); setError("");
     try {
-      const source = await upsertFlashcardDeck(owner, next);
+      const source = await (respectSource ? renameFlashcardDeck(owner, next) : upsertFlashcardDeck(owner, next));
       setStorageMode(source);
       setDecks(items => items.map(item => item.id === deck.id ? { ...next, source } : item));
     } catch (err) {
@@ -141,10 +142,10 @@ export function useFlashcards(owner: string | null, enabled = true) {
     } finally { setBusy(false); }
   }, [owner]);
 
-  const removeDeck = useCallback(async (deck: FlashcardDeck) => {
+  const removeDeck = useCallback(async (deck: FlashcardDeck, respectSource = false) => {
     setBusy(true); setError("");
     try {
-      const source = await deleteFlashcardDeck(owner, deck.id);
+      const source = await deleteFlashcardDeck(owner, deck.id, respectSource ? deck.source ?? "local" : undefined);
       setStorageMode(source);
       setDecks(items => {
         const next = items.filter(item => item.id !== deck.id);

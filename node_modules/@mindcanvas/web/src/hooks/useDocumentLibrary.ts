@@ -26,7 +26,7 @@ export function useDocumentLibrary(owner: string | null, documents: UploadedDocu
     const provenance = new Map(savedSources.filter(item => item.kind === "document")
       .map(item => [item.copy_id, { title: item.source_title, ownerName: item.owner_name }]));
     const localIds = new Set(documents.map(file => file.id));
-    const local = documents.map(file => ({ ...file, updatedAt: cloudById.get(file.id)?.updatedAt ?? file.updatedAt,
+    const local = documents.map(file => ({ ...file, name: cloudById.get(file.id)?.name ?? file.name, updatedAt: cloudById.get(file.id)?.updatedAt ?? file.updatedAt,
       savedFrom: file.savedFrom ?? provenance.get(file.id) }));
     const cloudOnly: UploadedDocument[] = cloudFiles.filter(file => !localIds.has(file.id)).map(file => ({
       ...file, owner: owner ?? "guest", dataUrl: "", folderId: null, savedFrom: provenance.get(file.id),

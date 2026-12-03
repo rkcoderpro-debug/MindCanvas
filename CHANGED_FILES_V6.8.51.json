@@ -1,0 +1,97 @@
+{
+  "version": "6.8.51",
+  "baseVersion": "6.8.50",
+  "extractionRoot": "MindCanvas_V6.8.51_changed_files",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.51.md",
+      "bytes": 1055,
+      "sha256": "073d765fdd5490af323533ceff72cde68df957c328b434be5fc76aed786eaea3"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "e71336ac571910f906f8fa7047ac5487f7ddb27e7eed2b1cbba0a4c2e51458c1"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "7925e432a95e401dd76023089fae57d86d0ab3ec87d2be9e402f250e60dac566"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 185498,
+      "sha256": "f6742167b60c37f72a5cd350b3c6e72fb317188ab29ab5518e3994475cd98160"
+    },
+    {
+      "path": "apps/web/src/App.test.tsx",
+      "bytes": 65917,
+      "sha256": "a83ef2d0c641d12befc59552753f28f80ecd12fcd9b51979499765acd91ecc4e"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "bytes": 83335,
+      "sha256": "476165a43196380d311f92e78e600622d6529d540862fe8ae7c573f865dd134f"
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceFolderArea.tsx",
+      "bytes": 39179,
+      "sha256": "d21be5b0f7764fe64dc09ae98759a1dc5d6f640df7762348da27df9885fc6b09"
+    },
+    {
+      "path": "apps/web/src/components/workspaceFolders.css",
+      "bytes": 11897,
+      "sha256": "7fcb58904668406f7d76777b58af7069c86f231f16a5738541eda5023d78b58f"
+    },
+    {
+      "path": "apps/web/src/hooks/useDocumentLibrary.ts",
+      "bytes": 2330,
+      "sha256": "0f7ed6f16f9e2a4548a0ff3d2d8c5c09d54c1a6b07c8ae574dbcb5a63306cfc0"
+    },
+    {
+      "path": "apps/web/src/hooks/useFlashcards.ts",
+      "bytes": 19040,
+      "sha256": "3b86fb8baeedc805e3980d38c6f59a7e9aab10d0296305613aaad0c2b48345bc"
+    },
+    {
+      "path": "apps/web/src/hooks/useQuizzes.ts",
+      "bytes": 4213,
+      "sha256": "55a3437e75f38088ea67ad43cceca808eed0e32a99226599db14f035ea209a38"
+    },
+    {
+      "path": "apps/web/src/lib/documentCloud.ts",
+      "bytes": 4527,
+      "sha256": "7f739f8098fef973dd00d81401f019832635dee75fb9df201a2061b268a06397"
+    },
+    {
+      "path": "apps/web/src/lib/documentStore.ts",
+      "bytes": 8388,
+      "sha256": "0bb1dae9af3211d7df5ce52f52a089c15170e582da73573fbf2c0fa8fa580a66"
+    },
+    {
+      "path": "apps/web/src/lib/projectStore.ts",
+      "bytes": 84498,
+      "sha256": "7a362eefe2f1f679ba2b4dd0a76c2344f003183c6752732941cf5afd52f1bcc6"
+    },
+    {
+      "path": "apps/web/src/lib/quizStore.ts",
+      "bytes": 10635,
+      "sha256": "57ed0bf9c78d5728f5e0737d8bec52951c55bd8c73c0a41a102ce4a60d0afaa9"
+    },
+    {
+      "path": "apps/web/src/lib/workspaceFiles.ts",
+      "bytes": 8875,
+      "sha256": "99f7bb4d195be99d0cb482d4a2570a049b34b9aa0e25ee7b92a152b304a048f6"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "5492299c8803f103ffe7524246407716c310bc9380f25e67d70cc8ff7c726405"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "f7c8c67e4bc7bcdd19d95000c436d9c8d34bf0ea1f7be0d92e81725611437ac6"
+    }
+  ]
+}

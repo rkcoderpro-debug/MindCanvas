@@ -149,3 +149,9 @@
 .files-location-parent, .files-location-leaf { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .files-location-leaf { flex-shrink: 0; max-width: 70%; }
 .files-location-leaf:only-child { max-width: 100%; }
+
+.workspace-rename-field { display: flex; align-items: center; gap: 8px; }
+.workspace-rename-field input { min-width: 0; flex: 1; }
+.workspace-rename-field > span { color: var(--muted); overflow-wrap: anywhere; }
+.workspace-folder-header .files-heading > .actions { flex-wrap: wrap; }
+.workspace-folder-area .folder-more-menu .workspace-file-danger { color: var(--danger); }
