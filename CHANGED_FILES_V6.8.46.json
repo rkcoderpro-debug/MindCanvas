@@ -1,0 +1,52 @@
+{
+  "version": "6.8.46",
+  "baseVersion": "6.8.45",
+  "extractionRoot": "Project root containing package.json and apps/",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.46.md",
+      "bytes": 340,
+      "sha256": "10bf6b7b7db411a3887943f1c8f7fbebf522da87b109926005321e69e8440e56"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "5060a3f36d24f6e3fc0e56a4168dc61973e826ba404c3af4c3eb1d69891e6d3e"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "e315017034083027755257d645b537bc9becbc4022f3e76c58530d1fbafefa1b"
+    },
+    {
+      "path": "apps/web/src/App.test.tsx",
+      "bytes": 61791,
+      "sha256": "b69682e868aae99255fc527fa23154fff83ebf41df70a8f213ffd07d61f5d152"
+    },
+    {
+      "path": "apps/web/src/App.tsx",
+      "bytes": 79710,
+      "sha256": "ed73f3951c0326bb0a010ea9a953d959a24cbb65a10d6b0bd204879a8824227c"
+    },
+    {
+      "path": "apps/web/src/components/SettingsDialog.tsx",
+      "bytes": 13943,
+      "sha256": "6ff9a4e9a8b6def5af2a87b66b99d4b604de2a38d50d354b9306cd9a6c981c29"
+    },
+    {
+      "path": "apps/web/src/lib/i18n.tsx",
+      "bytes": 129515,
+      "sha256": "9a70b124ffad9bd4c80f48d924376faf9c61a031e198d5b23ea0b5427feb64b8"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "15498c5749e4f42874c7b13683bfedcd23531ff29d61eb170c802eba09fbf228"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "5b46248fa1ce86efa1f2cdca54a9f9a91af18bdf07d0e3904908dc8c0b35a8cb"
+    }
+  ]
+}

@@ -39,7 +39,6 @@ type Props = {
   mobileZoom: Preference<boolean>;
   focusMode: Preference<boolean>;
   focusTimer: Preference<boolean>;
-  pet: Preference<boolean>;
   installed: boolean;
   openInstall: () => void;
   importProject: (file: File) => void;
@@ -86,9 +85,6 @@ export default function SettingsDialog(props: Props) {
     { key: "mobile-zoom", group: "canvas", title: "mobileZoomControls", keywords: "zoom phóng to thu nhỏ cảm ứng mobile điện thoại", content: <Switch label={t("showMobileZoomControls")} detail={t("mobileZoomControlsHint")} preference={props.mobileZoom}/> },
     { key: "focus-mode", group: "focus", title: "focusMode", keywords: "tập trung chế độ focus mode ẩn thanh bên sidebar", content: <Switch label={t("focusMode")} detail={t("settingsFocusModeHint")} preference={props.focusMode}/> },
     { key: "focus-timer", group: "focus", title: "focusTimerVisibility", keywords: "hẹn giờ đồng hồ timer pomodoro tập trung", content: <Switch label={t("showFocusTimer")} detail={t("focusTimerVisibilityHint")} preference={props.focusTimer}/> },
-    { key: "pet", group: "focus", title: "settingsPetLabel", keywords: "thú cưng pet hamster vị trí", content: <>
-      <Switch label={t("settingsShowPet")} preference={props.pet}/><button type="button" className="secondary-button" onClick={() => window.dispatchEvent(new Event("mindcanvas:reset-pet-position"))}>{t("settingsResetPet")}</button>
-    </> },
     { key: "language", group: "language", title: "language", keywords: "ngôn ngữ tiếng Việt English language giao diện", content:
       <label className="settings-language"><span>{t("settingsLanguageDescription")}</span><select value={language} onChange={event => setLanguage(event.target.value as "vi" | "en")}><option value="vi">Tiếng Việt</option><option value="en">English</option></select></label> },
     { key: "help", group: "help", title: "help", keywords: "help trợ giúp hướng dẫn hỗ trợ", content: <p className="field-hint">{t("helpText")}</p> },

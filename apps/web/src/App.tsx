@@ -20,7 +20,6 @@ import WorkspaceHome from "./components/WorkspaceHome";
 import CanvasProjectActions, { type CanvasProjectAction } from "./components/CanvasProjectActions";
 import Dialog from "./components/Dialog";
 import FloatingTimer from "./components/FloatingTimer";
-import PetCompanion from "./components/PetCompanion";
 import PlusTrialPopup from "./components/PlusTrialPopup";
 import SettingsDialog from "./components/SettingsDialog";
 import CommandPalette from "./components/CommandPalette";
@@ -170,8 +169,6 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
   const [name, setName] = useState(""), [folder, setFolder] = useState(""), [filter, setFilter] = useState<string | null>(filterFromLocation), [folderAction, setFolderAction] = useState<{ folder: ProjectFolder; kind: "rename" | "delete" } | null>(null);
   const [recent, setRecent] = useState(false), [working, setWorking] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => { try { return localStorage.getItem("mindcanvas:sidebar-collapsed") === "true"; } catch { return false; } });
-  const [petVisible, setPetVisible] = useState(() => { try { return localStorage.getItem("mindcanvas:pet-visible") !== "false"; } catch { return true; } });
-  useEffect(() => { try { localStorage.setItem("mindcanvas:pet-visible", String(petVisible)); } catch {} }, [petVisible]);
   const [sidebarWidth, setSidebarWidth] = useState(() => { try { const raw = localStorage.getItem("mindcanvas:sidebar-width"); const saved = raw?.trim() ? Number(raw) : NaN; return Number.isFinite(saved) ? clampSidebarWidth(saved) : SIDEBAR_DEFAULT_WIDTH; } catch { return SIDEBAR_DEFAULT_WIDTH; } });
   const [commandOpen, setCommandOpen] = useState(false);
   const showQuickActions = useCallback(() => setCommandOpen(true), []);
@@ -803,7 +800,6 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
             onSaved={kind => { if (kind === "document") refreshDocuments(); }}/>}
       </Suspense>}
       <OnlineRoomSessionHost owner={user?.id ?? null}/>
-      <PetCompanion inline={filter === "__learning" || filter === "__flashcards" || filter === "__lab"} visible={petVisible && !sharedDetail} owner={user?.id ?? null} active={Boolean(ws.board || filter === "__learning" || filter === "__flashcards" || filter === "__lab")} activityType={filter === "__flashcards" ? "flashcard" : filter === "__lab" ? "lab" : filter === "__learning" ? "quiz" : "workspace"}/>
       </main>
     {user && <ChatBubble key={`chat:${user.id}`} owner={user.id} request={chatRequest?.owner === user.id ? chatRequest : null} onOpenShared={openChatShared} onOpenLink={(token, trigger) => shared.open(workspaceShareUrl(token), "chat", trigger)} suspended={!!sharedDetail} onVisibilityChange={setChatVisible}/>}
     <input ref={fileInput} hidden type="file" accept=".json,.mindcanvas" onChange={e => void importFile(e.target.files?.[0])}/>
@@ -839,7 +835,7 @@ export function Workspace({ user, authError, onClearAuthError }: { user: User | 
       theme={{ value: selectedTheme, change: setTheme }} background={{ value: webBackground, change: setWebBackground }}
       stickyTopbar={{ value: stickyTopbar, change: changeStickyTopbar }} toolbarPosition={{ value: toolbarPosition, change: setToolbarPosition }}
       visibleTools={{ value: visibleToolIds, change: setVisibleToolIds }} mobileZoom={{ value: mobileZoomControlsVisible, change: setMobileZoomControlsVisible }}
-      focusMode={{ value: focusMode, change: setFocusMode }} focusTimer={{ value: timerVisible, change: setTimerVisible }} pet={{ value: petVisible, change: setPetVisible }}
+      focusMode={{ value: focusMode, change: setFocusMode }} focusTimer={{ value: timerVisible, change: setTimerVisible }}
       installed={pwa.installed} openInstall={() => setModal("install")} importProject={file => { setModal(null); void importFile(file); }}/>}
     <Suspense fallback={null}>
     {modal === "plans" && <PlanUpgradeDialog currentPlan={accountPlan} onClose={() => setModal(null)}/>}

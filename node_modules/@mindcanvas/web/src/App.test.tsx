@@ -776,6 +776,18 @@ describe("Workspace UI", () => {
       Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: originalMaxTouchPoints });
     }
   });
+  it("hides the study pet even when an earlier session enabled it", async () => {
+    localStorage.setItem("mindcanvas:pet-visible", "true");
+    await act(async () => root.render(<App/>));
+    expect(host.querySelector(".pet-companion")).toBeNull();
+    const settings = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Cài đặt"))!;
+    await act(async () => settings.click());
+    const focus = [...host.querySelectorAll<HTMLButtonElement>(".settings-category")].find(button => button.querySelector("strong")?.textContent === "Tập trung")!;
+    await act(async () => focus.click());
+    expect(host.querySelector('[data-setting="pet"]')).toBeNull();
+    expect(host.querySelector('[data-setting="focus-timer"]')).not.toBeNull();
+    expect(localStorage.getItem("mindcanvas:pet-visible")).toBe("true");
+  });
   it("keeps the floating timer available across the workspace and supports minimize/hide", async () => {
     localStorage.setItem("mindcanvas:show-focus-timer:v1", "true");
     await act(async () => root.render(<App/>));
