@@ -371,6 +371,78 @@ async function runChromium() {
       assert.fail(label + ": " + dimensions.join("/") + " " + JSON.stringify(outside));
     };
 
+    if (process.argv.includes("--landing-only")) {
+      await resize(1366, 900, false);
+      await open("/?view=intro", ".landing-board-editor .canvas-svg");
+      await wait("document.querySelectorAll('.landing-board-editor .document-viewer').length >= 2", "Two sample documents");
+      const tap = (scope, label) => evaluate(`[...document.querySelectorAll(${JSON.stringify(scope + " button")})].find(button => button.textContent.trim() === ${JSON.stringify(label)}).click()`);
+      await tap(".landing-demo-views", "Mind map");
+      const before = await evaluate("document.querySelectorAll('.landing-board-editor .mind-node').length");
+      await click('.landing-board-editor [data-element="demo-root"]');
+      await click('.landing-board-editor .drawing-toolbar button:has(.lucide-plus)');
+      await wait(`document.querySelectorAll('.landing-board-editor .mind-node').length === ${before + 1}`, "Added a branch");
+      await tap(".landing-demo-views", "Tài liệu");
+      await tap(".landing-demo-views", "Mind map");
+      await wait(`document.querySelectorAll('.landing-board-editor .mind-node').length === ${before + 1}`, "Branch survives navigation");
+      await click('.landing-board-actions button[aria-label="Hoàn tác"]');
+      await wait(`document.querySelectorAll('.landing-board-editor .mind-node').length === ${before}`, "Undo branch");
+      assert.equal(await evaluate(`!document.body.dispatchEvent(new KeyboardEvent("keydown",{key:" ", code:"Space", bubbles:true, cancelable:true}))`), false);
+      const pdf = await samplePdf();
+      await evaluate(`(() => {
+        const input = document.querySelector('.landing-board-editor .media-file-input');
+        const transfer = new DataTransfer();
+        const bytes = Uint8Array.from(atob(${JSON.stringify(pdf.split(",")[1])}), char => char.charCodeAt(0));
+        for (const name of ["de.pdf","huong-dan.pdf"]) transfer.items.add(new File([bytes],name,{type:"application/pdf"}));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change",{bubbles:true}));
+      })()`);
+      await wait("document.querySelectorAll('.landing-board-editor .document-viewer').length === 4", "Two PDFs imported in one batch");
+      await evaluate("document.querySelector('#quiz').scrollIntoView()");
+      await wait("!!document.querySelector('.review-card-face.front')", "Flashcard front");
+      await click(".landing-study-panel .show-answer");
+      await wait("!!document.querySelector('.review-card-face.back')", "Flip card");
+      await tap(".landing-study-tabs", "Quiz");
+      await click(".landing-quiz .quiz-options button:nth-child(2)");
+      await tap(".landing-study-tabs", "Flashcard");
+      await tap(".landing-study-tabs", "Quiz");
+      await wait("!!document.querySelector('.landing-quiz .quiz-options button:nth-child(2)[aria-pressed=true]')", "Answer survives tab change");
+      await click(".landing-quiz .quiz-early-submit");
+      await wait("!!document.querySelector('.landing-quiz .quiz-answer-review')", "Results and explanations");
+      await evaluate("document.querySelector('#lab').scrollIntoView()");
+      await wait("!!document.querySelector('#lab iframe')", "Lab iframe");
+      await checkWidth("Landing on desktop");
+      let changed = false;
+      for (let tries = 0; tries < 45 && !changed; tries++) {
+        const { frameTree } = await page("Page.getFrameTree");
+        for (const child of frameTree.childFrames ?? []) {
+          if (child.frame.url !== "about:srcdoc") continue;
+          const { executionContextId } = await page("Page.createIsolatedWorld", { frameId:child.frame.id, worldName:"Landing Lab check" });
+          const result = await page("Runtime.evaluate", {contextId:executionContextId, returnByValue:true, expression:`(() => {
+            const slider = document.querySelector('#t');
+            const wave = document.querySelector('#wave');
+            if (!slider || !wave?.getAttribute('d')) return false;
+            const previous = wave.getAttribute('d');
+            slider.value = "4";
+            slider.dispatchEvent(new Event("input"));
+            return wave.getAttribute('d') !== previous && document.querySelector('#freq').value === "0,25 Hz";
+          })()`});
+          if (result.result.value) { changed = true; break; }
+        }
+        if (!changed) await delay(50);
+      }
+      assert(changed, "Lab slider changes the graph and frequency");
+      await resize(390, 740, true);
+      await page("Emulation.setTouchEmulationEnabled", {enabled:true,maxTouchPoints:2});
+      await evaluate("document.querySelector('#canvas').scrollIntoView()");
+      await click(".landing-touch-cover button", true);
+      await wait("!!document.querySelector('.landing-board-shell.is-expanded')", "Mobile expanded canvas");
+      await click(".landing-board-actions .landing-expand", true);
+      await wait("!document.querySelector('.landing-board-shell.is-expanded')", "Mobile exit expanded canvas");
+      await checkWidth("Landing at phone width");
+      console.log("Interactive landing: canvas branch and undo, flashcard, quiz results, Lab slider and mobile expanded canvas passed.");
+      return;
+    }
+
     if (process.argv.includes("--html-navigation-only")) {
       const ipad = appleProfiles.ipad;
       await page("Emulation.setUserAgentOverride", { userAgent: ipad.userAgent, platform: ipad.platform });

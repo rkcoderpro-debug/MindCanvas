@@ -29,6 +29,17 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); await waitForProjectCache(null); host.remove(); vi.restoreAllMocks(); });
+describe("Public landing page", () => {
+  it.each(["/?view=intro", "/?view=intro#lab", "/gioi-thieu", "/gioi-thieu/", "/"])(
+    "renders the showcase at %s",
+    async (path) => {
+      window.history.replaceState({}, "", path);
+      await act(async () => root.render(<App/>));
+      expect(host.querySelectorAll(".landing-content > section")).toHaveLength(3);
+      expect(host.querySelector<HTMLAnchorElement>(".mc-intro .landing-cta[href='/?workspace=1']")).toBeTruthy();
+    },
+  );
+});
 describe("Workspace UI", () => {
   it("opens folder bookmarks, creates nested folders and restores the folder on browser Back", async () => {
     const parent = await addFolder(null,"Kiến trúc máy tính");

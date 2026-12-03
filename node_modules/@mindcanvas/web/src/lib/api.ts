@@ -260,3 +260,10 @@ export async function publishLandingShowcase(slot: string, body: FormData): Prom
   if (!response.ok) throw new Error(result.error || "Chưa đăng được showcase.");
   return result;
 }
+
+export function publishLandingLab(lab: import("./landing").PublishedLandingLab | null) {
+  return accountRequest<{ ok: boolean }>("/api/admin/landing/lab-html", {
+    method:"PUT",
+    body:JSON.stringify(lab ?? {useDefault:true}),
+  });
+}

@@ -42,7 +42,7 @@ export type CanvasPaperSurface = {
   overlay: (viewport: BoardState["viewport"]) => ReactNode;
   contains: (point: Vec2) => boolean;
 };
-type Props = { roomMode?: boolean; paperSurface?: CanvasPaperSurface; board: BoardState; onChange: (next: BoardState) => void; onDraftChange?: (next: BoardState) => void; onViewportChange?: (next: BoardState) => void; onUndo: () => void; onRedo: () => void; canUndo?: boolean; canRedo?: boolean; onSave: () => void; canUseAi?: boolean; canUseCanvasBackground?: boolean; onRequestCanvasBackgroundUpgrade?: () => void; isFullscreen?: boolean; onToggleFullscreen?: () => void; toolbarPosition?: ToolbarPosition; timerVisible?: boolean; onToggleTimer?: () => void; showMobileZoomControls?: boolean; visibleToolIds?: ToolMode[]; readOnly?: boolean; documents?: UploadedDocument[]; onDocumentSaved?: (document: { name: string; mimeType: string; kind: DocumentKind; size: number; dataUrl: string }) => Promise<UploadedDocument | void> | UploadedDocument | void };
+type Props = { embeddedDemo?: boolean; roomMode?: boolean; paperSurface?: CanvasPaperSurface; board: BoardState; onChange: (next: BoardState) => void; onDraftChange?: (next: BoardState) => void; onViewportChange?: (next: BoardState) => void; onUndo: () => void; onRedo: () => void; canUndo?: boolean; canRedo?: boolean; onSave: () => void; canUseAi?: boolean; canUseCanvasBackground?: boolean; onRequestCanvasBackgroundUpgrade?: () => void; isFullscreen?: boolean; onToggleFullscreen?: () => void; toolbarPosition?: ToolbarPosition; timerVisible?: boolean; onToggleTimer?: () => void; showMobileZoomControls?: boolean; visibleToolIds?: ToolMode[]; readOnly?: boolean; documents?: UploadedDocument[]; onDocumentSaved?: (document: { name: string; mimeType: string; kind: DocumentKind; size: number; dataUrl: string }) => Promise<UploadedDocument | void> | UploadedDocument | void };
 type Gesture = { mode: "move" | "resize" | "rotate" | "pan" | "zoom" | "draw" | "erase" | "line" | "shape" | "marquee"; start: Vec2; screen: Vec2; base: BoardState; selection?: Selection; selections?: Selection[]; pointer: number; next: BoardState; reparent?: boolean; target?: string; center?: Vec2; startAngle?: number; resizeHandle?: ResizeHandle; eraseRadius?: number; erasePoints?: Vec2[]; zoomAnchor?: Vec2; ink?: LiveInk; checkpointedCount?: number; editTap?: boolean; moved?: boolean };
 type PinchGesture = { pointerIds: [number, number]; base: BoardState; startDistance: number; worldCenter: Vec2; next: BoardState };
 type Editing = { selection: Selection; value: string; fresh?: BoardState };
@@ -234,7 +234,7 @@ function drawingPath(points: Vec2[]) {
 }
 const paperPalette = { ink: "#243d63", fill: "#bfdbfe", highlighter: "#e6ac00" };
 const drawingSizeLabelKey: Record<DrawingToolName, MessageKey> = { pen: "penSize", highlighter: "highlighterSize", eraser: "eraserSize" };
-export default function CanvasBoard({ roomMode = false, paperSurface, board, onChange: onChangeProp, onDraftChange, onViewportChange, onUndo, onRedo, canUndo = false, canRedo = false, onSave, canUseAi = false, canUseCanvasBackground = false, onRequestCanvasBackgroundUpgrade, isFullscreen = false, onToggleFullscreen, toolbarPosition = "top", timerVisible = false, onToggleTimer, showMobileZoomControls = false, visibleToolIds = [...CANVAS_TOOL_IDS], readOnly = false, documents = [], onDocumentSaved }: Props) {
+export default function CanvasBoard({ embeddedDemo = false, roomMode = false, paperSurface, board, onChange: onChangeProp, onDraftChange, onViewportChange, onUndo, onRedo, canUndo = false, canRedo = false, onSave, canUseAi = false, canUseCanvasBackground = false, onRequestCanvasBackgroundUpgrade, isFullscreen = false, onToggleFullscreen, toolbarPosition = "top", timerVisible = false, onToggleTimer, showMobileZoomControls = false, visibleToolIds = [...CANVAS_TOOL_IDS], readOnly = false, documents = [], onDocumentSaved }: Props) {
   const { language, t } = useLanguage();
   const vi = language === "vi";
   const { theme } = useTheme(), palette = paperSurface ? paperPalette : THEME_CANVAS_PALETTES[theme];
@@ -298,7 +298,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
   const [tool, setTool] = useState<ToolMode>("select"), [editing, setEditing] = useState<Editing | null>(null), [snap, setSnap] = useState(false), [connectorSource, setConnectorSource] = useState<Selection | null>(null), [connectorPulse, setConnectorPulse] = useState<string[]>([]);
   const inspectorOpenButton = useRef<HTMLButtonElement>(null), inspectorCloseButton = useRef<HTMLButtonElement>(null);
   const inspectorFocus = useRef(false);
-  const [inspectorOpen, setInspectorOpen] = useState(() => !paperSurface && (typeof window === "undefined" || window.innerWidth >= 900 && window.innerHeight > 560));
+  const [inspectorOpen, setInspectorOpen] = useState(() => !embeddedDemo && !paperSurface && (typeof window === "undefined" || window.innerWidth >= 900 && window.innerHeight > 560));
   const [hintHidden, setHintHidden] = useState(() => {
     try { return localStorage.getItem("mindcanvas:canvas-hint-hidden") === "true"; } catch { return false; }
   });
@@ -450,7 +450,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
     else window.addEventListener("resize", keepCenter);
     return () => { observer?.disconnect(); window.removeEventListener("resize", keepCenter); };
   }, [board.id, Boolean(paperSurface), roomMode, Boolean(onViewportChange)]);
-  useEffect(() => saveCanvasTouchSettings(touchSettings), [touchSettings]);
+  useEffect(() => { if (!embeddedDemo) saveCanvasTouchSettings(touchSettings); }, [embeddedDemo, touchSettings]);
   useEffect(() => saveDrawingSizes(drawingSizes), [drawingSizes]);
   useEffect(() => { if (tool !== "connector") setConnectorSource(null); }, [tool]);
   const cancelWheelFrame = () => { wheelFrameCancel.current?.(); wheelFrameCancel.current = null; };
@@ -482,7 +482,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
   const selectedMindMapRootId = selected?.kind === "nodes" && selections.length === 1 ? selected.id : undefined;
   const selectedMindMapScope = selectedMindMapRootId ? mindMapSelectionScope(b, selections) : undefined;
   const [aiSelectionKey, setAiSelectionKey] = useState<string | null>(null);
-  const openAiSelection = () => { setAiSelectionKey(selectionRevision(selectedStudyText, selectedMindMapScope)); setAiOpen(true); };
+  const openAiSelection = () => { if (embeddedDemo) return; setAiSelectionKey(selectionRevision(selectedStudyText, selectedMindMapScope)); setAiOpen(true); };
   const selectedMindMapHasLocked = !!selectedMindMapScope?.nodeIds.some(id => b.nodes.find(node => node.id === id)?.locked);
   const selectedMindMapNodes = selections.filter(selection => selection.kind === "nodes");
   const selectedMindMapSelectionHasLocked = selectedMindMapNodes.some(selection => b.nodes.find(node => node.id === selection.id)?.locked);
@@ -626,7 +626,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
     const rect = svg.current?.getBoundingClientRect();
     const center = rect ? point(rect.left + rect.width / 2, rect.top + rect.height / 2) : { x: 240, y: 180 };
     for (const [index, item] of items.entries()) {
-      if (item.blob.size > MAX_MEDIA_BYTES) { setMediaError(t("mediaFileTooLarge")); continue; }
+      if (item.blob.size > (embeddedDemo ? 8 * 1024 * 1024 : MAX_MEDIA_BYTES)) { setMediaError(embeddedDemo ? "Tệp thử tối đa 8 MB." : t("mediaFileTooLarge")); continue; }
       const kind = item.kind ?? mediaKindFor(item.blob.type, item.name, iosTouchFallback);
       if (!kind) continue;
       const fallbackMime = iosTouchFallback ? fallbackMimeFor(kind, item.name) : kind === "image" ? "image/png" : kind === "video" ? "video/mp4" : "audio/webm";
@@ -660,7 +660,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
     for (const [index, file] of files.entries()) {
       const kind = documentKindFor(file.name, file.type);
       if (!kind) { setMediaError("Chỉ hỗ trợ HTML, PDF, DOCX, PPTX và XLSX."); continue; }
-      if (file.size > MAX_DOCUMENT_BYTES) { setMediaError("Tài liệu vượt quá 40 MB."); continue; }
+      if (file.size > (embeddedDemo ? 8 * 1024 * 1024 : MAX_DOCUMENT_BYTES)) { setMediaError(embeddedDemo ? "Tệp thử tối đa 8 MB." : "Tài liệu vượt quá 40 MB."); continue; }
       try {
         const dataUrl = await fileToDataUrl(file);
         const size = { width: 620, height: 520 };
@@ -1311,14 +1311,15 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
       setHeldTool(next);
     };
     const keydown = (e: KeyboardEvent) => {
-      if (pdfFullscreenActive()) return;
+      if (pdfFullscreenActive() || (embeddedDemo && e.defaultPrevented)) return;
+      if (embeddedDemo && (e.key === "Tab" || !svg.current?.contains(document.activeElement))) return;
       if (e.key === "Control" || e.key === "Meta") { ctrlRef.current = true; return; }
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest("input, textarea, select, [contenteditable=true], dialog")) return;
       const mod = e.ctrlKey || e.metaKey;
       if (e.code === "Space") { e.preventDefault(); spaceRef.current = true; setSpace(true); return; }
       if (e.key === "Escape") { finish(true); setSelected(null); if (isFullscreen) onToggleFullscreen?.(); }
-      if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); onSave(); return; }
+      if (mod && e.key.toLowerCase() === "s" && !embeddedDemo) { e.preventDefault(); onSave(); return; }
       if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? onRedo() : onUndo(); return; }
       if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); onRedo(); return; }
       if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); duplicate(); return; }
@@ -1375,6 +1376,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
     const el = frame.current; if (!el) return;
     const wheel = (e: WheelEvent) => {
       const zoomGesture = e.ctrlKey || e.metaKey;
+      if (embeddedDemo && !isFullscreen && !zoomGesture) return;
       if (paperSurface && !zoomGesture) return;
       if (editRef.current || gesture.current || pinch.current) { if (zoomGesture) e.preventDefault(); return; }
       const target = e.target instanceof Element ? e.target : null;
@@ -1401,7 +1403,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => { el.removeEventListener("wheel", wheel); commitWheelViewport(); };
-  }, [!!paperSurface]);
+  }, [!!paperSurface, embeddedDemo, isFullscreen]);
 
   const editBounds = editing ? elementBounds(b, editing.selection) : null;
   const labelKey: Record<Selection["kind"], MessageKey> = { nodes: "node", shapes: "rect", drawings: "pen", texts: "text", media: "media", embeds: "embed", edges: "connector" };
@@ -1531,7 +1533,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
       {hasCopy && <button className="secondary-button" onClick={() => void paste()}>{t("pasteElements")}</button>}
       {selections.length > 0 && <strong className="canvas-inspector-selection-count">{selections.length} {t("selectedElements")}</strong>}
       {paperSurface && selectionActions}
-      {selectedStudyText && <button className="ai-selection-button" title={!canUseAi ? t("aiManualHint") : t("askAiSelection")} onClick={() => openAiSelection()}><Sparkles size={15}/>{t("askAiSelection")}</button>}
+      {!embeddedDemo && selectedStudyText && <button className="ai-selection-button" title={!canUseAi ? t("aiManualHint") : t("askAiSelection")} onClick={() => openAiSelection()}><Sparkles size={15}/>{t("askAiSelection")}</button>}
       {!selectedEl ? <div className="canvas-inspector-empty"><p>{t("selectHint")}</p>{paperSurface && <><label>{t("color")}<input type="color" value={ink} onChange={e => setInk(e.target.value)}/></label><label>{t("stroke")}<input type="range" min="1" max="20" value={strokeWidth} onChange={e => setStrokeWidth(Number(e.target.value))}/></label></>}</div> : <>
         <div className="property-caption">{t(selectedLabelKey)}</div>
         {(selected?.kind === "texts" || selected?.kind === "nodes") && <button className="secondary-button" onClick={() => edit(selected!)}>{t("editText")}</button>}
@@ -1602,8 +1604,8 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
           <button key={id} data-tool={id} className={`${tool === id ? "selected" : ""} ${["select", "hand", "text", "pen", "highlighter", "eraser"].includes(id) ? "mobile-primary-tool" : "mobile-secondary-tool"}`} aria-pressed={tool === id} aria-label={t(id)} title={t(id) + " (" + key + ")"} {...toolbarToolEvents(id)}><Icon size={19}/></button>)}
         <span className="toolbar-divider"/>{!paperSurface && <button className="mobile-extra-action" aria-label={t("node")} title={t("node")} onClick={addNode}><Plus size={20}/></button>}
         {!roomMode && <><button className="mobile-extra-action" aria-label={t("insertMedia")} title={t("insertMediaHint")} onClick={openMediaPicker}><ImagePlus size={19}/></button>
-        <button className={`mobile-extra-action ${documentPanelOpen ? "selected" : ""}`} aria-pressed={documentPanelOpen} aria-label="Tài liệu" title="Chọn tài liệu đã tải lên" onClick={() => setDocumentPanelOpen(true)}><FileSpreadsheet size={19}/></button>
-        <button className="mobile-extra-action" aria-label={t("embedWeb")} title={t("embedHint")} onClick={() => { finishEdit(); setMediaError(""); setEmbedOpen(true); }}><Globe2 size={19}/></button>
+        {!embeddedDemo && <><button className={`mobile-extra-action ${documentPanelOpen ? "selected" : ""}`} aria-pressed={documentPanelOpen} aria-label="Tài liệu" title="Chọn tài liệu đã tải lên" onClick={() => setDocumentPanelOpen(true)}><FileSpreadsheet size={19}/></button>
+        <button className="mobile-extra-action" aria-label={t("embedWeb")} title={t("embedHint")} onClick={() => { finishEdit(); setMediaError(""); setEmbedOpen(true); }}><Globe2 size={19}/></button></>}
         <button className="mobile-extra-action" aria-label={t("pasteImage")} title={t("pasteImageHint")} onClick={() => void addClipboardImage()}><ClipboardPaste size={18}/></button>
         <button className={`${isRecording ? "selected recording-button" : ""} mobile-extra-action`} aria-pressed={isRecording} aria-label={t(isRecording ? "stopRecording" : "recordAudio")} title={t(isRecording ? "stopRecording" : "recordAudio")} onClick={() => isRecording ? stopRecording() : void startRecording()}>{isRecording ? <Square size={17}/> : <Mic size={19}/>}</button>
         {isRecording && <span className="recording-time" role="status">{t("recording", { seconds: recordingSeconds })}</span>}</>}
@@ -1611,7 +1613,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
         {!paperSurface && <button className="mobile-extra-action" aria-label={t("arrangeMap")} title={t("arrangeMap")} disabled={!board.nodes.length || !!editing} onClick={() => { setSelected(null); setMindMapLayoutSummary(null); onChange(arrangeMindMap(board)); }}><Network size={20}/></button>}
         {!paperSurface && <button className="mobile-extra-action" aria-label={t("arrangeMapTwoSided")} title={t("arrangeMapTwoSided")} disabled={!board.nodes.length || !!editing} onClick={() => { setSelected(null); const result = arrangeMindMapTwoSided(board); setMindMapLayoutSummary(result.summary); onChange(result.board); }}><GitFork size={20}/></button>}
         {!paperSurface && <button className="mobile-extra-action" aria-label={t("arrangeMapSmart")} title={t("arrangeMapSmart")} disabled={!board.nodes.length || !!editing} onClick={openMindMapLayout}><Network size={20}/></button>}
-        <span className="toolbar-divider mobile-extra-action"/><button className="mobile-extra-action" aria-label={t("askAiSelection")} title={!selectedStudyText ? t("selectTextForAi") : !canUseAi ? t("aiManualHint") : t("askAiSelection")} disabled={!selectedStudyText} onClick={() => openAiSelection()}><Sparkles size={19}/></button></span>
+        {!embeddedDemo && <><span className="toolbar-divider mobile-extra-action"/><button className="mobile-extra-action" aria-label={t("askAiSelection")} title={!selectedStudyText ? t("selectTextForAi") : !canUseAi ? t("aiManualHint") : t("askAiSelection")} disabled={!selectedStudyText} onClick={() => openAiSelection()}><Sparkles size={19}/></button></>}</span>
         <button type="button" className="canvas-more-tools-trigger" aria-label={t("moreTools")} title={t("moreTools")} aria-expanded={mobileMoreOpen}
           onPointerDown={event => { if (event.pointerType === "touch") moreToolsTouch.current = { id: event.pointerId, x: event.clientX, y: event.clientY }; }}
           onPointerCancel={() => { moreToolsTouch.current = null; }} onPointerUp={openMoreToolsOnTap}
@@ -1782,14 +1784,14 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
         <div className="canvas-tools-sheet-grid">{[...hiddenToolbarTools, ...tools.filter(item => visibleToolIds.includes(item.id) && ["line", "rect", "ellipse", "triangle", "connector"].includes(item.id))].map(({ id, icon: Icon }) => <button key={id} data-tool={id} type="button" className={tool === id ? "selected" : ""} onClick={() => chooseTool(id)}><Icon size={19}/><span>{t(id)}</span></button>)}
           {!paperSurface && <button onClick={() => { addNode(); setMobileMoreOpen(false); }}><Plus size={19}/><span>{t("node")}</span></button>}
           {!roomMode && <><button onClick={() => { openMediaPicker(); setMobileMoreOpen(false); }}><ImagePlus size={19}/><span>{t("insertMedia")}</span></button>
-          <button onClick={() => { setDocumentPanelOpen(true); setMobileMoreOpen(false); }}><FileSpreadsheet size={19}/><span>Tài liệu</span></button>
-          <button onClick={() => { setEmbedOpen(true); setMobileMoreOpen(false); }}><Globe2 size={19}/><span>{t("embedWeb")}</span></button>
+          {!embeddedDemo && <><button onClick={() => { setDocumentPanelOpen(true); setMobileMoreOpen(false); }}><FileSpreadsheet size={19}/><span>Tài liệu</span></button>
+          <button onClick={() => { setEmbedOpen(true); setMobileMoreOpen(false); }}><Globe2 size={19}/><span>{t("embedWeb")}</span></button></>}
           {iosTouchFallback && <button onClick={() => { void paste(); setMobileMoreOpen(false); }}><ClipboardPaste size={19}/><span>{t("pasteImage")}</span></button>}
           {iosTouchFallback && <button className={isRecording ? "selected recording-button" : ""} aria-pressed={isRecording} onClick={() => { if (isRecording) stopRecording(); else void startRecording(); setMobileMoreOpen(false); }}>{isRecording ? <Square size={19}/> : <Mic size={19}/>}<span>{t(isRecording ? "stopRecording" : "recordAudio")}</span></button>}</>}
           {!paperSurface && iosTouchFallback && <button disabled={!board.nodes.length || !!editing} onClick={() => { setSelected(null); setMindMapLayoutSummary(null); onChange(arrangeMindMap(board)); setMobileMoreOpen(false); }}><Network size={19}/><span>{t("arrangeMap")}</span></button>}
           {!paperSurface && iosTouchFallback && <button disabled={!board.nodes.length || !!editing} onClick={() => { setSelected(null); const result = arrangeMindMapTwoSided(board); setMindMapLayoutSummary(result.summary); onChange(result.board); setMobileMoreOpen(false); }}><GitFork size={19}/><span>{t("arrangeMapTwoSided")}</span></button>}
           {!paperSurface && <button disabled={!board.nodes.length || !!editing} onClick={openMindMapLayout}><Network size={19}/><span>{t("arrangeMapSmart")}</span></button>}
-          {iosTouchFallback && <button disabled={!selectedStudyText} title={!selectedStudyText ? t("selectTextForAi") : !canUseAi ? t("aiManualHint") : t("askAiSelection")} onClick={() => { openAiSelection(); setMobileMoreOpen(false); }}><Sparkles size={19}/><span>{t("askAiSelection")}</span></button>}
+          {iosTouchFallback && !embeddedDemo && <button disabled={!selectedStudyText} title={!selectedStudyText ? t("selectTextForAi") : !canUseAi ? t("aiManualHint") : t("askAiSelection")} onClick={() => { openAiSelection(); setMobileMoreOpen(false); }}><Sparkles size={19}/><span>{t("askAiSelection")}</span></button>}
           <button className={snap ? "selected" : ""} onClick={() => setSnap(value => !value)}><Magnet size={19}/><span>{t("snap")}</span></button>
           {onToggleTimer && <button className={timerVisible ? "selected" : ""} aria-pressed={timerVisible} onClick={onToggleTimer}><Timer size={19}/><span>{t("showFocusTimer")}</span></button>}
         </div>
@@ -1810,7 +1812,7 @@ export default function CanvasBoard({ roomMode = false, paperSurface, board, onC
       {tool === "connector" && <div className="connector-status" role="status"><ArrowUpRight size={15}/><span>{t(connectorSource ? "connectorChooseTarget" : "connectorChooseSource")}</span>{connectorSource && <button type="button" onClick={() => { setConnectorSource(null); setSelected(null); }}>{t("cancelConnector")}</button>}</div>}
       <div className="canvas-mobile-dock">
         {(!readOnly && (!paperSurface || !inspectorOpen)) && <button ref={inspectorOpenButton} type="button" className="inspector-toggle" aria-label={t(inspectorOpen ? "closeProperties" : "openProperties")} aria-expanded={inspectorOpen} title={t(inspectorOpen ? "closeProperties" : "openProperties")} onClick={() => { inspectorFocus.current = true; setInspectorOpen(value => !value); }}><SlidersHorizontal size={18}/><span>{t("properties")}</span></button>}
-        <CanvasNavigator board={b} selection={selections} svg={svg} onChange={onChange}/>
+        <CanvasNavigator initiallyCollapsed={embeddedDemo} board={b} selection={selections} svg={svg} onChange={onChange}/>
       </div>
       {mindMapLayoutSummary && <aside className="mind-map-layout-report" aria-label={t("mindMapLayoutReport")}>
         <header><div><strong>{t("mindMapLayoutReport")}</strong><small>{t("mindMapRoot")}: {mindMapLayoutSummary.rootLabel}</small></div><div className="mind-map-layout-report-actions"><button type="button" className="secondary-button" disabled={!canUndo || readOnly} onClick={onUndo}><Undo2 size={14}/>{t("undo")}</button><button className="icon-button" aria-label={t("closeLayoutReport")} title={t("closeLayoutReport")} onClick={() => setMindMapLayoutSummary(null)}><X size={15}/></button></div></header>

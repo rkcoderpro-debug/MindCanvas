@@ -33,6 +33,7 @@ app.use(cors({ origin: config.WEB_ORIGIN ?? true, credentials: true }));
 app.use("/api/takenotes/generate", express.json({ limit: "6mb" }));
 app.post("/api/online-rooms/livekit-webhook", express.text({ type: ["application/webhook+json","application/json"], limit: "128kb" }), onlineRoomWebhook);
 app.use("/api/workspace-shares",express.json({limit:"3mb"}),workspaceSharing);
+app.use("/api/admin/landing", landingAdmin);
 app.use(express.json({ limit: "1mb" }));
 app.get("/api/health", (_req, res) => res.json(getHealthStatus()));
 
@@ -67,7 +68,6 @@ app.get("/api/admin/me", requireUser, (req, res) => {
   return res.json({ isAdmin });
 });
 
-app.use("/api/admin/landing", landingAdmin);
 app.use("/api/admin/system-announcements", systemAnnouncementsAdmin);
 app.use("/api/online-meetings", onlineMeetings);
 app.use("/api/admin/online-rooms", onlineRoomAdmin);

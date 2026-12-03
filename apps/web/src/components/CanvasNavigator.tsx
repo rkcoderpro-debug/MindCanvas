@@ -5,10 +5,10 @@ import type { Selection } from "../lib/board";
 import { canvasContentBounds, fittedViewport, visibleCanvasElements, visibleElementBounds, visibleSelectionBounds } from "../lib/editorCommands";
 import { useLanguage } from "../lib/i18n";
 
-export default function CanvasNavigator({ board, selection, svg, onChange }: { board: BoardState; selection: Selection[]; svg: RefObject<SVGSVGElement | null>; onChange: (b: BoardState) => void }) {
+export default function CanvasNavigator({ board, selection, svg, onChange, initiallyCollapsed = false }: { initiallyCollapsed?: boolean; board: BoardState; selection: Selection[]; svg: RefObject<SVGSVGElement | null>; onChange: (b: BoardState) => void }) {
   const { t } = useLanguage();
   const [size, setSize] = useState({ width: 800, height: 600 });
-  const [show, setShow] = useState(() => typeof window === "undefined" || !window.matchMedia?.("(max-width: 620px)").matches);
+  const [show, setShow] = useState(() => !initiallyCollapsed && (typeof window === "undefined" || !window.matchMedia?.("(max-width: 620px)").matches));
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => {
     const el = svg.current; if (!el) return;

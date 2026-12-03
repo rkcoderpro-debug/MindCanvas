@@ -7,6 +7,7 @@ type FlashcardReviewProps = {
   index: number;
   total: number;
   ratingBusy?: boolean;
+  scopedKeyboard?: boolean;
   showAnswer: boolean;
   onToggleAnswer: () => void;
   onSwipe?: (rating: "again" | "good") => void;
@@ -16,7 +17,7 @@ type FlashcardReviewProps = {
   t: ReturnType<typeof useLanguage>["t"];
 };
 
-export default function FlashcardReview({ target, index, total, ratingBusy, showAnswer, onToggleAnswer, onSwipe, status, revealedActions, footer, t }: FlashcardReviewProps) {
+export default function FlashcardReview({ target, index, total, ratingBusy, scopedKeyboard = false, showAnswer, onToggleAnswer, onSwipe, status, revealedActions, footer, t }: FlashcardReviewProps) {
   const learningActive = useLearningActive();
   const pointerStart = useRef<{ x: number; y: number; id: number; axis?: "x" | "y" } | null>(null);
   const skipClick = useRef(false);
@@ -33,6 +34,7 @@ export default function FlashcardReview({ target, index, total, ratingBusy, show
   useEffect(() => { pointerStart.current = null; skipClick.current = false; setDragX(0); setTurn(null); }, [target.id, index]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (scopedKeyboard && !sceneRef.current?.contains(document.activeElement)) return;
       if (ratingBusy || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
         (event.target instanceof HTMLElement && event.target.closest("button,input,textarea,select,summary,a,[contenteditable=true],dialog"))) return;
       if (event.key === " " || event.key === "Enter") { event.preventDefault(); flip(); }
@@ -42,7 +44,7 @@ export default function FlashcardReview({ target, index, total, ratingBusy, show
     if (!learningActive) return;
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [learningActive, onSwipe, onToggleAnswer, ratingBusy, showAnswer, target]);
+  }, [learningActive, scopedKeyboard, onSwipe, onToggleAnswer, ratingBusy, showAnswer, target]);
 
   const pointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (ratingBusy || event.button !== 0 || event.isPrimary === false || pointerStart.current) return;

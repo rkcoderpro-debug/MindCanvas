@@ -9,6 +9,15 @@ export const showcases = [
   {slot:"lab", label:"Lab tương tác", title:"Thử một giả thuyết trong Lab", description:"Thay đổi một tham số và quan sát kết quả để hiểu rõ hơn bài học.", shot:"15–25 giây · Mở Lab có sẵn, thay đổi một tham số, dừng vài giây ở hai trạng thái để người xem thấy sự khác biệt."}
 ] as const;
 export type Showcase = {slot:string; title:string; description:string; media_path:string|null};
+export type PublishedLandingLab = { title: string; html: string };
+
+export async function readLandingLab(signal?: AbortSignal): Promise<PublishedLandingLab | null> {
+  if (!supabase) return null;
+  const query = supabase.from("landing_public_lab").select("title,html").eq("id", true);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query).maybeSingle();
+  if (error) throw error;
+  return data;
+}
 export async function readShowcases(): Promise<Showcase[]> {
   if (!supabase) return [];
   const {data,error} = await supabase.from("landing_showcases").select("slot,title,description,media_path");
