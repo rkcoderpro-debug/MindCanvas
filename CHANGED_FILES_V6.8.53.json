@@ -1,0 +1,47 @@
+{
+  "version": "6.8.53",
+  "baseVersion": "6.8.52",
+  "extractionRoot": "MindCanvas_V6.8.53_changed_files",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.53.md",
+      "bytes": 799,
+      "sha256": "72db738d3e887318687cb941a55b0824bb34b08044b0a069df036de65d83bba1"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "80fdb7fb3250cdbc740e1f2e51e523c9535c6066921aa849827315a20f5fa9a5"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "37f68cbb81593a2e74dc04578e536c58c18fd42a85fc6f32dc13d7ce9bce61ed"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 192041,
+      "sha256": "42272cfe2833811dce07597b34bfc246e6ec8cf4d75a6ede5bb90067a1126499"
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceFileUpload.tsx",
+      "bytes": 12713,
+      "sha256": "f4d178116af9eee07464049bd87f5e37cecc85db2ac67f70c287e996ad01b0df"
+    },
+    {
+      "path": "apps/web/src/components/workspaceFolders.css",
+      "bytes": 16657,
+      "sha256": "009143f7a4e86e1da72ad3d6453f695cdee0223425db3b52b1e06c240da4fc36"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "98df950d8da4ac2b7acbbb6a0759df8133e977e47f5c6ff7078587437f5e9cc7"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "db1cb06c37a818e61c5f9c9a2a3710970775f13e33dc8177f24eea7ce69be1b3"
+    }
+  ]
+}

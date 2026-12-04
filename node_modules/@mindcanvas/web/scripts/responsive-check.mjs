@@ -829,6 +829,75 @@ async function runChromium() {
     }
 
 
+
+    if (process.argv.includes("--files-new-menu-only")) {
+      const trigger = ".files-new-menu > summary";
+      const panel = ".files-new-menu[open] > .files-new-menu-panel[data-positioned]";
+      const fits = async label => {
+        await wait(dom(panel) + "?.getClientRects().length > 0", label);
+        const bounds = await evaluate(`(() => {
+          const menu = ${dom(panel)};
+          const main = document.querySelector(".main-area");
+          const r = menu.getBoundingClientRect(), m = main.getBoundingClientRect();
+          const viewport = window.visualViewport;
+          const dock = document.querySelector(".mobile-compact-nav")?.getBoundingClientRect();
+          return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,
+            maxRight:Math.min(m.left + main.clientWidth, viewport.width), maxBottom:Math.min(m.top + main.clientHeight, viewport.height, dock?.height ? dock.top : Infinity),
+            actions:[...menu.querySelectorAll("button,.file-picker-trigger")].every(el => {
+              const b=el.getBoundingClientRect(); return b.left >= r.left - 1 && b.right <= r.right + 1;
+            })};
+        })()`);
+        assert(bounds.left >= 0 && bounds.right <= bounds.maxRight + 1 && bounds.top >= 0 && bounds.bottom <= bounds.maxBottom + 1 && bounds.actions,
+          JSON.stringify({label,bounds}));
+        await checkWidth(label);
+      };
+      for (const [width,height,touch] of [[1366,850,false],[1024,768,false],[390,780,true],[320,568,true],[740,390,true]]) {
+        await resize(width,height,touch);
+        await page("Emulation.setTouchEmulationEnabled",{enabled:touch,maxTouchPoints:1});
+        await open("/qa/my-files-learning?folders=all", trigger);
+        await click(trigger,touch);
+        await fits("New menu fits " + width);
+        const outside = await evaluate(`(() => {
+          const menu = ${dom(panel)};
+          const main = document.querySelector(".main-area");
+          const viewport = window.visualViewport;
+          const bounds = main.getBoundingClientRect();
+          const start = Math.max(0, bounds.left), end = Math.min(viewport.width, bounds.right);
+          for (const ratio of [.25, .5, .75]) {
+            const x = start + (end - start) * ratio;
+            for (const ratio of [.5, .7, .3, .85]) {
+              const y = viewport.height * ratio;
+              const target = document.elementFromPoint(x, y);
+              if (main.contains(target) && !menu.closest("details").contains(target)) return {x,y};
+            }
+          }
+          return null;
+        })()`);
+        assert(outside, "An outside target is visible at " + width);
+        if (touch) {
+          await page("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [outside] });
+          await page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        } else {
+          for (const type of ["mousePressed","mouseReleased"]) {
+            await page("Input.dispatchMouseEvent", { type, ...outside, button:"left", clickCount:1 });
+          }
+        }
+        await wait("!" + dom(panel), "New menu closes on outside press at " + width);
+      }
+      await resize(1366,430,false);
+      await page("Emulation.setTouchEmulationEnabled",{enabled:false});
+      await open("/qa/my-files-learning?folders=all",trigger);
+      await evaluate("document.querySelector('.workspace-folder-area').style.paddingTop = '145px'");
+      await click(trigger);
+      await fits("New menu fits near the bottom");
+      assert(await evaluate(dom(panel) + ".getBoundingClientRect().bottom <= " + dom(trigger) + ".getBoundingClientRect().top + 1"), "Menu opens upward");
+      await page("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape"});
+      await page("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape"});
+      await wait("!" + dom(panel) + " && document.activeElement === " + dom(trigger), "Escape closes and restores focus");
+      console.log("New menu fits five desktop and mobile viewports, opens upward near the bottom, closes outside and restores keyboard focus.");
+      return;
+    }
+
     if (process.argv.includes("--connections-hub-only")) {
       await resize(1366, 850);
       await open("/qa/chat-learning?seen", ".nav-learning");
