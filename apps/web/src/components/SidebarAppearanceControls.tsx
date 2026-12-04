@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, ChevronRight, Globe2, Sparkles } from "lucide-react";
-import { useLanguage, useTheme } from "../lib/i18n";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Check, ChevronRight, Globe2, Sparkles, X } from "lucide-react";
+import { useLanguage } from "../lib/i18n";
 import { THEME_OPTIONS, type Theme } from "../lib/theme";
+import ThemePicker from "./ThemePicker";
 
 type AppearancePanel = "language" | "theme" | null;
 
@@ -17,18 +19,42 @@ type Props = {
 
 export default function SidebarAppearanceControls({ collapsed, language, selectedTheme, onLanguageChange, onThemeChange, canUsePremium = false, onLockedTheme }: Props) {
   const { t } = useLanguage();
-  const { preview, clearPreview } = useTheme();
   const [open, setOpen] = useState<AppearancePanel>(null);
   const root = useRef<HTMLDivElement>(null);
+  const themeButton = useRef<HTMLButtonElement>(null);
+  const languageButton = useRef<HTMLButtonElement>(null);
+  const themePanelId = useId();
+  const themePanel = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const shell = root.current?.closest(".app-shell");
   const selected = THEME_OPTIONS.find(option => option.id === selectedTheme) ?? THEME_OPTIONS[0];
+
+  useLayoutEffect(() => {
+    if (open !== "theme") return;
+    const sidebar = root.current?.closest(".sidebar");
+    if (!sidebar) return;
+    const position = () => themePanel.current?.style.setProperty("--theme-rail-edge", sidebar.getBoundingClientRect().right + "px");
+    position();
+    closeButton.current?.focus({ preventScroll: true });
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(position) : null;
+    observer?.observe(sidebar);
+    window.addEventListener("resize", position);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", position);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const pointerDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(null);
+      if (event.target instanceof Node && !root.current?.contains(event.target) && !themePanel.current?.contains(event.target)) setOpen(null);
     };
     const keydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(null);
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.stopPropagation();
+      setOpen(null);
+      (open === "theme" ? themeButton : languageButton).current?.focus({ preventScroll: true });
     };
     document.addEventListener("pointerdown", pointerDown);
     document.addEventListener("keydown", keydown);
@@ -38,36 +64,23 @@ export default function SidebarAppearanceControls({ collapsed, language, selecte
     };
   }, [open]);
 
-  useEffect(() => () => clearPreview(), [clearPreview]);
-
   const toggle = (panel: Exclude<AppearancePanel, null>) => setOpen(current => current === panel ? null : panel);
   const chooseLanguage = (next: "vi" | "en") => {
     onLanguageChange(next);
     setOpen(null);
+    languageButton.current?.focus({ preventScroll: true });
+  };
+  const closeTheme = () => {
+    setOpen(null);
+    themeButton.current?.focus({ preventScroll: true });
   };
   const chooseTheme = (next: Theme) => {
-    const option = THEME_OPTIONS.find(item => item.id === next);
-    if (option?.access === "plus" && !canUsePremium) {
-      clearPreview();
-      onLockedTheme?.();
-      return;
-    }
     onThemeChange(next);
-    clearPreview();
-    setOpen(null);
-  };
-  const clearPreviewIfLeavingAppearance = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const related = event.relatedTarget;
-    const staysInside = typeof Node !== "undefined" && related instanceof Node && !!root.current?.contains(related);
-    if (!staysInside) clearPreview();
-  };
-  const clearPreviewIfFocusLeavesAppearance = (related: EventTarget | null) => {
-    const staysInside = typeof Node !== "undefined" && related instanceof Node && !!root.current?.contains(related);
-    if (!staysInside) clearPreview();
+    closeTheme();
   };
 
-  return <div ref={root} className={`sidebar-appearance ${collapsed ? "appearance-collapsed" : ""}`} onPointerLeave={clearPreviewIfLeavingAppearance}>
-    <button className="sidebar-control-button" aria-label={t("language")} aria-expanded={open === "language"} title={t("language")} onClick={() => toggle("language")}>
+  return <div ref={root} className={`sidebar-appearance ${collapsed ? "appearance-collapsed" : ""}`}>
+    <button ref={languageButton} className="sidebar-control-button" aria-label={t("language")} aria-expanded={open === "language"} title={t("language")} onClick={() => toggle("language")}>
       <Globe2 size={17}/><span className="sidebar-control-value">{language === "vi" ? "VI" : "EN"}</span><ChevronRight className="sidebar-control-chevron" size={15}/>
     </button>
     {open === "language" && <div className="sidebar-appearance-popover language-popover" role="dialog" aria-label={t("language")}>
@@ -76,19 +89,17 @@ export default function SidebarAppearanceControls({ collapsed, language, selecte
       <button className={language === "en" ? "selected" : ""} aria-pressed={language === "en"} onClick={() => chooseLanguage("en")}><span>English</span>{language === "en" && <Check size={15}/>}</button>
     </div>}
 
-    <button className="sidebar-control-button" aria-label={t("theme")} aria-expanded={open === "theme"} title={t("theme")} onClick={() => toggle("theme")}>
+    <button ref={themeButton} className="sidebar-control-button" aria-controls={open === "theme" ? themePanelId : undefined} aria-label={t("theme")} aria-expanded={open === "theme"} title={t("theme")} onClick={() => toggle("theme")}>
       <Sparkles size={17}/><span className="sidebar-control-value">{t(selected.labelKey)}</span><ChevronRight className="sidebar-control-chevron" size={15}/>
     </button>
-    {open === "theme" && <div className="sidebar-appearance-popover theme-popover" role="dialog" aria-label={t("theme")}>
-      <strong>{t("theme")}</strong>
-      <div className="sidebar-theme-list">
-        {THEME_OPTIONS.map(option => {
-          const locked = option.access === "plus" && !canUsePremium;
-          return <button key={option.id} className={`${selectedTheme === option.id ? "selected" : ""} ${locked ? "locked" : ""}`} aria-pressed={selectedTheme === option.id} aria-disabled={locked} title={locked ? t("themeLockedHint") : undefined} onPointerEnter={() => preview(option.id)} onPointerDown={() => preview(option.id)} onFocus={() => preview(option.id)} onBlur={event => clearPreviewIfFocusLeavesAppearance(event.relatedTarget)} onClick={() => chooseTheme(option.id)}>
-            <span className="sidebar-theme-dot" style={{ background: `linear-gradient(135deg, ${option.gradient[0]}, ${option.gradient[1]})` }}><span/></span><span className="sidebar-theme-label">{t(option.labelKey)}</span>{option.access === "plus" && <span className="sidebar-theme-premium"><Sparkles size={11}/>{t("themePremium")}</span>}{selectedTheme === option.id && <Check size={15}/>}
-          </button>;
-        })}
+    {open === "theme" && createPortal(<div ref={themePanel} id={themePanelId} className="sidebar-appearance-popover theme-popover" role="dialog" aria-label={t("theme")}>
+      <header className="theme-popover-heading">
+        <h2><Sparkles size={17} aria-hidden="true"/>{t("theme")}</h2>
+        <button ref={closeButton} type="button" className="icon-button" aria-label={t("close")} onClick={closeTheme}><X size={17}/></button>
+      </header>
+      <div className="theme-popover-scroll">
+        <ThemePicker theme={selectedTheme} onChange={chooseTheme} canUsePremium={canUsePremium} onLocked={onLockedTheme}/>
       </div>
-    </div>}
+    </div>, shell ?? document.body)}
   </div>;
 }

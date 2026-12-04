@@ -1,26 +1,19 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, ChevronDown, MousePointer2, Palette } from "lucide-react";
-import { THEME_OPTIONS, isTheme, type Theme } from "../lib/theme";
+import { NEUTRAL_THEME_IDS, THEME_OPTIONS, isNeutralTheme, isTheme, themeBrowserColor, themeGradient, type Theme } from "../lib/theme";
 import { useLanguage } from "../lib/i18n";
 
-export type LandingThemeId = "pure" | "black" | Theme;
-const neutral = {
-  pure: { label:"Trắng tinh", background:"#FFFFFF", ink:"#111111" },
-  black: { label:"Đen thuần", background:"#0D0D0D", ink:"#F5F5F5" },
-} as const;
+export type LandingThemeId = Theme;
+
 function palette(id: LandingThemeId) {
-  if (id === "pure" || id === "black") {
-    const value = neutral[id];
-    return { background:value.background, hue:value.ink, hueB:value.ink };
-  }
-  const value = THEME_OPTIONS.find(option => option.id === id);
-  return { background:value?.browserColor ?? "#FFFFFF", hue:value?.gradient[0] ?? "#111111", hueB:value?.gradient[1] ?? "#111111" };
+  const [hue, hueB] = themeGradient(id);
+  return { background:themeBrowserColor(id), hue, hueB };
 }
 export function landingThemeStyle(id: LandingThemeId): CSSProperties {
   const { background, hue, hueB } = palette(id);
   return { "--intro-bg":background, "--intro-hue":hue, "--intro-hue-b":hueB } as CSSProperties;
 }
-export const isLandingDark = (id: LandingThemeId) => id === "black" || THEME_OPTIONS.some(option => option.id === id && option.tone === "dark");
+export const isLandingDark = (id: LandingThemeId) => THEME_OPTIONS.some(option => option.id === id && option.tone === "dark");
 
 export default function LandingTheme({ selected, onSelect, onPreview, themes }: {
   selected: LandingThemeId; onSelect: (theme: LandingThemeId) => void; onPreview: (theme: LandingThemeId | null) => void; themes?: string[];
@@ -35,8 +28,8 @@ export default function LandingTheme({ selected, onSelect, onPreview, themes }: 
   const [all, setAll] = useState(false);
   const [above, setAbove] = useState(false);
   const { t } = useLanguage();
-  const configured = [...new Set(themes?.filter(isTheme) ?? [])];
-  const colors = configured.length ? configured : THEME_OPTIONS.map(option => option.id);
+  const configured = [...new Set(themes?.filter(isTheme).filter(id => !isNeutralTheme(id)) ?? [])];
+  const colors = configured.length ? configured : THEME_OPTIONS.map(option => option.id).filter(id => !isNeutralTheme(id));
   const cancelClear = () => {
     if (clearFrame.current) cancelAnimationFrame(clearFrame.current);
     clearFrame.current = 0;
@@ -92,8 +85,7 @@ export default function LandingTheme({ selected, onSelect, onPreview, themes }: 
 
   function tile(optionId: LandingThemeId, index: number) {
     const option = THEME_OPTIONS.find(candidate => candidate.id === optionId);
-    const isNeutral = optionId === "pure" || optionId === "black";
-    const label = option ? t(option.labelKey) : isNeutral ? neutral[optionId].label : optionId;
+    const label = option ? t(option.labelKey) : optionId;
     const { background, hue } = palette(optionId);
     return <button key={optionId} type="button" aria-pressed={selected === optionId} data-theme-option={optionId} className="intro-theme-tile"
       style={{ "--intro-tile-index":Math.min(index, 6) } as CSSProperties}
@@ -121,7 +113,7 @@ export default function LandingTheme({ selected, onSelect, onPreview, themes }: 
     {hint && <span className="intro-theme-cursor" aria-hidden="true"><MousePointer2 size={22} fill="currentColor"/></span>}
     <div className="intro-theme-picker" id={id} ref={picker} data-open={open} data-above={above} inert={!open}>
       <div className="intro-theme-grid intro-theme-grid-neutral" role="group" aria-label="Theme trắng và đen">
-        {tile("pure", 0)}{tile("black", 1)}
+        {NEUTRAL_THEME_IDS.map(tile)}
       </div>
       <button type="button" className="intro-theme-more" aria-expanded={all} onClick={() => { setAll(!all); clear(); }}>
         {all ? "Thu gọn màu" : "Thêm màu"}<ChevronDown size={14}/>

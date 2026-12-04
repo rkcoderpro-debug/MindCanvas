@@ -1,4 +1,7 @@
+export const NEUTRAL_THEME_IDS = ["pure", "black"] as const;
+
 export const THEME_OPTIONS = [
+  { id: "pure", tone: "light", access: "free", labelKey: "themePure", descriptionKey: "themePureHint", browserColor: "#ffffff", gradient: ["#111111", "#111111"] },
   { id: "light", tone: "light", access: "free", labelKey: "themeLight", descriptionKey: "themeLightHint", browserColor: "#f8f4ff", gradient: ["#7c3aed", "#f43f5e"] },
   { id: "ocean", tone: "light", access: "free", labelKey: "themeOcean", descriptionKey: "themeOceanHint", browserColor: "#eff9ff", gradient: ["#0369a1", "#06b6d4"] },
   { id: "mint", tone: "light", access: "free", labelKey: "themeMint", descriptionKey: "themeMintHint", browserColor: "#effcf8", gradient: ["#0f766e", "#22c55e"] },
@@ -13,6 +16,7 @@ export const THEME_OPTIONS = [
   { id: "apricotLilac", tone: "light", access: "plus", labelKey: "themeApricotLilac", descriptionKey: "themeApricotLilacHint", browserColor: "#fff7ed", gradient: ["#b13e0b", "#a78bfa"] },
   { id: "jadeSand", tone: "light", access: "plus", labelKey: "themeJadeSand", descriptionKey: "themeJadeSandHint", browserColor: "#f7fee7", gradient: ["#0d9488", "#eab308"] },
   { id: "crimsonOcean", tone: "light", access: "plus", labelKey: "themeCrimsonOcean", descriptionKey: "themeCrimsonOceanHint", browserColor: "#eff6ff", gradient: ["#b91c1c", "#2563eb"] },
+  { id: "black", tone: "dark", access: "free", labelKey: "themeBlack", descriptionKey: "themeBlackHint", browserColor: "#0d0d0d", gradient: ["#f5f5f5", "#f5f5f5"] },
   { id: "dark", tone: "dark", access: "free", labelKey: "themeDark", descriptionKey: "themeDarkHint", browserColor: "#15101f", gradient: ["#d29bff", "#ff6f9c"] },
   { id: "cobalt", tone: "dark", access: "free", labelKey: "themeCobalt", descriptionKey: "themeCobaltHint", browserColor: "#080f2a", gradient: ["#7bb6ff", "#22d3ee"] },
   { id: "cyber", tone: "dark", access: "free", labelKey: "themeCyber", descriptionKey: "themeCyberHint", browserColor: "#061d24", gradient: ["#22d3ee", "#a3e635"] },
@@ -34,8 +38,11 @@ export type ThemeAccess = (typeof THEME_OPTIONS)[number]["access"];
 export type ThemeGradient = readonly [string, string];
 
 export const DEFAULT_THEME: Theme = "light";
+const defaultOption = THEME_OPTIONS.find(option => option.id === DEFAULT_THEME)!;
 
 export const THEME_CANVAS_PALETTES: Record<Theme, { ink: string; fill: string; highlighter: string }> = {
+  pure: { ink: "#111111", fill: "#eeeeee", highlighter: "#d9d9d9" },
+  black: { ink: "#f5f5f5", fill: "#292929", highlighter: "#b7b7b7" },
   light: { ink: "#7c3aed", fill: "#f1e7ff", highlighter: "#fbbe24" },
   ocean: { ink: "#0369a1", fill: "#dbeafe", highlighter: "#fde047" },
   mint: { ink: "#0f766e", fill: "#ccfbf1", highlighter: "#fde047" },
@@ -72,12 +79,16 @@ export function isTheme(value: unknown): value is Theme {
   return typeof value === "string" && THEME_IDS.has(value);
 }
 
+export function isNeutralTheme(theme: Theme): theme is (typeof NEUTRAL_THEME_IDS)[number] {
+  return NEUTRAL_THEME_IDS.some(id => id === theme);
+}
+
 export function themeBrowserColor(theme: Theme): string {
-  return THEME_OPTIONS.find(option => option.id === theme)?.browserColor ?? THEME_OPTIONS[0].browserColor;
+  return THEME_OPTIONS.find(option => option.id === theme)?.browserColor ?? defaultOption.browserColor;
 }
 
 export function themeGradient(theme: Theme): ThemeGradient {
-  return THEME_OPTIONS.find(option => option.id === theme)?.gradient ?? THEME_OPTIONS[0].gradient;
+  return THEME_OPTIONS.find(option => option.id === theme)?.gradient ?? defaultOption.gradient;
 }
 
 export function themeAccess(theme: Theme): ThemeAccess {

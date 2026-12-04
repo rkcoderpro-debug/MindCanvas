@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { canUseTheme, DEFAULT_THEME, isTheme, THEME_CANVAS_PALETTES, THEME_OPTIONS, themeAccess, themeBrowserColor, themeGradient } from "./theme";
+import { canUseTheme, DEFAULT_THEME, isNeutralTheme, isTheme, THEME_CANVAS_PALETTES, THEME_OPTIONS, themeAccess, themeBrowserColor, themeGradient } from "./theme";
 
 describe("theme configuration", () => {
   it("exposes free and Plus themes with complete canvas palettes", () => {
-    expect(THEME_OPTIONS.map(option => option.id)).toEqual(["light", "ocean", "mint", "sunset", "berry", "sakura", "lavender", "auroraDream", "sandstone", "peachLagoon", "roseSky", "apricotLilac", "jadeSand", "crimsonOcean", "dark", "cobalt", "cyber", "forest", "slate", "solarFlare", "plumNoir", "arcticBlue", "emeraldNight", "indigoRose", "oceanEmber", "violetMint", "midnightGold", "crimsonMidnight"]);
+    expect(THEME_OPTIONS.map(option => option.id)).toEqual(["pure", "light", "ocean", "mint", "sunset", "berry", "sakura", "lavender", "auroraDream", "sandstone", "peachLagoon", "roseSky", "apricotLilac", "jadeSand", "crimsonOcean", "black", "dark", "cobalt", "cyber", "forest", "slate", "solarFlare", "plumNoir", "arcticBlue", "emeraldNight", "indigoRose", "oceanEmber", "violetMint", "midnightGold", "crimsonMidnight"]);
     expect(new Set(THEME_OPTIONS.map(option => option.id)).size).toBe(THEME_OPTIONS.length);
-    expect(THEME_OPTIONS.filter(option => option.tone === "light")).toHaveLength(14);
-    expect(THEME_OPTIONS.filter(option => option.tone === "dark")).toHaveLength(14);
-    expect(THEME_OPTIONS.filter(option => option.access === "free")).toHaveLength(10);
+    expect(THEME_OPTIONS.filter(option => option.tone === "light")).toHaveLength(15);
+    expect(THEME_OPTIONS.filter(option => option.tone === "dark")).toHaveLength(15);
+    expect(THEME_OPTIONS.filter(option => option.access === "free")).toHaveLength(12);
     expect(THEME_OPTIONS.filter(option => option.access === "plus")).toHaveLength(18);
     for (const option of THEME_OPTIONS) {
       expect(THEME_CANVAS_PALETTES[option.id].ink).toMatch(/^#[\da-f]{6}$/i);
@@ -17,7 +17,8 @@ describe("theme configuration", () => {
       expect(themeGradient(option.id)).toHaveLength(2);
       expect(themeGradient(option.id)[0]).toMatch(/^#[\da-f]{6}$/i);
       expect(themeGradient(option.id)[1]).toMatch(/^#[\da-f]{6}$/i);
-      expect(themeGradient(option.id)[0]).not.toBe(themeGradient(option.id)[1]);
+      if (isNeutralTheme(option.id)) expect(themeGradient(option.id)[0]).toBe(themeGradient(option.id)[1]);
+      else expect(themeGradient(option.id)[0]).not.toBe(themeGradient(option.id)[1]);
     }
   });
 
@@ -39,5 +40,9 @@ describe("theme configuration", () => {
     expect(canUseTheme("sakura", "free")).toBe(false);
     expect(canUseTheme("sakura", "plus")).toBe(true);
     expect(canUseTheme("light", "free")).toBe(true);
+    expect(canUseTheme("pure", "free")).toBe(true);
+    expect(canUseTheme("black", "free")).toBe(true);
+    expect(themeBrowserColor("pure")).toBe("#ffffff");
+    expect(themeBrowserColor("black")).toBe("#0d0d0d");
   });
 });

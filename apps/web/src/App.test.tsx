@@ -483,7 +483,9 @@ describe("Workspace UI", () => {
     const settings = [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Cài đặt")) as HTMLButtonElement;
     await act(async () => settings.click());
     const options = [...host.querySelectorAll<HTMLButtonElement>(".theme-option")];
-    expect(options).toHaveLength(28);
+    expect(options).toHaveLength(30);
+    expect(host.querySelector('[data-theme-group="light"] .theme-option')?.getAttribute("data-theme-option")).toBe("pure");
+    expect(host.querySelector('[data-theme-group="dark"] .theme-option')?.getAttribute("data-theme-option")).toBe("black");
     expect(host.textContent).toContain("Theme sáng");
     expect(host.textContent).toContain("Theme tối");
     const cobalt = options.find(button => button.textContent?.includes("Đêm Cobalt"))!;
@@ -520,14 +522,19 @@ describe("Workspace UI", () => {
   it("keeps sidebar theme preview alive while crossing adjacent choices", async () => {
     await act(async () => root.render(<App/>));
     await act(async () => (host.querySelector('button[aria-label="Giao diện"]') as HTMLButtonElement).click());
-    const cobalt = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-theme-list button")].find(button => button.textContent?.includes("Đêm Cobalt"))!;
-    const roseSky = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-theme-list button")].find(button => button.textContent?.includes("Rose Sky"))!;
+    const cobalt = [...host.querySelectorAll<HTMLButtonElement>(".theme-popover .theme-option")].find(button => button.textContent?.includes("Đêm Cobalt"))!;
+    const roseSky = [...host.querySelectorAll<HTMLButtonElement>(".theme-popover .theme-option")].find(button => button.textContent?.includes("Rose Sky"))!;
     await act(async () => cobalt.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
     expect(document.documentElement.dataset.theme).toBe("cobalt");
     await act(async () => { roseSky.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })); cobalt.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: roseSky })); });
     expect(document.documentElement.dataset.theme).toBe("roseSky");
     await act(async () => roseSky.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })));
     expect(document.documentElement.dataset.theme).toBe("light");
+    const black = host.querySelector<HTMLButtonElement>('.theme-popover [data-theme-option="black"]')!;
+    await act(async () => black.click());
+    expect(host.querySelector(".theme-popover")).toBeNull();
+    expect(document.documentElement.dataset.theme).toBe("black");
+    expect(localStorage.getItem("mindcanvas:theme")).toBe("black");
   });
   it("opens the Learning Hub without injecting demo decks or cards", async () => {
     await import("./components/LearningHubPage");

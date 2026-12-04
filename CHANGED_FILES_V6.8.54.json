@@ -1,0 +1,87 @@
+{
+  "version": "6.8.54",
+  "baseVersion": "6.8.53",
+  "extractionRoot": "MindCanvas_V6.8.54_changed_files",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.54.md",
+      "bytes": 892,
+      "sha256": "52a4ad36eab5de624d37f423fbb98c7a51feebcead6665d7fb1ab8cd0d92b2ff"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "d15f39258dd143ae14db2dec8b010613190541d4caa1555be8a5f639eb9d38a7"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "114ea5124dd45aea4b5388918a8b57ae43826ff7300456f83602d94978c436bd"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 195681,
+      "sha256": "ad0056db9dae876927602e9366957d7868b7b012fa80070dd888fa14d0027d32"
+    },
+    {
+      "path": "apps/web/src/App.test.tsx",
+      "bytes": 66517,
+      "sha256": "7c22f3a27436761e754000514c9e6fcad882762b8950b735bf89fd5e68bab7a6"
+    },
+    {
+      "path": "apps/web/src/components/LandingExperienceEditor.tsx",
+      "bytes": 19024,
+      "sha256": "04711b0e47ef061ff3ebdb16e78fc01abd4295a66a375368314c17bbfc4a1cef"
+    },
+    {
+      "path": "apps/web/src/components/LandingTheme.tsx",
+      "bytes": 6497,
+      "sha256": "9feb8bb3bd8a64b889fcee3fd90e4c80e6b34040e4a578c8cb95a2f11dc27648"
+    },
+    {
+      "path": "apps/web/src/components/SettingsDialog.tsx",
+      "bytes": 14138,
+      "sha256": "84195e12e8bf3fcce1e87966efc23cf37f9b842dcfaefbc3664aeba722f526c0"
+    },
+    {
+      "path": "apps/web/src/components/SidebarAppearanceControls.tsx",
+      "bytes": 5506,
+      "sha256": "3d4356e92c4723c9f9be5b68e76fc70b22212023a1300e45a45414120f1d30e0"
+    },
+    {
+      "path": "apps/web/src/components/ThemePicker.tsx",
+      "bytes": 4170,
+      "sha256": "5cbb0469d00faba0412cb044225e65e99be477d9abe6819dc8ef6ba4d4b3e03f"
+    },
+    {
+      "path": "apps/web/src/lib/i18n.tsx",
+      "bytes": 130486,
+      "sha256": "dc5d8e6c58b8c948b315a6249c82b3773d07a9b170426a39d112320531412b17"
+    },
+    {
+      "path": "apps/web/src/lib/theme.ts",
+      "bytes": 9066,
+      "sha256": "609d46a910ddf99622fb381bed7c66ffe6f5909c2368880a0181d23c35407a75"
+    },
+    {
+      "path": "apps/web/src/lib/theme.test.ts",
+      "bytes": 3227,
+      "sha256": "51c87ba280e6d7e65880e6b0a5bb02962de4fe2cc48402078a0754dd57cf908d"
+    },
+    {
+      "path": "apps/web/src/styles.css",
+      "bytes": 527863,
+      "sha256": "f1b9b08c157bf95c9040416afee2a92191c832e4d2398c33c3a76668a5402b00"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "ef49877eec57d7415e49587d5a76524ce002b2f27fbd4ce9b3704fc97a0c7fe7"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "640eba8c17d80469e9a25cf17231d17fc36ed88abf4b9949210c20479588d96e"
+    }
+  ]
+}

@@ -8,7 +8,7 @@ import { validateHtmlDocument } from "../lib/htmlDocument";
 import { validateLabHtml } from "../lib/lab";
 import { parseLandingCards, parseLandingExam } from "../lib/landingDemoContent";
 import { parseMusicLink } from "../lib/musicStorage";
-import { THEME_OPTIONS } from "../lib/theme";
+import { THEME_OPTIONS, isNeutralTheme } from "../lib/theme";
 import { LANDING_PAGE_HREF } from "../lib/landingRoute";
 import { useLanguage } from "../lib/i18n";
 import Dialog from "./Dialog";
@@ -163,7 +163,7 @@ export default function LandingExperienceEditor({ legacy }: { legacy: ReactNode 
             },slot)}</div>)}
           {section === "hero" && <details><summary>Theme từ Workspace</summary>
             <p>Trắng tinh và Đen thuần luôn được ghim đầu bảng. Chọn thứ tự các màu trong mục Thêm màu. Nếu bỏ chọn hết, mục này hiển thị tất cả theme Workspace.</p>
-            <div className="intro-admin-themes">{THEME_OPTIONS.map(option => <label key={option.id}>
+            <div className="intro-admin-themes">{THEME_OPTIONS.filter(option => !isNeutralTheme(option.id)).map(option => <label key={option.id}>
               <input type="checkbox" checked={content.themes.includes(option.id)} onChange={event => change(value => ({
                 ...value, themes:event.target.checked ? [...value.themes,option.id] : value.themes.filter(id => id !== option.id),
               }))}/>{t(option.labelKey)}

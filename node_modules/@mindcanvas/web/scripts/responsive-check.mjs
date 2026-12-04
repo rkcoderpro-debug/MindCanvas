@@ -830,6 +830,57 @@ async function runChromium() {
 
 
 
+    if (process.argv.includes("--workspace-themes-only")) {
+      const trigger = '.sidebar-appearance button[aria-label="Giao diện"]';
+      const panel = ".theme-popover";
+      const paletteMatches = (id, background, ink, scheme) => evaluate(`(() => {
+        const root = document.documentElement;
+        const css = getComputedStyle(root);
+        return root.dataset.theme === "${id}" &&
+          css.getPropertyValue("--app-bg").trim() === "${background}" &&
+          css.getPropertyValue("--text").trim() === "${ink}" && css.colorScheme === "${scheme}";
+      })()`);
+      for (const [width,height,touch] of [[1366,850,false],[1024,650,false],[740,390,true],[390,844,true],[320,568,true]]) {
+        await resize(width,height,touch);
+        await page("Emulation.setTouchEmulationEnabled",{enabled:touch,maxTouchPoints:1});
+        await open("/qa/navigation?learn=overview", width <= 480 ? ".mobile-compact-nav" : trigger);
+        if (width <= 480) await click(".mobile-compact-nav > button:last-child", touch);
+        if (width === 1366) await evaluate("document.querySelector('.app-shell').classList.add('web-background-active')");
+        await click(trigger,touch);
+        await wait(dom(panel) + "?.getClientRects().length", "Appearance opens at " + width);
+        const bounds = await evaluate(`(() => {
+          const panel = ${dom(panel)};
+          const rect = panel.getBoundingClientRect();
+          const light = panel.querySelector('[data-theme-group="light"]').getBoundingClientRect();
+          const dark = panel.querySelector('[data-theme-group="dark"]').getBoundingClientRect();
+          const tiles = panel.querySelector('.theme-collections');
+          const dock = document.querySelector('.mobile-compact-nav')?.getBoundingClientRect();
+          const bottom = dock?.height ? dock.top : innerHeight;
+          return { fits: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= bottom,
+            scrolls: tiles.scrollHeight > tiles.clientHeight, sideBySide: dark.left >= light.right,
+            switchVisible: panel.querySelector('.theme-collection-switch').getClientRects().length > 0 };
+        })()`);
+        assert(bounds.fits && bounds.scrolls, JSON.stringify({width,bounds}));
+        assert(width < 1024 || bounds.sideBySide, "Desktop panels are side by side at " + width);
+        assert(width > 480 || bounds.switchVisible, "Phone can switch between collections");
+        if (bounds.switchVisible) await click(panel + " .theme-collection-switch button:last-child",touch);
+        await click(panel + ' [data-theme-option="black"]',touch);
+        await wait("!" + dom(panel), "Choosing Black closes the picker");
+        assert(await paletteMatches("black","#0d0d0d","#f5f5f5","dark"));
+        assert.equal(await evaluate("localStorage.getItem('mindcanvas:theme')"),"black");
+        await click(trigger,touch);
+        if (bounds.switchVisible) await click(panel + " .theme-collection-switch button:first-child",touch);
+        await click(panel + ' [data-theme-option="pure"]',touch);
+        await wait("!" + dom(panel), "Choosing White closes the picker");
+        assert(await paletteMatches("pure","#ffffff","#111111","light"));
+        await checkWidth("Appearance at " + width);
+      }
+      await open("/qa/navigation?learn=overview", ".mobile-compact-nav");
+      assert(await paletteMatches("pure","#ffffff","#111111","light"), "White survives reload");
+      console.log("Theme collections fit five desktop and phone viewports; both neutral themes apply and persist.");
+      return;
+    }
+
     if (process.argv.includes("--files-new-menu-only")) {
       const trigger = ".files-new-menu > summary";
       const panel = ".files-new-menu[open] > .files-new-menu-panel[data-positioned]";
