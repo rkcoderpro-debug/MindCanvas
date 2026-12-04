@@ -13,7 +13,7 @@ import { ActivityViewport, BackButton, PageNavigation, useActivityFocus, useList
 import QuizRunner, { QuizResult } from "./QuizRunner";
 import QuizCreateDialog from "./QuizCreateDialog";
 import QuizModePanel, { quizModeLabel } from "./QuizModePanel";
-import { emitGuideAction } from "../lib/featureGuides";
+import { emitGuideAction, requestFeatureGuide } from "../lib/featureGuides";
 
 export default function QuizPage({ owner, store, accountPlan, onQuizCompleted, workspaceQuizId }: { workspaceQuizId?: string; owner: string | null; store: QuizStore; accountPlan?: AccountPlan; onQuizCompleted?: (quizId: string) => Promise<void> }) {
   const { t, language } = useLanguage();
@@ -122,7 +122,7 @@ export default function QuizPage({ owner, store, accountPlan, onQuizCompleted, w
   return <section className="quiz-page">
     {!workspaceQuizId && <><header className="quiz-heading">
       <div><h2>{t("quiz")}</h2><p>{t("quizHint")}</p></div>
-      <button data-guide-target="quiz-create" className="primary-button" onClick={() => setDialog(true)}><FileUp size={17}/>{t("createQuiz")}</button>
+      <button data-guide-target="quiz-create" className="primary-button" onClick={() => { setDialog(true); requestFeatureGuide("create-quiz"); }}><FileUp size={17}/>{t("createQuiz")}</button>
     </header>
     <StudyFolderControls store={studyFolders} items={folderItems} area="quiz" owner={owner} plan={accountPlan}/></>}
     <section className="quiz-library" aria-labelledby="quiz-library-heading">

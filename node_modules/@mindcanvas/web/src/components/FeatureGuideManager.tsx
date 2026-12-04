@@ -2,7 +2,8 @@ import type { HubTab } from "../lib/learningNavigation";
 import { useEffect, useRef, useState } from "react";
 import FeatureGuideOverlay from "./FeatureGuideOverlay";
 import FeatureGuideCelebration from "./FeatureGuideCelebration";
-import { beginGuideSession, endGuideSession, finishGuide, GUIDE_ACTION_EVENT, GUIDE_REQUEST_EVENT, guideForId, guideForTrigger, guideTarget, markGuideStarted, readGuideProgress } from "../lib/featureGuides";
+import { beginGuideSession, endGuideSession, finishGuide, FEATURE_GUIDE_ENTRIES, GUIDE_ACTION_EVENT, GUIDE_REQUEST_EVENT, guideForId, guideTarget, markGuideStarted, readGuideProgress, type FeatureGuideEntryId } from "../lib/featureGuides";
+import { claimFeatureGuide, saveFeatureGuide, syncFeatureGuides } from "../lib/featureGuideCloud";
 
 type Props = {
   ownerId: string | null;
@@ -19,6 +20,17 @@ type Props = {
 };
 
 type ViewerContext = { documentId: string; viewerSessionId: string; kind: string };
+type Entry = { id: FeatureGuideEntryId; viewer: ViewerContext | null; boardId?: string; url: string; requestedAt: number };
+
+const currentUrl = () => {
+  const url = new URL(location.href);
+  // The Canvas link hook adds or removes this query parameter after navigation.
+  url.searchParams.delete("canvas");
+  return url.pathname + url.search;
+};
+const creationTabs: Partial<Record<FeatureGuideEntryId, string>> = {
+  "create-quiz": "quiz", "create-flashcards": "flashcards", "create-takenote": "exams", "lab-simulation": "lab",
+};
 
 function isViewerMounted(context: ViewerContext) {
   return Array.from(document.querySelectorAll<HTMLElement>(".document-viewer")).some(viewer =>
@@ -32,19 +44,29 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
   const [activeGuideId, setActiveGuideId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeManual, setActiveManual] = useState(false);
-  const [requestedGuideId, setRequestedGuideId] = useState<string | null>(null);
-  const [requestedViewerContext, setRequestedViewerContext] = useState<ViewerContext | null>(null);
+  const [entry, setEntry] = useState<Entry | null>(null);
+  const [automatic, setAutomatic] = useState<{ id: FeatureGuideEntryId; boardId?: string; step: number } | null>(null);
   const [activeViewerContext, setActiveViewerContext] = useState<ViewerContext | null>(null);
   const [celebrationGuideId, setCelebrationGuideId] = useState<string | null>(null);
   const [practiceResourceId, setPracticeResourceId] = useState<string | null>(null);
   const manualConsumed = useRef<string | null>(null);
   const canStart = !blocked && !paused;
+  const starting = useRef<Promise<void> | null>(null);
   useEffect(() => () => { if (activeSessionId) endGuideSession(activeSessionId); }, [activeSessionId]);
+  useEffect(() => { if (!autoplay) setEntry(null); }, [autoplay]);
+
+  useEffect(() => {
+    if (!ownerId) return;
+    const sync = () => void syncFeatureGuides(ownerId).catch(() => {});
+    sync();
+    window.addEventListener("online", sync);
+    return () => window.removeEventListener("online", sync);
+  }, [ownerId]);
 
   useEffect(() => {
     const handleGuideAction = (event: Event) => {
       const detail = (event as CustomEvent<{ name?: string; payload?: unknown; guideSessionId?: string | null }>).detail;
-      if (detail?.name !== "canvas:practice-created" || activeGuideId !== "canvas-controls") return;
+      if (detail?.name !== "canvas:practice-created" || activeGuideId !== "canvas-controls" || automatic) return;
       if (activeSessionId && detail.guideSessionId !== activeSessionId) return;
       const payload = detail.payload;
       if (!payload || typeof payload !== "object") return;
@@ -53,43 +75,28 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
     };
     window.addEventListener(GUIDE_ACTION_EVENT, handleGuideAction);
     return () => window.removeEventListener(GUIDE_ACTION_EVENT, handleGuideAction);
-  }, [activeGuideId, activeSessionId]);
+  }, [activeGuideId, activeSessionId, automatic]);
 
   useEffect(() => {
     const request = (event: Event) => {
-      const detail = (event as CustomEvent<Partial<ViewerContext> & { guideId?: string }>).detail;
-      const id = guideForId(detail?.guideId)?.id;
-      if (!id || activeGuideId || activeManual) return;
-      if (id === "pdf-annotation" && detail?.guideId !== "document-tools") {
+      const detail = (event as CustomEvent<Partial<ViewerContext> & { guideId?: string; boardId?: string }>).detail;
+      const id = detail?.guideId as FeatureGuideEntryId | undefined;
+      if (!id || !Object.hasOwn(FEATURE_GUIDE_ENTRIES, id) || !ownerId || !autoplay || activeManual) return;
+      if (id === "canvas-controls" && !detail.boardId) return;
+      let viewer: ViewerContext | null = null;
+      if (id === "pdf-annotation") {
         if (detail?.kind !== "pdf" || !detail.documentId || !detail.viewerSessionId) return;
-        const context = { documentId: detail.documentId, viewerSessionId: detail.viewerSessionId, kind: detail.kind };
-        if (!isViewerMounted(context)) return;
-        setRequestedViewerContext(context);
-      } else {
-        setRequestedViewerContext(null);
+        viewer = { documentId: detail.documentId, viewerSessionId: detail.viewerSessionId, kind: detail.kind };
+        if (!isViewerMounted(viewer)) return;
       }
-      setRequestedGuideId(id);
+      const url = currentUrl();
+      const next = { id, viewer, boardId: detail.boardId, url, requestedAt: Date.now() };
+      setEntry(previous => previous?.id === id && previous.url === url && previous.boardId === next.boardId &&
+        previous.viewer?.viewerSessionId === viewer?.viewerSessionId ? previous : next);
     };
     window.addEventListener(GUIDE_REQUEST_EVENT, request);
     return () => window.removeEventListener(GUIDE_REQUEST_EVENT, request);
-  }, [activeGuideId, activeManual]);
-
-  useEffect(() => {
-    if (!canStart || !requestedGuideId || activeGuideId || activeManual) return;
-    const guide = guideForId(requestedGuideId);
-    setRequestedGuideId(null);
-    const viewerContext = requestedViewerContext;
-    setRequestedViewerContext(null);
-    if (viewerContext && !isViewerMounted(viewerContext)) return;
-    if (!autoplay || !guide || readGuideProgress(ownerId)[guide.id]?.status && readGuideProgress(ownerId)[guide.id]?.status !== "unseen") return;
-    markGuideStarted(ownerId, guide.id);
-    const sessionId = beginGuideSession();
-    setActiveManual(false);
-    setActiveViewerContext(viewerContext);
-    setPracticeResourceId(null);
-    setActiveSessionId(sessionId);
-    setActiveGuideId(guide.id);
-  }, [activeGuideId, activeManual, autoplay, canStart, ownerId, requestedGuideId, requestedViewerContext]);
+  }, [activeManual, autoplay, ownerId]);
 
   useEffect(() => {
     if (!manualGuideId) {
@@ -110,8 +117,11 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
       if (settled || manualConsumed.current === manualGuideId) return;
       settled = true;
       manualConsumed.current = manualGuideId;
+      setEntry(null);
+      setAutomatic(null);
       setCelebrationGuideId(null);
       markGuideStarted(ownerId, guide.id);
+      if (ownerId) void saveFeatureGuide(ownerId, guide.id, "active").catch(() => {});
       const sessionId = beginGuideSession();
       setActiveManual(true);
       setActiveViewerContext(null);
@@ -140,38 +150,83 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
   }, [canStart, manualGuideId, onManualConsumed, ownerId, trigger]);
 
   useEffect(() => {
-    if (!autoplay || !canStart || manualGuideId || requestedGuideId || activeGuideId || activeManual || !trigger) return;
-    const guide = guideForTrigger(trigger);
-    if (!guide) return;
-    const status = readGuideProgress(ownerId)[guide.id]?.status;
-    if (status && status !== "unseen") return;
-    const step = guide.steps[0];
+    if (!ownerId || !entry || !autoplay || !canStart || manualGuideId || activeGuideId) return;
+    const { id, viewer, boardId, url, requestedAt } = entry;
+    const config = FEATURE_GUIDE_ENTRIES[id];
+    const maximumWait = viewer ? 12000 : 5000;
+    let cancelled = false;
     let timer = 0;
+    const consume = () => setEntry(value => value === entry ? null : value);
+    const stillRequested = () => !cancelled && (boardId || currentUrl() === url) && Date.now() - requestedAt <= maximumWait;
+    const readyTarget = () => {
+      if (!trigger || !config.routes.includes(trigger) || boardId && activeBoardId !== boardId) return null;
+      const target = viewer ? Array.from(document.querySelectorAll<HTMLElement>(config.target)).find(element =>
+        element.dataset.documentId === viewer.documentId && element.dataset.viewerSessionId === viewer.viewerSessionId &&
+        !element.closest('[hidden], [inert], [aria-hidden="true"]')) : guideTarget(config.target, true);
+      const topDialog = Array.from(document.querySelectorAll("dialog[open]")).at(-1);
+      return target && (!topDialog || topDialog.contains(target)) ? target : null;
+    };
     const startWhenReady = () => {
-      if (step?.target && step.skipWhenRoute !== trigger && !guideTarget(step.target)) {
-        timer = window.setTimeout(startWhenReady, 180);
+      const status = readGuideProgress(ownerId)[id]?.status;
+      if (!stillRequested() || status && status !== "unseen") { consume(); return; }
+      const target = readyTarget();
+      if (!target || starting.current) {
+        timer = window.setTimeout(startWhenReady, 80);
         return;
       }
-      const current = readGuideProgress(ownerId)[guide.id]?.status;
-      if (current && current !== "unseen") return;
-      markGuideStarted(ownerId, guide.id);
-      const sessionId = beginGuideSession();
-      setPracticeResourceId(null);
-      setActiveViewerContext(null);
-      setActiveSessionId(sessionId);
-      setActiveGuideId(guide.id);
-      setActiveManual(false);
+      const attempt = crypto.randomUUID();
+      const readyUrl = currentUrl();
+      const step = id === "create-flashcards" && target.matches(".flashcard-studio") ? 3 : config.step;
+      const release = () => saveFeatureGuide(ownerId, id, "cancelled", attempt).catch(() => {});
+      starting.current = (async () => {
+        try {
+          if (!await claimFeatureGuide(ownerId, id, attempt)) return;
+          if (!stillRequested() || currentUrl() !== readyUrl || readyTarget() !== target) { await release(); return; }
+          markGuideStarted(ownerId, id);
+          setPracticeResourceId(null);
+          setCelebrationGuideId(null);
+          setActiveViewerContext(viewer);
+          setActiveSessionId(beginGuideSession());
+          setAutomatic({ id, boardId, step });
+          setActiveGuideId(id);
+          void saveFeatureGuide(ownerId, id, "active", attempt).catch(() => {});
+        } catch { await release(); }
+        finally {
+          starting.current = null;
+          if (!cancelled) consume();
+        }
+      })();
     };
-    timer = window.setTimeout(startWhenReady, 650);
-    return () => window.clearTimeout(timer);
-  }, [activeGuideId, activeManual, autoplay, canStart, manualGuideId, ownerId, requestedGuideId, trigger]);
+    timer = window.setTimeout(startWhenReady, 80);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [activeBoardId, activeGuideId, autoplay, canStart, entry, manualGuideId, ownerId, trigger]);
+
+  useEffect(() => {
+    if (!automatic) return;
+    const { id, boardId } = automatic;
+    const leave = () => {
+      const tab = document.querySelector<HTMLElement>(".learning-space[data-guide-learning-tab]")?.dataset.guideLearningTab;
+      const changedTab = creationTabs[id] && tab && creationTabs[id] !== tab;
+      if (autoplay && trigger && FEATURE_GUIDE_ENTRIES[id].routes.includes(trigger) && !changedTab &&
+          (id !== "canvas-controls" || activeBoardId === boardId) && (!activeViewerContext || isViewerMounted(activeViewerContext))) return;
+      setAutomatic(null);
+      setActiveGuideId(null);
+      setActiveViewerContext(null);
+      setActiveSessionId(null);
+    };
+    leave();
+    const timer = window.setInterval(leave, 140);
+    return () => window.clearInterval(timer);
+  }, [activeBoardId, activeViewerContext, automatic, autoplay, trigger]);
 
   const close = (status: "completed" | "skipped") => {
     if (!activeGuideId) return;
     const completedId = activeGuideId;
     finishGuide(ownerId, completedId, status);
+    if (ownerId) void saveFeatureGuide(ownerId, completedId, status).catch(() => {});
     endGuideSession(activeSessionId);
     setActiveGuideId(null);
+    setAutomatic(null);
     setActiveManual(false);
     setPracticeResourceId(null);
     setActiveViewerContext(null);
@@ -180,18 +235,31 @@ export default function FeatureGuideManager({ ownerId, trigger = null, manualGui
       setCelebrationGuideId(completedId);
     }
   };
-  const guide = guideForId(activeGuideId);
+  const originalGuide = guideForId(activeGuideId);
+  const guide = automatic?.id === "canvas-controls" && originalGuide ? {
+    ...originalGuide,
+    steps: [{ ...originalGuide.steps[0], preparePractice: false,
+      bodyVi: "Thanh công cụ có Bút và công cụ tạo hình. Bạn có thể thử ngay trên canvas đang mở.",
+      bodyEn: "The toolbar has Pen and shape tools. You can try them on this canvas." }, ...originalGuide.steps.slice(2)],
+  } : automatic?.id === "document-library" && originalGuide ? {
+    ...originalGuide,
+    steps: [originalGuide.steps[0], { target: '.workspace-folder-area[data-guide-files-view="all"]',
+      completion: { type: "manual" as const }, titleVi: "Tìm tài liệu của bạn", titleEn: "Find your documents",
+      bodyVi: "Tìm theo tên hoặc lọc theo định dạng. Nếu chưa có tệp, bấm Mới để tải tệp lên.",
+      bodyEn: "Search by name or filter by format. If the library is empty, choose New to upload a file." }, ...originalGuide.steps.slice(1)],
+  } : originalGuide;
   const celebrationGuide = guideForId(celebrationGuideId);
   if (!guide && !celebrationGuide) return null;
   return <>
     {guide && <FeatureGuideOverlay key={activeSessionId} guide={guide} paused={paused}
-      initialStep={activeViewerContext ? Math.max(0, guide.steps.findIndex(step => step.id === "pdf-viewer")) : 0}
+      initialStep={automatic && automatic.id === guide.id ? automatic.step : activeViewerContext ? Math.max(0, guide.steps.findIndex(step => step.id === "pdf-viewer")) : 0}
       onRecover={onRecover ? step => onRecover(guide.id, step.learningTab) : undefined}
-      onOpenPdfGuide={guide.id === "document-library" ? element => {
+      onOpenPdfGuide={guide.id === "document-library" && !automatic ? element => {
         const { documentId, viewerSessionId, documentKind } = element.dataset;
         if (!documentId || !viewerSessionId || documentKind !== "pdf") return;
         endGuideSession(activeSessionId);
         markGuideStarted(ownerId, "pdf-annotation");
+        if (ownerId) void saveFeatureGuide(ownerId, "pdf-annotation", "active").catch(() => {});
         setActiveSessionId(beginGuideSession());
         setActiveViewerContext({ documentId, viewerSessionId, kind: documentKind });
         setActiveGuideId("pdf-annotation");

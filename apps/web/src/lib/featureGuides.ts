@@ -99,6 +99,24 @@ export function guideTarget(selector?: string, allowClipped = false, root: Paren
 
 export const GUIDE_PROGRESS_EVENT = "mindcanvas:feature-guide-progress";
 export const GUIDE_REQUEST_EVENT = "mindcanvas:feature-guide-request";
+export const FEATURE_GUIDE_ENTRIES = {
+  "workspace-navigation": { target: ".home-controls .search-field", step: 0, routes: ["workspace", "canvas"] },
+  "canvas-controls": { target: ".canvas-svg", step: 0, routes: ["canvas"] },
+  "learning-hub": { target: ".learning-space-home-content", step: 1, routes: ["learning", "lab", "shared"] },
+  "folder-manager": { target: '.workspace-folder-area[data-guide-files-view="folder"]', step: 1, routes: ["documents"] },
+  "document-library": { target: '.workspace-folder-area[data-guide-files-view="all"]', step: 1, routes: ["documents", "viewer", "learning"] },
+  "pdf-annotation": { target: '.document-viewer[data-guide-viewer="ready"][data-document-kind="pdf"]', step: 1, routes: ["viewer", "learning"] },
+  "lab-simulation": { target: "dialog.lab-editor-dialog[open]", step: 3, routes: ["lab", "learning"] },
+  "create-quiz": { target: "dialog.quiz-studio-dialog[open]", step: 1, routes: ["learning"] },
+  "create-flashcards": { target: "dialog.flashcard-deck-dialog[open], dialog.flashcard-studio[open]", step: 1, routes: ["learning"] },
+  "create-takenote": { target: ".takenote-builder", step: 1, routes: ["learning"] },
+} satisfies Record<string, { target: string; step: number; routes: string[] }>;
+
+export type FeatureGuideEntryId = keyof typeof FEATURE_GUIDE_ENTRIES;
+
+export function requestFeatureGuide(guideId: FeatureGuideEntryId, context?: { boardId: string } | { documentId?: string; viewerSessionId: string; kind: string }) {
+  window.dispatchEvent(new CustomEvent(GUIDE_REQUEST_EVENT, { detail: { ...context, guideId } }));
+}
 export const GUIDE_ACTION_EVENT = "mindcanvas:feature-guide-action";
 export const GUIDE_CONTENT_VERSION = "v5.10.1";
 // Guide completion is a user preference, not content that should reset on
@@ -1325,6 +1343,18 @@ function writeGuideProgress(
         detail: { ownerId: ownerId || "guest" },
       }),
     );
+}
+
+export function mergeGuideProgress(owner: string, incoming: GuideProgress) {
+  const progress = readGuideProgress(owner);
+  const priority = { unseen: 0, active: 1, skipped: 2, completed: 3 };
+  let changed = false;
+  for (const [id, entry] of Object.entries(incoming)) {
+    if (priority[entry.status] <= priority[progress[id]?.status ?? "unseen"]) continue;
+    progress[id] = entry;
+    changed = true;
+  }
+  if (changed) writeGuideProgress(owner, progress);
 }
 
 export function guideIsActivated(progress: GuideProgress, guideId: string) {

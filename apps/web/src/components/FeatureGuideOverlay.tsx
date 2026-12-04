@@ -241,7 +241,7 @@ export default function FeatureGuideOverlay({ guide, paused = false, initialStep
   const canOpenPractice = Boolean(step.preparePractice && onOpenPractice);
   const practiceBoardMissing = guide.id === "canvas-controls" && !!guide.steps[0]?.preparePractice &&
     !step.preparePractice && (!practiceResourceId || activeBoardId !== practiceResourceId);
-  const isCanvasPracticeFinal = guide.id === "canvas-controls" && isPractice && stepIndex === guide.steps.length - 1;
+  const isCanvasPracticeFinal = guide.id === "canvas-controls" && Boolean(practiceResourceId || guide.steps[0]?.preparePractice) && isPractice && stepIndex === guide.steps.length - 1;
   const targetVisible = Boolean(box) && !practiceBoardMissing;
   const showBackdrop = targetVisible && !isPractice && !step.unobstructed;
   const targetMissing = !targetVisible && !routeSkipped && !isPractice && !canOpenPractice;

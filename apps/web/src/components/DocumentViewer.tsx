@@ -7,7 +7,7 @@ import { useLanguage } from "../lib/i18n";
 import { PDFDocument, rgb } from "pdf-lib";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.mjs?url";
 import { annotationMapsEqual, cloneAnnotationMap, eraseAnnotationStrokes, type AnnotationStroke, type AnnotationTool } from "../lib/documentAnnotations";
-import { emitGuideAction, GUIDE_REQUEST_EVENT } from "../lib/featureGuides";
+import { emitGuideAction, requestFeatureGuide } from "../lib/featureGuides";
 import DocxViewer from "./DocxViewer";
 import HtmlDocumentViewer from "./HtmlDocumentViewer";
 import { textFromDataUrl } from "../lib/htmlDocument";
@@ -128,13 +128,13 @@ function OfficeViewer({ source, onReady }: { source: Source; onReady?: () => voi
   return <div className="office-html" dangerouslySetInnerHTML={{ __html: html || "<p>Đang đọc tài liệu…</p>" }}/>;
 }
 
-export default function DocumentViewer({ source, owner = null, embedded = false, dedicated = false, enableGuide = true, readOnly = false, reader, onClose, onReady, onCanvasZoom, onCanvasContext }: Props) {
+export default function DocumentViewer({ source, owner = null, embedded = false, dedicated = false, enableGuide = false, readOnly = false, reader, onClose, onReady, onCanvasZoom, onCanvasContext }: Props) {
   const { t, language } = useLanguage();
   const kind = kindFor(source);
   const viewerSessionId = useMemo(() => typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `viewer-${Date.now()}-${Math.random().toString(36).slice(2)}`, [source.dataUrl, source.id]);
   useEffect(() => {
     if (readOnly || !shouldRequestPdfGuide(kind, enableGuide, dedicated, embedded)) return;
-    const timer = window.setTimeout(() => window.dispatchEvent(new CustomEvent(GUIDE_REQUEST_EVENT, { detail: { guideId: "pdf-annotation", viewerSessionId, documentId: source.id, kind } })), 0);
+    const timer = window.setTimeout(() => requestFeatureGuide("pdf-annotation", { viewerSessionId, documentId: source.id, kind }), 0);
     return () => window.clearTimeout(timer);
   }, [dedicated, embedded, enableGuide, kind, readOnly, source.dataUrl, source.id, viewerSessionId]);
   const [readySession, setReadySession] = useState<string>();

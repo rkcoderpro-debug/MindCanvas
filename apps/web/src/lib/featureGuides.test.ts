@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { quizGuideExample, flashcardGuideExample } from "./featureGuideExamples";
 import { parseQuizImport } from "./quiz";
 import { parseManualFlashcardsDraft } from "./manualAi";
-import { GUIDE_ACTION_EVENT, GUIDE_CONTENT_VERSION, GUIDE_DEFINITIONS, emitGuideAction, finishGuide, guideForTrigger, markGuideStarted, pageHelpIsUnlocked, practiceActionsForGuide, readGuideProgress, resetGuideProgress } from "./featureGuides";
+import { GUIDE_ACTION_EVENT, GUIDE_CONTENT_VERSION, GUIDE_DEFINITIONS, emitGuideAction, finishGuide, guideForTrigger, markGuideStarted, mergeGuideProgress, pageHelpIsUnlocked, practiceActionsForGuide, readGuideProgress, resetGuideProgress } from "./featureGuides";
 
 const storage = new Map<string, string>();
 beforeEach(() => {
@@ -62,6 +62,20 @@ describe("feature guides", () => {
     expect(pageHelpIsUnlocked(readGuideProgress("user-a"), "workspace")).toBe(true);
     resetGuideProgress("user-a", "canvas-controls");
     expect(readGuideProgress("user-a")["canvas-controls"]?.status).toBe("unseen");
+  });
+
+  it("merges cloud progress without downgrading completed or skipped guides or affecting another owner", () => {
+    finishGuide("user-a", "canvas-controls", "completed");
+    finishGuide("user-a", "folder-manager", "skipped");
+    mergeGuideProgress("user-a", {
+      "canvas-controls": { status: "skipped" }, "folder-manager": { status: "active" },
+      "workspace-navigation": { status: "skipped" }, "pdf-annotation": { status: "completed" },
+    });
+    expect(readGuideProgress("user-a")).toMatchObject({
+      "canvas-controls": { status: "completed" }, "folder-manager": { status: "skipped" },
+      "workspace-navigation": { status: "skipped" }, "pdf-annotation": { status: "completed" },
+    });
+    expect(readGuideProgress("user-b")).toEqual({});
   });
 
   it("carries completed guides across releases without replaying them, while reset wins", () => {

@@ -30,7 +30,7 @@ import { DEFAULT_AI_OPTIONS, type AiGenerationOptions } from "../lib/aiOptions";
 import AiQualityControls from "./AiQualityControls";
 import ManualAiProviderLinks from "./ManualAiProviderLinks";
 
-import { emitGuideAction } from "../lib/featureGuides";
+import { emitGuideAction, requestFeatureGuide } from "../lib/featureGuides";
 import { flashcardGuideExample } from "../lib/featureGuideExamples";
 
 type DeckDialog = { kind: "create" | "rename"; deck?: FlashcardDeck };
@@ -192,7 +192,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store, wo
     return () => { alive = false; };
   }, [flashcards.activeStudyPlan, flashcards.ensureStudyPlanDay, flashcards.loadCardsForDecks, flashcards.studyLoading, flashcards.todayStudyDay]);
 
-  const openCreateDeck = () => { setDeckName(""); setDeckProjectId(""); setFormError(""); setDeckDialog({ kind: "create" }); };
+  const openCreateDeck = () => { setDeckName(""); setDeckProjectId(""); setFormError(""); setDeckDialog({ kind: "create" }); requestFeatureGuide("create-flashcards"); };
   const openRenameDeck = (deck: FlashcardDeck) => { setDeckName(deck.name); setDeckProjectId(deck.projectId ?? ""); setFormError(""); setDeckDialog({ kind: "rename", deck }); };
   const openCreateCard = () => { setCardFront(""); setCardBack(""); setCardPage(""); setFormError(""); setCardDialog({ kind: "create" }); };
   const openEditCard = (card: Flashcard) => { setCardFront(card.front); setCardBack(card.back); setCardPage(card.sourcePage ? String(card.sourcePage) : ""); setFormError(""); setCardDialog({ kind: "edit", card }); };
@@ -484,7 +484,7 @@ export default function FlashcardsPage({ owner, projects, accountPlan, store, wo
             <div><div className="flashcards-title-line"><BookOpen size={21}/><h2>{flashcards.selectedDeck.name}</h2></div>{flashcards.selectedDeck.savedFrom && <small className="learning-copy-provenance">Đã lưu từ {flashcards.selectedDeck.savedFrom.ownerName} · {flashcards.selectedDeck.savedFrom.title}</small>}<div className="flashcards-meta"><span>{t("cardCount", { count: flashcards.cards.length })}</span><span>·</span><span>{t("dueCount", { count: due.length })}</span>{flashcards.selectedDeck.projectId && <><span>·</span><span><FileText size={13}/>{availableProjects.find(project => project.id === flashcards.selectedDeck?.projectId)?.title ?? t("linkedProject")}</span></>}</div></div>
             <div className="actions flashcards-main-actions">
               <button type="button" className="primary-button" data-guide-target="flash-study-menu" disabled={busyActions} aria-expanded={studyPicker} aria-controls={studyPickerId} onClick={() => setStudyPicker(value => !value)}><Play size={16}/>{t("flashcardStartStudy")}</button>
-              <button type="button" className="secondary-button flashcards-ai-trigger" disabled={busyActions} onClick={openAiGenerator}><Sparkles size={16}/>{t("generateFlashcards")}</button>
+              <button type="button" className="secondary-button flashcards-ai-trigger" disabled={busyActions} onClick={() => { openAiGenerator(); requestFeatureGuide("create-flashcards"); }}><Sparkles size={16}/>{t("generateFlashcards")}</button>
               <button type="button" className="secondary-button" disabled={busyActions} onClick={openCreateCard}><Plus size={16}/>{t("newCard")}</button>
               <WorkspaceShareButton item={{kind:"flashcard",id:flashcards.selectedDeck.id,title:flashcards.selectedDeck.name}}
                 friends={{plan:accountPlan}} available={!!owner&&flashcards.selectedDeck.source==="cloud"&&flashcards.cards.every(card=>card.source==="cloud")} compact/>

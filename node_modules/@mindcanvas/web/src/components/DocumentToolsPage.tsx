@@ -13,7 +13,7 @@ import { downloadOwnedCloudDocument } from "../lib/documentCloud";
 import { saveDocumentToStorage } from "../lib/supabase";
 import { useDocumentLibrary } from "../hooks/useDocumentLibrary";
 import type { AccountPlan } from "../lib/account";
-import { emitGuideAction } from "../lib/featureGuides";
+import { emitGuideAction, requestFeatureGuide } from "../lib/featureGuides";
 import { buildDocxPackage } from "../lib/docxModel";
 import { LearningShareDialog } from "./LearningShareDialog";
 import type { ReaderAction } from "./DocumentReaderBar";
@@ -81,6 +81,13 @@ export default function DocumentToolsPage({ owner, documents, onDocumentsChanged
   const [copyError, setCopyError] = useState(false);
   const input = useRef<HTMLInputElement>(null), root = useRef<HTMLElement>(null);
   const returnTo = useRef<{ id?: string; scrollTop: number } | null>(null);
+  const guideDocumentIntent = useRef<string | null>(null);
+  const onViewerReady: NonNullable<Parameters<typeof DocumentViewer>[0]["onReady"]> = detail => {
+    emitGuideAction("tools:viewer-ready", detail);
+    if (!detail.documentId || guideDocumentIntent.current !== detail.documentId) return;
+    guideDocumentIntent.current = null;
+    if (detail.kind === "pdf") requestFeatureGuide("pdf-annotation", { documentId: detail.documentId, viewerSessionId: detail.sessionId, kind: detail.kind });
+  };
   const rememberBrowse = (id?: string) => {
     returnTo.current = { id, scrollTop: root.current?.closest(".main-area")?.scrollTop ?? 0 };
   };
@@ -97,7 +104,7 @@ export default function DocumentToolsPage({ owner, documents, onDocumentsChanged
   const allLocations = label("Tất cả vị trí", "All locations");
   const workspaceRoot = label("Workspace · Ngoài thư mục", "Workspace · No folder");
   const fromFolder = (file: WorkspaceFile) => folders.some(folder => folder.id === file.folderId) ? file.folderId : null;
-  const clearPreview = () => { setWorkspaceSelection(null); setSelected(null); setSharing(false); setCopyTarget(null); };
+  const clearPreview = () => { guideDocumentIntent.current = null; setWorkspaceSelection(null); setSelected(null); setSharing(false); setCopyTarget(null); };
   const showDocument = (file: UploadedDocument) => {
     const show = () => { setWorkspaceSelection(null); setSelected(file); };
     if (navigation) navigation.open("document-viewer", show, clearPreview);
@@ -121,6 +128,7 @@ export default function DocumentToolsPage({ owner, documents, onDocumentsChanged
   };
   useEffect(() => {
     if (initialDocument) return;
+    guideDocumentIntent.current = null;
     setWorkspaceSelection(null); setSelected(null); setSharing(false); setCopyTarget(null);
   }, [scope, initialDocument]);
   const openDocument = async (file: UploadedDocument) => {
@@ -264,9 +272,9 @@ export default function DocumentToolsPage({ owner, documents, onDocumentsChanged
               closeDocument();
               changeScope(fromFolder(selectedFile) ?? FOLDER_ROOT);
             }}
-              dedicated={!fromWorkspace} onReady={detail => emitGuideAction("tools:viewer-ready", detail)}/>
+              dedicated={!fromWorkspace} onReady={onViewerReady}/>
           : selected && <DocumentViewer key={selected.id} owner={owner} source={selected} dedicated={!fromWorkspace && selected.kind === "pdf"}
-              reader={{ actions: readerActions, caption: where }} onReady={detail => emitGuideAction("tools:viewer-ready", detail)}/>}
+              reader={{ actions: readerActions, caption: where }} onReady={onViewerReady}/>}
       </div>
       {sharing && selected && <LearningShareDialog kind="document" id={selected.id} title={selected.name} plan={accountPlan} available onClose={() => setSharing(false)}/>}
     </> : <>
@@ -345,6 +353,7 @@ export default function DocumentToolsPage({ owner, documents, onDocumentsChanged
               const date = new Date(entry.date);
               return <button key={entry.source + ":" + file.id} type="button" data-document-id={file.id} data-document-kind={kind ?? "file"} title={file.name}
                 disabled={uploading} onClick={() => {
+                  guideDocumentIntent.current = file.id;
                   rememberBrowse(file.id);
                   if (entry.source === "workspace") showWorkspaceFile(entry.file); else void openDocument(entry.file);
                   noteOpen(file.id, kind);

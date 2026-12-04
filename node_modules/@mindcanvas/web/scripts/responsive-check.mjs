@@ -1529,6 +1529,11 @@ async function runChromium() {
       const step = (id, number) => wait(`${dom(overlay)}?.dataset.guideId === "${id}" && ${dom(overlay)}?.dataset.guideStep === "${number}"`, `${id} step ${number}`, 8000);
       const workspace = "workspace-navigation";
       const canvas = "canvas-controls";
+      const runPageGuide = async () => {
+        assert(await evaluate(`(() => { const button = ${dom(".page-help-trigger")}; if (!button) return false; button.click(); return true; })()`));
+        await wait(`!!${dom(".page-help-guide-options button")}`, "Manual guide action is available");
+        await evaluate(dom(".page-help-guide-options button") + ".click()");
+      };
       const visible = selector => `[...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.getClientRects().length > 0)`;
       const clickVisible = async (selector, touch) => {
         const found = await evaluate(`(() => { const target = ${visible(selector)}; if (!target) return false; target.dataset.qaGuideClick = "true"; return true; })()`);
@@ -1611,6 +1616,8 @@ async function runChromium() {
         await open("/qa/guide", ".workspace-home");
         await evaluate('localStorage.removeItem("mindcanvas:feature-guides:v5.10.1:guest"); localStorage.removeItem("mindcanvas:guide-autoplay:guest"); void 0');
         await open("/qa/guide", ".workspace-home");
+        assert(await evaluate(`!${dom(overlay)}`), "A guest can enter without an automatic guide");
+        await runPageGuide();
         await step(workspace, 1);
         assert(await evaluate(`!!${dom(".feature-guide-focus")} && !${dom(".feature-guide-cursor")}`));
         await click(next, touch);
@@ -1625,6 +1632,8 @@ async function runChromium() {
         await wait(`!${dom(overlay)}`, "Workspace guide closed");
         await wait(`!!${visible(".project-open")}`, "created project is in Workspace");
         await clickVisible(".project-open", touch);
+        await wait(`!!${dom(".canvas-svg")}`, "Opened canvas");
+        await runPageGuide();
         await step(canvas, 1);
         await click(next, touch);
         await step(canvas, 2);
@@ -1674,6 +1683,7 @@ async function runChromium() {
       await open("/qa/guide", ".workspace-home");
       await evaluate('localStorage.removeItem("mindcanvas:feature-guides:v5.10.1:guest"); void 0');
       await open("/qa/guide", ".workspace-home");
+      await runPageGuide();
       await step(workspace, 1);
       await click(skip);
       await open("/qa/guide", ".workspace-home");
