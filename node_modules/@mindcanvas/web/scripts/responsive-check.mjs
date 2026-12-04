@@ -396,6 +396,136 @@ async function runChromium() {
       assert.fail(label + ": " + dimensions.join("/") + " " + JSON.stringify(outside));
     };
 
+    if (process.argv.includes("--canvas-menu-only")) {
+      const canvas = ".canvas-svg", rightMenu = ".canvas-context-menu";
+      const key = async (key, modifiers = 0) => {
+        await page("Input.dispatchKeyEvent", {type:"keyDown",key,modifiers});
+        await page("Input.dispatchKeyEvent", {type:"keyUp",key,modifiers});
+      };
+      const rightClick = async (x,y) => {
+        for (const type of ["mousePressed","mouseReleased"]) {
+          await page("Input.dispatchMouseEvent", {type,x,y,button:"right",clickCount:1});
+        }
+        await wait("!!" + dom(rightMenu), "Canvas context menu");
+      };
+      const choose = async (title, selector = rightMenu + " [role=menuitem]") => {
+        const clicked = await evaluate(`(() => {
+          const buttons = Array.from(document.querySelectorAll(${JSON.stringify(selector)}));
+          const button = buttons.find(item => item.textContent.trim().startsWith(${JSON.stringify(title)}));
+          if (!button || button.disabled) return buttons.map(item => item.textContent.trim());
+          button.click();
+          return true;
+        })()`);
+        assert.equal(clicked,true, "Expected active item " + title + ": " + JSON.stringify(clicked));
+      };
+      const center = selector => evaluate(`(() => { const r = ${dom(selector)}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const path = "/qa/canvas-docx?canvas=11111111-1111-4111-8111-111111111111&menu";
+      await resize(1366,900,false);
+      await open(path, '[data-element="qa-rect"]');
+      const shape = await center('[data-element="qa-rect"]');
+      await rightClick(shape.x, shape.y);
+      assert(await evaluate(dom(rightMenu) + ".textContent.includes('Sắp xếp lớp')"));
+      await choose("Khóa");
+      await rightClick(shape.x, shape.y);
+      assert(await evaluate(`Array.from(document.querySelectorAll("${rightMenu} button")).find(b => b.textContent.includes("Xóa khỏi canvas")).disabled`));
+      await choose("Mở khóa");
+      await rightClick(shape.x, shape.y);
+      await choose("Nhân đôi");
+      await wait('document.querySelectorAll(".canvas-connectable").length >= 2', "Shape duplicated");
+      await evaluate(dom(canvas) + ".focus()");
+      await key("F10", 8);
+      await wait("!!" + dom(rightMenu), "Shift+F10 opens the context menu");
+      await key("Escape");
+      await wait("!" + dom(rightMenu), "Escape dismisses menu");
+
+      const frame = '[data-element="qa-docx"] iframe';
+      await wait(dom(frame) + '?.contentDocument?.querySelector("[data-docx-page]")', "DOCX pages");
+      const doc = await evaluate(`(() => {
+        const iframe = ${dom(frame)};
+        const r = iframe.getBoundingClientRect(), m = iframe.closest(".docx-document-viewport").getBoundingClientRect();
+        return { x: r.left + Math.min(r.width / 2, 160), y: m.top + 90 };
+      })()`);
+      await rightClick(doc.x, doc.y);
+      assert(await evaluate(dom(rightMenu) + ".textContent.includes('Mở rộng để đọc')"));
+      await key("Escape");
+
+      const blank = await evaluate(`(() => {
+        const r = ${dom(canvas)}.getBoundingClientRect();
+        for (const y of [r.bottom - 28, r.bottom - 80, r.top + r.height * .65]) {
+          for (const x of [r.right - 28, r.right - 120, r.right - 230, r.left + r.width * .7]) {
+            const hit = document.elementFromPoint(x,y);
+            if (hit?.closest(".canvas-svg") && !hit.closest("[data-element]")) return {x,y};
+          }
+        }
+        return null;
+      })()`);
+      assert(blank,"Canvas has an exposed blank point");
+      await rightClick(blank.x, blank.y);
+      const panel = await evaluate(dom(rightMenu) + ".getBoundingClientRect().toJSON()");
+      assert(panel.right <= 1366 && panel.bottom <= 900 && panel.left >= 0 && panel.top >= 0);
+      await choose("Chèn từ Tệp của tôi");
+      const picker = ".canvas-file-picker";
+      await wait("!!" + dom(picker) + ' && ' + dom(picker) + '.textContent.includes("Sơ đồ.png")', "My files catalog loaded");
+      assert.equal(await evaluate(`Array.from(document.querySelectorAll("${picker} strong")).filter(item => item.textContent === "Đề ôn.html").length`),2);
+      assert(!await evaluate(dom(picker) + '.textContent.includes("Tệp không hỗ trợ.zip")'));
+      await choose("Tệp của tôi", picker + " nav button");
+      assert.equal(await evaluate(`Array.from(document.querySelectorAll("${picker} strong")).filter(item => item.textContent === "Đề ôn.html").length`),1);
+      await click(picker + " input");
+      await page("Input.insertText", {text:"de on"});
+      await wait(`Array.from(document.querySelectorAll("${picker} .canvas-document-option")).length === 2`, "Accent-insensitive search across folders from the root");
+      assert(await evaluate(`Array.from(document.querySelectorAll("${picker} .canvas-document-option")).some(item => item.textContent.includes("Ôn tập"))`));
+      await evaluate(`Array.from(document.querySelectorAll("${picker} .canvas-document-option")).find(item => item.textContent.includes("Ôn tập")).click()`);
+      await choose("Tất cả thư mục", picker + " button");
+      await choose("Sơ đồ.png", picker + " .canvas-document-option");
+      await choose("Chèn 2 tệp", picker + " footer button");
+      await wait('!document.querySelector(".canvas-file-picker") && !!document.querySelector(".canvas-media.image") && !!document.querySelector(".html-document-viewer iframe")', "Two files inserted together");
+      await evaluate(dom(canvas) + ".focus()");
+      await key("F10", 8);
+      await wait("!!" + dom(rightMenu), "Open menu for both inserted files");
+      await choose("Đến phần đã chọn");
+      await wait('document.querySelector(".html-document-viewer iframe")?.getBoundingClientRect().width > 100', "Focus inserted document");
+      await click('.canvas-embed.document:has(.html-document-viewer) .canvas-embed-menu');
+      await choose("Mở vị trí trong Tệp của tôi");
+      await wait(`document.querySelector("${picker} input")?.value === "Đề ôn.html"`, "Open source file location");
+      assert.equal(await evaluate(`Array.from(document.querySelectorAll("${picker} .canvas-document-option")).length`),1);
+      await choose("Hủy", picker + " footer button");
+      const htmlPoint = await evaluate(`(() => {
+        const frame = document.querySelector(".html-document-viewer iframe");
+        const rect = frame.getBoundingClientRect();
+        const x = rect.left + 26, y = rect.top + 32;
+        return document.elementFromPoint(x,y) === frame ? { x, y } : null;
+      })()`);
+      assert(htmlPoint, "HTML frame was hit directly");
+      await rightClick(htmlPoint.x, htmlPoint.y);
+      assert(await evaluate(dom(rightMenu) + ".textContent.includes('Mở rộng để đọc')"));
+      await key("Escape");
+      await evaluate(dom(canvas) + ".focus()");
+      await key("z", 2);
+      await wait('!document.querySelector(".canvas-media.image") && !document.querySelector(".html-document-viewer")', "One Undo removes both inserted objects");
+
+      await click('button[aria-label="Chèn từ Tệp của tôi"]');
+      await wait(dom(picker) + '?.textContent.includes("Ảnh lỗi.png")', "Toolbar opens the same catalog");
+      await choose("Sơ đồ.png", picker + " .canvas-document-option");
+      await choose("Ảnh lỗi.png", picker + " .canvas-document-option");
+      await choose("Chèn 2 tệp", picker + " footer button");
+      await wait(dom(picker + " [role=alert]") + '?.textContent.includes("Ảnh lỗi.png")', "A failed file reports its name");
+      assert.equal(await evaluate(`Array.from(document.querySelectorAll('${picker} .canvas-document-option[aria-pressed=true] strong')).map(item => item.textContent).join(',')`), "Ảnh lỗi.png");
+      await choose("Chèn 1 tệp", picker + " footer button");
+      await wait(dom(picker + " [role=alert]") + '?.textContent.includes("Ảnh lỗi.png")', "Retry keeps the remaining failed file");
+      assert.equal(await evaluate('document.querySelectorAll(".canvas-media.image").length'), 1);
+      await choose("Hủy", picker + " footer button");
+
+      await resize(390,844,true);
+      await page("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});
+      await open(path, '[data-element="qa-docx"] .canvas-embed-menu');
+      await click('[data-element="qa-docx"] .canvas-embed-menu',true);
+      await wait("!!" + dom(rightMenu), "Touch menu opens via the embed header");
+      const mobilePanel = await evaluate(dom(rightMenu) + ".getBoundingClientRect().toJSON()");
+      assert(mobilePanel.right <= 390 && mobilePanel.bottom <= 844 && mobilePanel.left >= 0 && mobilePanel.top >= 0);
+      console.log("Canvas right-click, keyboard, mobile, DOCX, root and nested My files, batch insert and undo passed.");
+      return;
+    }
+
     if (process.argv.includes("--canvas-zoom-only")) {
       await resize(1366, 900, false);
       await open("/?view=intro", ".intro-masthead h1");

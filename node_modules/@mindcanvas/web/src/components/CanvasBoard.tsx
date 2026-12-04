@@ -2,13 +2,13 @@ import FilePicker from "./FilePicker";
 import { actualPointerSamples, LiveInk } from "../lib/liveInk";
 import { sameBoardContent, sameBoardState } from "../lib/boardEquality";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AudioLines, Bold, Circle, ClipboardPaste, Copy, Eraser, FileSpreadsheet, FileText, GitFork, Globe2, Hand, Highlighter, ImagePlus, Info, Italic, List, ListChecks, Magnet, Mic, Minimize2, Minus, MousePointer2, PaintBucket, PenLine, Plus, RotateCcw, RotateCw, Search, SlidersHorizontal, Sparkles, Square, Trash2, Triangle, Type, Underline, ArrowUpRight, Maximize2, Network, Undo2, X, MoreHorizontal, Timer } from "lucide-react";
+import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AudioLines, Bold, Circle, ClipboardPaste, Copy, Eraser, FileSpreadsheet, FileText, FolderOpen, GitFork, Globe2, Hand, Highlighter, ImagePlus, Info, Italic, List, ListChecks, Magnet, Mic, Minimize2, Minus, MousePointer2, PaintBucket, PenLine, Plus, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Square, Trash2, Triangle, Type, Underline, ArrowUpRight, Maximize2, Network, Undo2, X, MoreHorizontal, Timer } from "lucide-react";
 import type { BoardState, CanvasBackgroundMedia, CanvasBackgroundPattern, CanvasCrop, CanvasEmbed, CanvasEmbedKind, CanvasMedia, CanvasMediaKind, MindMapLayoutBehavior, ToolMode, Vec2 } from "@mindcanvas/shared";
 import { applyMindMapAiOperations, applySelectionAi, arrangeMindMap, arrangeMindMapMultiSided, arrangeMindMapTwoSided, clamp, connect, connectorGeometry, elementBounds, hiddenNodes, mindMapLayoutBehavior, mindMapSelectionScope, moveElement, pathData, resizeElement, selectionToStudyText, MAX_FILE_BYTES, type Selection } from "../lib/board";
 import { useLanguage, useTheme, type MessageKey } from "../lib/i18n";
 import { canvasTextColor, readableTextColor } from "../lib/color";
 import { THEME_CANVAS_PALETTES } from "../lib/theme";
-import { addRelativeNode, alignSelection, distributeSelection, duplicateSelection, expandGroups, groupSelection, moveLayer, moveSelection, orderedElements, pasteSelection, removeSelection, reparentNode, reorderSelection, resizeSelection, resizeSelectionFromHandle, rotateMindMapSelection, rotateMindMapSubtree, rotateSelection, selectionBounds, setElementFlags, smartSnapMoveSelection, ungroupSelection, type ResizeHandle, type SnapGuide } from "../lib/editorCommands";
+import { addRelativeNode, alignSelection, canvasContentBounds, distributeSelection, duplicateSelection, expandGroups, fittedViewport, groupSelection, moveLayer, moveSelection, orderedElements, pasteSelection, removeSelection, reparentNode, reorderSelection, resizeSelection, resizeSelectionFromHandle, rotateMindMapSelection, rotateMindMapSubtree, rotateSelection, selectionBounds, setElementFlags, smartSnapMoveSelection, ungroupSelection, visibleSelectionBounds, type ResizeHandle, type SnapGuide } from "../lib/editorCommands";
 import LayerStack from "./LayerStack";
 import ElementsPanel from "./ElementsPanel";
 import CanvasNavigator from "./CanvasNavigator";
@@ -33,6 +33,12 @@ import DocumentViewer from "./DocumentViewer";
 import { DOCUMENT_ACCEPT, documentKindFor, fileToDataUrl, MAX_DOCUMENT_BYTES, type DocumentKind, type UploadedDocument } from "../lib/documentStore";
 import { TOOL_HOLD_THRESHOLD_MS, toolAfterRelease } from "../lib/toolActivation";
 import { emitGuideAction } from "../lib/featureGuides";
+import CanvasContextMenu, { type CanvasMenuItem } from "./CanvasContextMenu";
+import CanvasFilePicker, { type CanvasFileEntry, type CanvasFileFailure, type CanvasFileSource } from "./CanvasFilePicker";
+import { downloadOwnedCloudDocument } from "../lib/documentCloud";
+import { readWorkspaceFile, downloadWorkspaceBlob } from "../lib/workspaceFiles";
+import { copyTextWithFallback } from "../lib/share";
+import type { ProjectFolder } from "../lib/projectStore";
 
 export type CanvasPaperSurface = {
   artwork: ReactNode;
@@ -43,7 +49,7 @@ export type CanvasPaperSurface = {
   overlay: (viewport: BoardState["viewport"]) => ReactNode;
   contains: (point: Vec2) => boolean;
 };
-type Props = { embeddedDemo?: boolean; demoPalette?: { ink: string; fill: string; highlighter: string }; roomMode?: boolean; paperSurface?: CanvasPaperSurface; board: BoardState; onChange: (next: BoardState) => void; onDraftChange?: (next: BoardState) => void; onViewportChange?: (next: BoardState) => void; onUndo: () => void; onRedo: () => void; canUndo?: boolean; canRedo?: boolean; onSave: () => void; canUseAi?: boolean; canUseCanvasBackground?: boolean; onRequestCanvasBackgroundUpgrade?: () => void; isFullscreen?: boolean; onToggleFullscreen?: () => void; toolbarPosition?: ToolbarPosition; timerVisible?: boolean; onToggleTimer?: () => void; showMobileZoomControls?: boolean; visibleToolIds?: ToolMode[]; readOnly?: boolean; documents?: UploadedDocument[]; onDocumentSaved?: (document: { name: string; mimeType: string; kind: DocumentKind; size: number; dataUrl: string }) => Promise<UploadedDocument | void> | UploadedDocument | void };
+type Props = { embeddedDemo?: boolean; demoPalette?: { ink: string; fill: string; highlighter: string }; roomMode?: boolean; paperSurface?: CanvasPaperSurface; board: BoardState; onChange: (next: BoardState) => void; onDraftChange?: (next: BoardState) => void; onViewportChange?: (next: BoardState) => void; onUndo: () => void; onRedo: () => void; canUndo?: boolean; canRedo?: boolean; onSave: () => void; canUseAi?: boolean; canUseCanvasBackground?: boolean; onRequestCanvasBackgroundUpgrade?: () => void; isFullscreen?: boolean; onToggleFullscreen?: () => void; toolbarPosition?: ToolbarPosition; timerVisible?: boolean; onToggleTimer?: () => void; showMobileZoomControls?: boolean; visibleToolIds?: ToolMode[]; readOnly?: boolean; documents?: UploadedDocument[]; filesOwner?: string | null; fileFolders?: ProjectFolder[]; onDocumentSaved?: (document: { name: string; mimeType: string; kind: DocumentKind; size: number; dataUrl: string }) => Promise<UploadedDocument | void> | UploadedDocument | void };
 type Gesture = { mode: "move" | "resize" | "rotate" | "pan" | "zoom" | "draw" | "erase" | "line" | "shape" | "marquee"; start: Vec2; screen: Vec2; base: BoardState; selection?: Selection; selections?: Selection[]; pointer: number; next: BoardState; reparent?: boolean; target?: string; center?: Vec2; startAngle?: number; resizeHandle?: ResizeHandle; eraseRadius?: number; erasePoints?: Vec2[]; zoomAnchor?: Vec2; ink?: LiveInk; checkpointedCount?: number; editTap?: boolean; moved?: boolean };
 type PinchGesture = { pointerIds: [number, number]; base: BoardState; startDistance: number; worldCenter: Vec2; next: BoardState };
 type Editing = { selection: Selection; value: string; fresh?: BoardState };
@@ -235,7 +241,7 @@ function drawingPath(points: Vec2[]) {
 }
 const paperPalette = { ink: "#243d63", fill: "#bfdbfe", highlighter: "#e6ac00" };
 const drawingSizeLabelKey: Record<DrawingToolName, MessageKey> = { pen: "penSize", highlighter: "highlighterSize", eraser: "eraserSize" };
-export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMode = false, paperSurface, board, onChange: onChangeProp, onDraftChange, onViewportChange, onUndo, onRedo, canUndo = false, canRedo = false, onSave, canUseAi = false, canUseCanvasBackground = false, onRequestCanvasBackgroundUpgrade, isFullscreen = false, onToggleFullscreen, toolbarPosition = "top", timerVisible = false, onToggleTimer, showMobileZoomControls = false, visibleToolIds = [...CANVAS_TOOL_IDS], readOnly = false, documents = [], onDocumentSaved }: Props) {
+export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMode = false, paperSurface, board, onChange: onChangeProp, onDraftChange, onViewportChange, onUndo, onRedo, canUndo = false, canRedo = false, onSave, canUseAi = false, canUseCanvasBackground = false, onRequestCanvasBackgroundUpgrade, isFullscreen = false, onToggleFullscreen, toolbarPosition = "top", timerVisible = false, onToggleTimer, showMobileZoomControls = false, visibleToolIds = [...CANVAS_TOOL_IDS], readOnly = false, documents = [], filesOwner = null, fileFolders = [], onDocumentSaved }: Props) {
   const { language, t } = useLanguage();
   const vi = language === "vi";
   const { theme } = useTheme(), palette = paperSurface ? paperPalette : (embeddedDemo && demoPalette) || THEME_CANVAS_PALETTES[theme];
@@ -325,7 +331,11 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
   const [iosMediaSources, setIOSMediaSources] = useState<Record<string, string>>({});
   const [iosOverlayItems, setIOSOverlayItems] = useState<Array<IOSOverlayItem & { left: number; top: number; screenWidth: number; screenHeight: number }>>([]);
   const [embedOpen, setEmbedOpen] = useState(false), [embedUrl, setEmbedUrl] = useState(""), [embedTitle, setEmbedTitle] = useState("");
-  const [documentPanelOpen, setDocumentPanelOpen] = useState(false), [documentQuery, setDocumentQuery] = useState(""), [documentKindFilter, setDocumentKindFilter] = useState<DocumentKind | "all">("all");
+  const [documentPicker, setDocumentPicker] = useState<{ point?: Vec2; locate?: CanvasFileSource } | null>(null);
+  const documentPanelOpen = !!documentPicker;
+  const [contextMenu, setContextMenu] = useState<{ anchor: Vec2; point: Vec2; blank: boolean } | null>(null);
+  const [contextName, setContextName] = useState<{ value: string; selection: Selection; field: "label" | "frameName" } | null>(null);
+  const contextTrigger = useRef<HTMLElement | SVGElement | null>(null);
   const lastEditTap = useRef<{ id: string; time: number; x: number; y: number } | null>(null);
   const inlineEditor = useRef<HTMLTextAreaElement>(null);
   const editRef = useRef<Editing | null>(null), [space, setSpace] = useState(false), [heldTool, setHeldTool] = useState<ToolMode | null>(null);
@@ -622,31 +632,70 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
     const rect = svg.current!.getBoundingClientRect();
     return { x: (clientX - rect.left - base.viewport.x) / base.viewport.scale, y: (clientY - rect.top - base.viewport.y) / base.viewport.scale };
   };
-  const addMediaBlobs = async (items: Array<{ blob: Blob; name: string; kind?: CanvasMediaKind }>) => {
+  const openContextMenu = (x: number, y: number, element?: Selection, blank = false, trigger?: HTMLElement | SVGElement, focusElement = false) => {
+    if (!svg.current || embeddedDemo || editing || gesture.current || pinch.current) return;
+    commitWheelViewport();
+    const source = boardRef.current;
+    if (element && (focusElement || !selectionsRef.current.some(item => item.id === element.id))) {
+      const targets = focusElement ? [element] : expandGroups(source, [element]);
+      setSelections(targets.filter(item => !hiddenElements.has(item.id)));
+    }
+    contextTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement && frame.current?.contains(document.activeElement)
+      ? document.activeElement : svg.current);
+    setContextMenu({ anchor: { x, y }, point: point(x, y, source), blank });
+  };
+  const closeContextMenu = () => {
+    setContextMenu(null);
+    contextTrigger.current?.focus({ preventScroll: true });
+    contextTrigger.current = null;
+  };
+  const contextFromCanvas = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || embeddedDemo || editing || gesture.current || pinch.current ||
+        target.closest("input,textarea,select,[contenteditable],button,a,video,audio,.document-viewer.is-fullscreen") ||
+        !target.closest(".canvas-svg,.ios-media-overlay-item")) return;
+    if (target.closest(".document-viewer") && window.getSelection()?.isCollapsed === false) return;
+    const hit = target.closest("[data-element],[data-ios-overlay-item]");
+    const id = hit?.getAttribute("data-element") ?? hit?.getAttribute("data-ios-overlay-item");
+    const element = id ? orderedElements(b).find(item => item.id === id) : undefined;
+    event.preventDefault();
+    openContextMenu(event.clientX, event.clientY, element, !element);
+  };
+  const embedMore = (selection: Selection) => !embeddedDemo && <button type="button" className="canvas-embed-menu"
+    aria-label={vi ? "Thao tác phần tử" : "Element actions"} aria-haspopup="menu" onPointerDown={event => event.stopPropagation()}
+    onClick={event => {
+      event.stopPropagation();
+      const rect = event.currentTarget.getBoundingClientRect();
+      openContextMenu(rect.left, rect.bottom + 4, selection, false, event.currentTarget, true);
+    }}><MoreHorizontal size={15}/></button>;
+  const prepareMedia = async (item: { blob: Blob; name: string; kind?: CanvasMediaKind }, center: Vec2, offset: number, verify = false): Promise<CanvasMedia | null> => {
+    if (item.blob.size > (embeddedDemo ? 8 * 1048576 : MAX_MEDIA_BYTES)) throw new Error(embeddedDemo ? "Tệp thử tối đa 8 MB." : t("mediaFileTooLarge"));
+    const kind = item.kind ?? mediaKindFor(item.blob.type, item.name, iosTouchFallback);
+    if (!kind) return null;
+    const mime = item.blob.type.startsWith(kind + "/") ? item.blob.type : fallbackMimeFor(kind, item.name);
+    const sourceBlob = item.blob.type === mime ? item.blob : item.blob.slice(0, item.blob.size, mime);
+    const src = await readBlobAsDataUrl(sourceBlob);
+    let probe = "";
+    if (iosTouchFallback && typeof URL.createObjectURL === "function") {
+      try { probe = URL.createObjectURL(sourceBlob); } catch { /* The embedded URL remains usable. */ }
+    }
+    try {
+      const intrinsic = await intrinsicMediaSize(kind, src, probe || src, iosTouchFallback || verify ? IOS_MEDIA_PROBE_TIMEOUT_MS : undefined);
+      if ((iosTouchFallback || verify) && intrinsic.status === "error") throw new Error(t("mediaFormatUnsupported"));
+      const size = mediaFrameSize(kind, intrinsic);
+      return { id: crypto.randomUUID(), kind, src, name: item.name || t(kind), mimeType: mime,
+        x: center.x - size.width / 2 + offset, y: center.y - size.height / 2 + offset, ...size };
+    } finally { if (probe) URL.revokeObjectURL(probe); }
+  };
+  const addMediaBlobs = async (items: Array<{ blob: Blob; name: string; kind?: CanvasMediaKind }>, anchor?: Vec2) => {
     const additions: CanvasMedia[] = [];
     const rect = svg.current?.getBoundingClientRect();
-    const center = rect ? point(rect.left + rect.width / 2, rect.top + rect.height / 2) : { x: 240, y: 180 };
+    const center = anchor ?? (rect ? point(rect.left + rect.width / 2, rect.top + rect.height / 2) : { x: 240, y: 180 });
     for (const [index, item] of items.entries()) {
-      if (item.blob.size > (embeddedDemo ? 8 * 1024 * 1024 : MAX_MEDIA_BYTES)) { setMediaError(embeddedDemo ? "Tệp thử tối đa 8 MB." : t("mediaFileTooLarge")); continue; }
-      const kind = item.kind ?? mediaKindFor(item.blob.type, item.name, iosTouchFallback);
-      if (!kind) continue;
-      const fallbackMime = iosTouchFallback ? fallbackMimeFor(kind, item.name) : kind === "image" ? "image/png" : kind === "video" ? "video/mp4" : "audio/webm";
-      const sourceBlob = item.blob.type ? item.blob : new Blob([item.blob], { type: fallbackMime });
-      let probeUrl = "";
       try {
-        const src = await readBlobAsDataUrl(sourceBlob);
-        try {
-          if (iosTouchFallback && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") probeUrl = URL.createObjectURL(sourceBlob);
-        } catch { /* Data URLs remain the portable persistence format. */ }
-        const intrinsic = await intrinsicMediaSize(kind, src, probeUrl || src, iosTouchFallback ? IOS_MEDIA_PROBE_TIMEOUT_MS : undefined);
-        if (iosTouchFallback && intrinsic.status === "error") { setMediaError(t("mediaFormatUnsupported")); continue; }
-        const size = mediaFrameSize(kind, intrinsic);
-        additions.push({ id: crypto.randomUUID(), kind, src, name: item.name || t(kind), mimeType: sourceBlob.type || fallbackMime,
-          x: center.x - size.width / 2 + index * 28, y: center.y - size.height / 2 + index * 28, width: size.width, height: size.height });
-      } catch { setMediaError(t("mediaFormatUnsupported")); }
-      finally {
-        if (probeUrl) { try { URL.revokeObjectURL(probeUrl); } catch {} }
-      }
+        const media = await prepareMedia(item, center, index * 28);
+        if (media) additions.push(media);
+      } catch (cause) { setMediaError(cause instanceof Error ? cause.message : t("mediaFormatUnsupported")); }
     }
     if (!additions.length) return;
     const latest = boardRef.current;
@@ -675,14 +724,57 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
     onChange({ ...latest, embeds: [...latest.embeds, ...additions] });
     setTool("select"); setSelections(additions.map(embed => ({ kind: "embeds" as const, id: embed.id })));
   };
-  const insertLibraryDocument = (document: UploadedDocument) => {
+  const maxPickerBytes = (entry: CanvasFileEntry) => entry.kind === "image" || entry.kind === "audio" || entry.kind === "video" ? MAX_MEDIA_BYTES : MAX_DOCUMENT_BYTES;
+  const insertWorkspaceFiles = async (entries: CanvasFileEntry[]) => {
     const rect = svg.current?.getBoundingClientRect();
-    const center = rect ? point(rect.left + rect.width / 2, rect.top + rect.height / 2) : { x: 320, y: 240 };
-    const size = { width: 620, height: 520 };
-    const embed: CanvasEmbed = { id: crypto.randomUUID(), kind: "document", documentId: document.id, revisionId: document.updatedAt, url: "", title: document.name, fileName: document.name, mimeType: document.mimeType, x: center.x - size.width / 2, y: center.y - size.height / 2, ...size };
-    onChange({ ...boardRef.current, embeds: [...boardRef.current.embeds, embed] });
-    setTool("select"); setSelections([{ kind: "embeds", id: embed.id }]); setDocumentPanelOpen(false);
-    emitGuideAction("canvas:document-inserted", { documentId: document.id, kind: document.kind, embedId: embed.id });
+    const center = documentPicker?.point ?? (rect ? point(rect.left + rect.width / 2, rect.top + rect.height / 2, boardRef.current) : { x: 320, y: 240 });
+    const embeds: CanvasEmbed[] = [], media: CanvasMedia[] = [], failures: CanvasFileFailure[] = [];
+    const addedDocuments: { documentId: string; kind: DocumentKind; embedId: string }[] = [];
+    const initialBoard = boardRef.current.id;
+    for (const [index, entry] of entries.entries()) {
+      const offset = index * 28, name = entry.file.name;
+      try {
+        if (entry.source === "document") {
+          const file = entry.file.dataUrl ? entry.file : filesOwner ? await downloadOwnedCloudDocument(filesOwner, entry.file.id) : null;
+          if (!file?.dataUrl) throw new Error(vi ? "Không đọc được tài liệu." : "Could not read the document.");
+          const embedId = crypto.randomUUID();
+          embeds.push({ id: embedId, kind: "document", documentId: file.id, revisionId: file.updatedAt, url: entry.file.dataUrl ? "" : file.dataUrl,
+            title: file.name, fileName: file.name, mimeType: file.mimeType, x: center.x - 310 + offset, y: center.y - 260 + offset, width: 620, height: 520 });
+          addedDocuments.push({ documentId: file.id, kind: file.kind, embedId });
+          continue;
+        }
+        const blob = await readWorkspaceFile(filesOwner, entry.file.id);
+        if (blob.size > maxPickerBytes(entry)) throw new Error(vi ? "Tệp vượt giới hạn kích thước." : "File exceeds the size limit.");
+        if (entry.kind === "image" || entry.kind === "video" || entry.kind === "audio") {
+          const item = await prepareMedia({ blob, name, kind: entry.kind }, center, offset, true);
+          if (item) media.push({ ...item, workspaceFileId: entry.file.id });
+          continue;
+        }
+        const mimeType = ({ pdf: "application/pdf", html: "text/html", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })[entry.kind];
+        const url = await fileToDataUrl(blob.slice(0, blob.size, mimeType));
+        const id = crypto.randomUUID();
+        embeds.push({ id, kind: "document", url, title: name, fileName: name, mimeType, workspaceFileId: entry.file.id,
+          x: center.x - 310 + offset, y: center.y - 260 + offset, width: 620, height: 520 });
+        addedDocuments.push({ documentId: entry.file.id, kind: entry.kind, embedId: id });
+      } catch (cause) {
+        const reason = cause instanceof Error && !cause.message.startsWith("WORKSPACE_FILE_") ? cause.message
+          : vi ? "Không đọc được tệp nguồn." : "Could not read the source file.";
+        failures.push({ entry, message: name + " · " + reason });
+      }
+    }
+    const latest = boardRef.current;
+    if (!frame.current || latest.id !== initialBoard) {
+      const message = vi ? "Canvas đã thay đổi. Hãy mở lại bộ chọn tệp." : "The canvas changed. Reopen the file picker.";
+      return entries.map(entry => ({ entry, message }));
+    }
+    if (embeds.length || media.length) {
+      onChange({ ...latest, embeds: [...latest.embeds, ...embeds], media: [...latest.media, ...media] });
+      setTool("select");
+      setSelections([...embeds.map(embed => ({ kind: "embeds" as const, id: embed.id })), ...media.map(item => ({ kind: "media" as const, id: item.id }))]);
+      for (const document of addedDocuments) emitGuideAction("canvas:document-inserted", document);
+    }
+    return failures;
   };
   const addCanvasFiles = (files: File[]) => {
     const documents = files.filter(file => !!documentKindFor(file.name, file.type));
@@ -1239,12 +1331,13 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
   }, []);
   const duplicate = () => { const editableSelections = selections.filter(selection => !isLocked(selection)); if (!editableSelections.length) return; const next = duplicateSelection(board, editableSelections); setSelections(next.selection); onChange(next.board); };
   const copy = async () => { if (!selections.length) return; await copyCanvasSelection(board, selections); setHasCopy(true); };
-  const paste = async () => {
+  const paste = async (anchor?: Vec2) => {
     const content = await readCanvasSelection();
-    if (content) { const next = pasteSelection(board, content.board, content.selection, content.offset); setSelections(next.selection); onChange(next.board); return; }
+    if (content) { const next = pasteSelection(boardRef.current, content.board, content.selection, content.offset, anchor); setSelections(next.selection); onChange(next.board); return; }
     if (roomMode) return;
     const image = await readClipboardImage();
-    if (image) void addMediaBlobs([{ blob: image, name: `screenshot-${new Date().toISOString().replace(/[:.]/g, "-")}.png`, kind: "image" }]);
+    if (image) void addMediaBlobs([{ blob: image, name: `screenshot-${new Date().toISOString().replace(/[:.]/g, "-")}.png`, kind: "image" }], anchor);
+    else if (anchor) setMediaError(vi ? "Clipboard chưa có phần tử canvas hoặc ảnh có thể dán." : "There is no canvas selection or image to paste.");
   };
   const remove = () => { const removable = selections.filter(selection => !isLocked(selection)); if (!removable.length) return; onChange(removeSelection(board, removable)); setSelected(null); };
   const relative = (sibling: boolean) => { if (selected?.kind !== "nodes" || selections.length !== 1) return; const next = addRelativeNode(board, selected.id, sibling, t("newNode")); if (next) { setTool("select"); edit(next.selection, next.board); } };
@@ -1312,7 +1405,7 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
       setHeldTool(next);
     };
     const keydown = (e: KeyboardEvent) => {
-      if (pdfFullscreenActive() || (embeddedDemo && e.defaultPrevented)) return;
+      if (pdfFullscreenActive() || e.defaultPrevented || contextMenu) return;
       if (embeddedDemo && (e.key === "Tab" || !svg.current?.contains(document.activeElement))) return;
       if (e.key === "Control" || e.key === "Meta") { ctrlRef.current = true; return; }
       const target = e.target instanceof Element ? e.target : null;
@@ -1387,6 +1480,11 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
     queueWheelViewport(viewport => "factor" in zoom
       ? zoomViewportAtFactor(viewport, zoom.factor, anchor)
       : zoomViewportAtPoint(viewport, zoom.deltaY, anchor));
+  };
+  const contextFromDocument = (iframe: HTMLIFrameElement, position: Vec2, embed: CanvasEmbed) => {
+    if (!frame.current?.contains(iframe) || iframe.closest(".document-viewer.is-fullscreen")) return;
+    const anchor = canvasFrameClientPoint(iframe, position, embed.rotation ?? 0);
+    openContextMenu(anchor.x, anchor.y, { kind: "embeds", id: embed.id });
   };
   const zoomFromDocument = (iframe: HTMLIFrameElement, zoom: CanvasFrameZoom, rotation: number) => {
     if (!frame.current?.contains(iframe) || iframe.closest(".document-viewer.is-fullscreen")) return;
@@ -1511,12 +1609,26 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
     onPointerCancel: (event: ReactPointerEvent<HTMLButtonElement>) => endToolbarToolPress(event, id),
     onClick: (event: ReactMouseEvent<HTMLButtonElement>) => { if (event.detail === 0) chooseTool(id); },
   });
+  const revealProperty = (subsection?: "transform" | "appearance" | "content") => {
+    setInspectorOpen(true);
+    requestAnimationFrame(() => {
+      const layout = frame.current?.closest(".editor-layout");
+      const selector = subsection ? `[data-selection-property="${subsection}"]` : ".inspector.is-open";
+      const section = layout?.querySelector<HTMLElement>(selector);
+      if (section) section.scrollIntoView?.({ block: "nearest" });
+    });
+  };
+  const fitContext = (selection?: Selection[]) => {
+    const source = boardRef.current, rect = svg.current?.getBoundingClientRect();
+    const bounds = selection ? visibleSelectionBounds(source, selection) : canvasContentBounds(source);
+    if (rect && bounds && rect.width && rect.height) onChange({ ...source, viewport: fittedViewport(bounds, rect.width, rect.height) });
+  };
   const closeInspector = () => { inspectorFocus.current = true; setInspectorOpen(false); };
-  const inspectorGroup = (label: string, children: ReactNode, collapsible = false) => {
+  const inspectorGroup = (label: string, children: ReactNode, collapsible = false, section?: string) => {
     if (paperSurface) return children;
     return collapsible
       ? <details className="canvas-inspector-group"><summary>{label}</summary><div>{children}</div></details>
-      : <section className="canvas-inspector-group"><h4>{label}</h4>{children}</section>;
+      : <section className="canvas-inspector-group" data-selection-property={section}><h4>{label}</h4>{children}</section>;
   };
   const backgroundProperties = <>
       <section className="canvas-background-picker"><div className="property-caption"><PaintBucket size={14}/>{t("canvasBackground")}</div><div className="background-options">{BACKGROUND_OPTIONS.map(option => <button key={option} className={backgroundPattern === option ? "active" : ""} aria-pressed={backgroundPattern === option} title={t(backgroundLabel[option])} onClick={() => onChange({ ...board, background: option })}><span className={`background-swatch ${option}`}/><span>{t(backgroundLabel[option])}</span></button>)}</div><div className="canvas-background-media-control">
@@ -1588,7 +1700,7 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
           </div>
           <label>{t("textBackground")}<span className="color-with-clear"><input type="color" value={"backgroundColor" in selectedEl ? selectedEl.backgroundColor ?? palette.fill : palette.fill} onChange={e => patch({ backgroundColor: e.target.value })}/><button className="icon-button" aria-label={t("clearBackground")} title={t("clearBackground")} onClick={() => patch({ backgroundColor: undefined })}><X size={14}/></button></span></label>
         </>}
-      </>)}
+      </>, false, "content")}
         {selected?.kind === "nodes" && inspectorGroup(vi ? "Nhánh mind map" : "Mind map branch", <>
         <button className="secondary-button" onClick={() => patch({ collapsed: !("collapsed" in selectedEl && selectedEl.collapsed) })}>{t("collapsed" in selectedEl && selectedEl.collapsed ? "expand" : "collapse")}</button><button className="secondary-button" onClick={openMindMapLayout}>{t("arrangeMapSmart")}</button><section className="mind-map-branch-tools"><strong>{t("mindMapBranchTools")}</strong><small>{selectedMindMapHasLocked ? t("mindMapBranchLocked") : t("mindMapBranchHint")}</small><label>{t("mindMapRotationAngle")}<input type="number" min="15" max="360" step="15" value={mindMapRotationAngle} onChange={event => { if (event.target.value !== "" && Number.isFinite(event.target.valueAsNumber)) setMindMapRotationAngle(clamp(Math.round(event.target.valueAsNumber / 15) * 15, 15, 360)); }}/></label><div><button type="button" disabled={selectedMindMapHasLocked} onClick={() => onChange(rotateMindMapSubtree(board, selected.id, -mindMapRotationAngle))}><RotateCcw size={14}/>{t("rotateByAngle", { angle: -mindMapRotationAngle })}</button><button type="button" disabled={selectedMindMapHasLocked} onClick={() => onChange(rotateMindMapSubtree(board, selected.id, mindMapRotationAngle))}><RotateCw size={14}/>{t("rotateByAngle", { angle: mindMapRotationAngle })}</button></div></section>
       </>)}
@@ -1601,8 +1713,145 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
         onMove={(sourceId, targetId) => onChange(moveLayer(board, sourceId, targetId))}
         onToggleHidden={(selection, value) => onChange(setElementFlags(board, [selection], { hidden: value }))}
         onToggleLocked={(selection, value) => onChange(setElementFlags(board, [selection], { locked: value }))}/>;
+  const menuLabel = (vietnamese: string, english: string) => vi ? vietnamese : english;
+  const mac = typeof navigator !== "undefined" && /Mac|iPad|iPhone/.test(navigator.platform);
+  const command = mac ? "⌘" : "Ctrl+";
+  const menuEntries = (): CanvasMenuItem[][] => {
+    if (!contextMenu) return [];
+    const expanded = expandGroups(b, selections);
+    const editAllowed = !readOnly && expanded.length > 0 && expanded.every(item => !isLocked(item));
+    const pasteHere: CanvasMenuItem = { label: menuLabel("Dán tại đây", "Paste here"), icon: <ClipboardPaste size={16}/>,
+      run: () => void paste(contextMenu.point) };
+    const selectBounds = visibleSelectionBounds(b, selections);
+    if (contextMenu.blank || !selections.length) return [
+      readOnly ? [] : [pasteHere, ...(!roomMode ? [{ label: menuLabel("Chèn từ Tệp của tôi", "Insert from My files"),
+        icon: <FolderOpen size={16}/>, run: () => setDocumentPicker({ point: contextMenu.point }) }] : [])],
+      [{ label: t("fitCanvas"), icon: <Maximize2 size={16}/>, disabled: !canvasContentBounds(b), run: () => fitContext() }],
+    ];
+    const actions: CanvasMenuItem[] = [];
+    const show = (label: string, run: () => void) => actions.push({ label, run });
+    const openContent = (label: string) => show(label, () => revealProperty("content"));
+    const selectedEmbed = selected?.kind === "embeds" ? b.embeds.find(item => item.id === selected.id) : undefined;
+    const findElement = () => Array.from(frame.current?.querySelectorAll("[data-element],[data-ios-overlay-item]") ?? [])
+      .filter(element => element.getAttribute("data-element") === selected?.id || element.getAttribute("data-ios-overlay-item") === selected?.id);
+    if (selected && selectedEl && editAllowed) {
+      if (selected.kind === "texts" || selected.kind === "nodes") show(t("editText"), () => edit(selected));
+      if (selected.kind === "texts") {
+        openContent(menuLabel("Định dạng chữ", "Format text"));
+        if (!roomMode && selectedStudyText) show(t("askAiSelection"), openAiSelection);
+      }
+      if (selected.kind === "nodes") {
+        const collapsed = "collapsed" in selectedEl && selectedEl.collapsed;
+        show(t("addChild"), () => relative(false));
+        show(t("addSibling"), () => relative(true));
+        show(t(collapsed ? "expand" : "collapse"), () => patch({ collapsed: !collapsed }));
+        if (!selectedMindMapHasLocked) show(t("arrangeMapSmart"), openMindMapLayout);
+      }
+      if (selected.kind === "edges") show(menuLabel("Sửa nhãn đường nối", "Edit connector label"),
+        () => setContextName({ selection: selected, field: "label", value: "label" in selectedEl ? selectedEl.label ?? "" : "" }));
+      if (selected.kind === "shapes" || selected.kind === "drawings") {
+        show(menuLabel("Màu và nét", "Color and stroke"), () => revealProperty("appearance"));
+        if ("kind" in selectedEl && selectedEl.kind === "frame") show(menuLabel("Đổi tên khung", "Rename frame"),
+          () => setContextName({ selection: selected, field: "frameName", value: "frameName" in selectedEl ? selectedEl.frameName ?? "" : "" }));
+      }
+      if (selected.kind === "shapes" || selected.kind === "drawings" || selectedMedia?.kind === "image") actions.push({
+        label: menuLabel("Xoay", "Rotate"), icon: <RotateCw size={16}/>, items: [
+          { label: menuLabel("Xoay 90°", "Rotate 90°"), run: () => onChange(rotateSelection(board, selections, 90)) },
+          { label: t("resetRotation"), run: () => patch({ rotation: 0 }) },
+        ],
+      });
+      if (selectedMedia?.kind === "image" || selectedMedia?.kind === "video") {
+        openContent(t("crop"));
+        if (selectedMedia.crop) show(t("resetCrop"), () => patch({ crop: undefined }));
+      }
+      if (selectedMedia && selectedMedia.kind !== "image") {
+        openContent(menuLabel("Cắt đoạn", "Trim playback"));
+        if (selectedMedia.trimStart !== undefined || selectedMedia.trimEnd !== undefined) show(t("resetTrim"), () => patch({ trimStart: undefined, trimEnd: undefined }));
+      }
+    }
+    if (selectedEl && "text" in selectedEl) {
+      const text = selectedEl.text;
+      if (text) show(menuLabel("Sao chép văn bản", "Copy text"), () => void copyTextWithFallback(text));
+    }
+    if (selectedMedia && selectedMedia.kind !== "image") {
+      const player = findElement().map(element => element.querySelector<HTMLMediaElement>("audio,video")).find(Boolean);
+      if (player) show(player.paused ? menuLabel("Phát", "Play") : menuLabel("Tạm dừng", "Pause"), () => {
+        if (player.paused) void player.play().catch(() => {});
+        else player.pause();
+      });
+    }
+    if (selectedEmbed?.kind === "document") {
+      const docUrl = documentUrlFor(selectedEmbed);
+      if (docUrl) {
+        show(menuLabel("Mở rộng để đọc", "Expand to read"), () => {
+          const button = findElement().map(element => element.querySelector<HTMLButtonElement>(".document-viewer-header .document-fullscreen-toggle")).find(Boolean);
+          button?.click();
+        });
+        show(menuLabel("Tải tệp gốc", "Download original"), () => {
+          const name = selectedEmbed.fileName || selectedEmbed.title || "MindCanvas";
+          void fetch(docUrl).then(response => response.blob()).then(blob => downloadWorkspaceBlob(blob, name))
+            .catch(() => setMediaError(menuLabel("Không tải được tài liệu.", "Could not download the document.")));
+        });
+      }
+    } else if (selectedEmbed && /^https?:\/\//i.test(selectedEmbed.url)) {
+      show(menuLabel("Mở liên kết", "Open link"), () => window.open(selectedEmbed.url, "_blank", "noopener,noreferrer"));
+      show(menuLabel("Sao chép liên kết", "Copy link"), () => void copyTextWithFallback(selectedEmbed.url));
+    }
+    const workspaceFile = selectedMedia?.workspaceFileId ?? selectedEmbed?.workspaceFileId;
+    const documentId = selectedEmbed?.documentId;
+    const locate: CanvasFileSource | undefined = workspaceFile ? { source: "workspace", id: workspaceFile }
+      : documentId ? { source: "document", id: documentId } : undefined;
+    if (locate && !readOnly && !roomMode) show(menuLabel("Mở vị trí trong Tệp của tôi", "Locate in My files"), () => setDocumentPicker({ locate }));
+    const layer: CanvasMenuItem[] = ([
+      ["bringForward", "forward"], ["sendBackward", "backward"], ["bringFront", "front"], ["sendBack", "back"],
+    ] as const).map(([label, direction]) => ({ label: t(label), run: () => onChange(reorderSelection(board, selections, direction)) }));
+    const align: CanvasMenuItem[] = ([
+      ["alignLeft", "left"], ["alignCenter", "center"], ["alignRight", "right"],
+      ["alignTop", "top"], ["alignMiddle", "middle"], ["alignBottom", "bottom"],
+    ] as const).map(([label, direction]) => ({ label: t(label), run: () => onChange(alignSelection(board, selections, direction)) }));
+    if (selections.length >= 3) align.push(
+      { label: t("distributeHorizontal"), run: () => onChange(distributeSelection(board, selections, "horizontal")) },
+      { label: t("distributeVertical"), run: () => onChange(distributeSelection(board, selections, "vertical")) },
+    );
+    const grouped = board.groups?.some(group => group.elementIds.some(id => selections.some(item => item.id === id)));
+    const locked = expanded.some(isLocked), canFlag = selections.some(item => item.kind !== "edges");
+    const editGroup: CanvasMenuItem[] = [
+      { label: menuLabel("Sắp xếp lớp", "Layer order"), disabled: !editAllowed, items: layer },
+      ...(selections.length > 1 ? [
+        { label: t("group"), disabled: !editAllowed, shortcut: command + "G", run: () => onChange(groupSelection(board, selections)) },
+        { label: menuLabel("Căn chỉnh và phân bố", "Align and distribute"), disabled: !editAllowed, items: align },
+      ] : []),
+      ...(grouped ? [{ label: t("ungroup"), disabled: !editAllowed, run: () => onChange(ungroupSelection(board, selections)) }] : []),
+      ...(canFlag ? [
+        { label: t(locked ? "unlock" : "lock"), run: () => onChange(setElementFlags(board, selections, { locked: !locked })) },
+        { label: t("hide"), disabled: !editAllowed, run: () => { onChange(setElementFlags(board, selections, { hidden: true })); setSelected(null); } },
+      ] : []),
+    ];
+    return [
+      actions,
+      [{ label: t("copyElements"), icon: <Copy size={16}/>, shortcut: command + "C", run: () => void copy() },
+        ...(!readOnly ? [{ label: t("duplicate"), shortcut: command + "D", disabled: !editAllowed || selections.every(item => item.kind === "edges"), run: duplicate }, pasteHere] : [])],
+      readOnly ? [] : editGroup,
+      [{ label: t("fitSelection"), icon: <Maximize2 size={16}/>, disabled: !selectBounds, run: () => fitContext(selections) },
+        ...(!readOnly ? [{ label: menuLabel("Mở thuộc tính", "Open properties"), icon: <SlidersHorizontal size={16}/>, run: () => revealProperty() }] : [])],
+      readOnly ? [] : [{ label: selected?.kind === "edges" ? menuLabel("Xóa liên kết", "Delete connector") : menuLabel("Xóa khỏi canvas", "Remove from canvas"),
+        icon: <Trash2 size={16}/>, shortcut: "Del", danger: true, disabled: !editAllowed, run: remove }],
+    ];
+  };
+  const contextTitle = contextMenu?.blank || !selections.length ? "Canvas" : selections.length > 1
+    ? selections.length + " " + t("selectedElements")
+    : selectedEl && "name" in selectedEl ? selectedEl.name
+      : selectedEl && "title" in selectedEl && selectedEl.title ? selectedEl.title
+      : selectedEl && "label" in selectedEl && selectedEl.label ? selectedEl.label
+      : selected ? t(labelKey[selected.kind]) : "Canvas";
   return <div className={`editor-layout toolbar-${toolbarPosition} ${drawingTool ? "drawing-size-active" : ""} ${readOnly ? "editor-readonly" : ""} ${iosTouchFallback ? "ios-touch-fallback" : ""} ${paperSurface ? "paper-canvas" : ""}`} aria-readonly={readOnly} data-input-mode={inputMode} data-inspector-open={inspectorOpen && !readOnly}>
-    <div ref={frame} className="editor-frame" onDragOver={event => { if (!roomMode && [...event.dataTransfer.types].includes("Files")) event.preventDefault(); }} onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); if (!roomMode && !readOnly) addCanvasFiles([...event.dataTransfer.files]); }} onPaste={event => {
+    <div ref={frame} className="editor-frame" onContextMenu={contextFromCanvas}
+      onKeyDown={event => {
+        if (event.target !== svg.current || (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))) return;
+        event.preventDefault(); event.stopPropagation();
+        const rect = svg.current?.getBoundingClientRect();
+        if (rect) openContextMenu(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      }} onDragOver={event => { if (!roomMode && [...event.dataTransfer.types].includes("Files")) event.preventDefault(); }} onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); if (!roomMode && !readOnly) addCanvasFiles([...event.dataTransfer.files]); }} onPaste={event => {
       const target = event.target as HTMLElement;
       if (target.closest("input, textarea, select, [contenteditable=true], dialog")) return;
       if (readOnly) return;
@@ -1612,7 +1861,10 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
       else void paste();
     }}>
       {onToggleFullscreen && <button type="button" className="canvas-fullscreen-toggle icon-button" aria-label={t(isFullscreen ? "exitFullscreen" : "maximizeCanvas")} title={t(isFullscreen ? "exitFullscreen" : "maximizeCanvas")} onClick={onToggleFullscreen}>{isFullscreen ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}</button>}
-      {!readOnly && <MobileQuickActions hasSelection={selections.length > 0} canEditSelection={canEditSelection} canPaste onCopy={copy} onPaste={paste} onDuplicate={duplicate} onDelete={remove} canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo}/>}
+      {!readOnly && <MobileQuickActions hasSelection={selections.length > 0} canEditSelection={canEditSelection} canPaste onMore={embeddedDemo ? undefined : button => {
+        const rect = button.getBoundingClientRect();
+        openContextMenu(rect.left, rect.bottom + 5, undefined, false, button);
+      }} onCopy={copy} onPaste={() => paste()} onDuplicate={duplicate} onDelete={remove} canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo}/>}
       {!readOnly && <div ref={toolbar} className={`drawing-toolbar toolbar-${toolbarExpanded ? "expanded" : "collapsed"} ${toolbarOverflowing ? "toolbar-overflowing" : ""}`} role="toolbar" aria-label={t("properties")}>
         {!toolbarExpanded && <button type="button" className="toolbar-current-tool selected" aria-label={t(activeToolMode)} title={t(activeToolMode)} onClick={() => setToolbarExpanded(true)}><ActiveToolIcon size={18}/></button>}
         <button type="button" className="toolbar-toggle" aria-expanded={toolbarExpanded} aria-label={t(toolbarExpanded ? "collapseToolbar" : "expandToolbar")} title={t(toolbarExpanded ? "collapseToolbar" : "expandToolbar")} onClick={() => { toolbarUserExpanded.current = true; setToolbarExpanded(value => !value); }}>{toolbarExpanded ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}</button>
@@ -1624,7 +1876,7 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
           <button key={id} data-tool={id} className={`${tool === id ? "selected" : ""} ${["select", "hand", "text", "pen", "highlighter", "eraser"].includes(id) ? "mobile-primary-tool" : "mobile-secondary-tool"}`} aria-pressed={tool === id} aria-label={t(id)} title={t(id) + " (" + key + ")"} {...toolbarToolEvents(id)}><Icon size={19}/></button>)}
         <span className="toolbar-divider"/>{!paperSurface && <button className="mobile-extra-action" aria-label={t("node")} title={t("node")} onClick={addNode}><Plus size={20}/></button>}
         {!roomMode && <><button className="mobile-extra-action" aria-label={t("insertMedia")} title={t("insertMediaHint")} onClick={openMediaPicker}><ImagePlus size={19}/></button>
-        {!embeddedDemo && <><button className={`mobile-extra-action ${documentPanelOpen ? "selected" : ""}`} aria-pressed={documentPanelOpen} aria-label="Tài liệu" title="Chọn tài liệu đã tải lên" onClick={() => setDocumentPanelOpen(true)}><FileSpreadsheet size={19}/></button>
+        {!embeddedDemo && <><button className={`mobile-extra-action ${documentPanelOpen ? "selected" : ""}`} aria-pressed={documentPanelOpen} aria-label={menuLabel("Chèn từ Tệp của tôi", "Insert from My files")} title={menuLabel("Chèn từ Tệp của tôi", "Insert from My files")} onClick={() => setDocumentPicker({})}><FileSpreadsheet size={19}/></button>
         <button className="mobile-extra-action" aria-label={t("embedWeb")} title={t("embedHint")} onClick={() => { finishEdit(); setMediaError(""); setEmbedOpen(true); }}><Globe2 size={19}/></button></>}
         <button className="mobile-extra-action" aria-label={t("pasteImage")} title={t("pasteImageHint")} onClick={() => void addClipboardImage()}><ClipboardPaste size={18}/></button>
         <button className={`${isRecording ? "selected recording-button" : ""} mobile-extra-action`} aria-pressed={isRecording} aria-label={t(isRecording ? "stopRecording" : "recordAudio")} title={t(isRecording ? "stopRecording" : "recordAudio")} onClick={() => isRecording ? stopRecording() : void startRecording()}>{isRecording ? <Square size={17}/> : <Mic size={19}/>}</button>
@@ -1683,9 +1935,9 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
             return <g key={embed.id} data-element={embed.id} data-ios-embed-renderer={iosTouchFallback ? "overlay" : undefined} opacity={embed.opacity ?? 1} transform={`rotate(${embed.rotation ?? 0} ${embed.x + embed.width / 2} ${embed.y + embed.height / 2})`} onPointerDown={selectEmbed}>
               {iosTouchFallback ? <rect x={embed.x} y={embed.y} width={embed.width} height={embed.height} rx="10" fill="var(--surface-raised)" stroke="var(--line)" pointerEvents={interactive ? "auto" : "none"}/> : <foreignObject x={embed.x} y={embed.y} width={embed.width} height={embed.height} pointerEvents={interactive ? "auto" : "none"} onPointerDown={selectEmbed}>
                 <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} className={`canvas-embed ${embed.kind}`} aria-label={`${t("embed")}: ${embed.title || embed.url}`}>
-                  <div className="canvas-embed-header" onPointerDown={selectEmbed}><Globe2 size={14}/><span title={embed.url}>{embed.title || (embed.kind === "youtube" ? t("youtube") : embed.kind === "video" ? t("video") : t("webPage"))}</span></div>
+                  <div className="canvas-embed-header" onPointerDown={selectEmbed}><Globe2 size={14}/><span title={embed.kind === "document" ? embed.fileName || embed.title : embed.url}>{embed.title || (embed.kind === "youtube" ? t("youtube") : embed.kind === "video" ? t("video") : t("webPage"))}</span>{embedMore(embedSelection)}</div>
                   <div className="canvas-embed-body" onPointerDown={allowCanvasPointer}>
-                    {embed.kind === "document" ? documentUrlFor(embed) ? <DocumentViewer embedded onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, embed.rotation ?? 0)} owner={libraryDocumentFor(embed)?.owner ?? null} source={{ dataUrl: documentUrlFor(embed), name: embed.fileName || embed.title || "Tài liệu", mimeType: libraryDocumentFor(embed)?.mimeType || embed.mimeType || "application/octet-stream", kind: documentKindForEmbed(embed) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : embed.kind === "video" ? <video src={embed.url} controls playsInline preload="metadata" aria-label={embed.title || embed.url}/> : <iframe src={embed.url} title={embed.title || embed.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
+                    {embed.kind === "document" ? documentUrlFor(embed) ? <DocumentViewer embedded onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, embed.rotation ?? 0)} onCanvasContext={!embeddedDemo && interactive ? (iframe, point) => contextFromDocument(iframe, point, embed) : undefined} owner={libraryDocumentFor(embed)?.owner ?? null} source={{ dataUrl: documentUrlFor(embed), name: embed.fileName || embed.title || "Tài liệu", mimeType: libraryDocumentFor(embed)?.mimeType || embed.mimeType || "application/octet-stream", kind: documentKindForEmbed(embed) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : embed.kind === "video" ? <video src={embed.url} controls playsInline preload="metadata" aria-label={embed.title || embed.url}/> : <iframe src={embed.url} title={embed.title || embed.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
                   </div>
                 </div>
               </foreignObject>}
@@ -1783,9 +2035,9 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
           const selection = item.source === "media" ? { kind: "media" as const, id: item.id } : { kind: "embeds" as const, id: item.id };
           return <div key={`${item.source}-${item.id}`} className="ios-media-overlay-item" data-ios-overlay-item={item.id} style={{ left: item.left, top: item.top, width: item.screenWidth, height: item.screenHeight, opacity: item.opacity, transform: `rotate(${item.rotation}deg)`, transformOrigin: "center center", pointerEvents: activeToolMode === "select" || activeToolMode === "connector" ? "auto" : "none" }} onPointerDown={event => selectIOSOverlayElement(event, selection)}>
             {item.source === "media" && "src" in element ? renderCanvasMedia(element, iosMediaSources[element.id] ?? element.src) : "url" in element ? <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} className={`canvas-embed ${element.kind}`} aria-label={`${t("embed")}: ${element.title || element.url}`}>
-              <div className="canvas-embed-header" onPointerDown={event => selectIOSOverlayElement(event, selection)}><Globe2 size={14}/><span title={element.url}>{element.title || (element.kind === "youtube" ? t("youtube") : element.kind === "video" ? t("video") : t("webPage"))}</span></div>
+              <div className="canvas-embed-header" onPointerDown={event => selectIOSOverlayElement(event, selection)}><Globe2 size={14}/><span title={element.kind === "document" ? element.fileName || element.title : element.url}>{element.title || (element.kind === "youtube" ? t("youtube") : element.kind === "video" ? t("video") : t("webPage"))}</span>{embedMore(selection)}</div>
               <div className="canvas-embed-body" onPointerDown={event => event.stopPropagation()}>
-                {element.kind === "document" ? documentUrlFor(element) ? <DocumentViewer embedded onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, element.rotation ?? 0)} owner={libraryDocumentFor(element)?.owner ?? null} source={{ dataUrl: documentUrlFor(element), name: element.fileName || element.title || "Tài liệu", mimeType: libraryDocumentFor(element)?.mimeType || element.mimeType || "application/octet-stream", kind: documentKindForEmbed(element) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : element.kind === "video" ? <video src={element.url} controls playsInline preload="metadata" aria-label={element.title || element.url}/> : <iframe src={element.url} title={element.title || element.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
+                {element.kind === "document" ? documentUrlFor(element) ? <DocumentViewer embedded onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, element.rotation ?? 0)} onCanvasContext={!embeddedDemo && interactive ? (iframe, point) => contextFromDocument(iframe, point, element) : undefined} owner={libraryDocumentFor(element)?.owner ?? null} source={{ dataUrl: documentUrlFor(element), name: element.fileName || element.title || "Tài liệu", mimeType: libraryDocumentFor(element)?.mimeType || element.mimeType || "application/octet-stream", kind: documentKindForEmbed(element) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : element.kind === "video" ? <video src={element.url} controls playsInline preload="metadata" aria-label={element.title || element.url}/> : <iframe src={element.url} title={element.title || element.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
               </div>
             </div> : null}
           </div>;
@@ -1804,7 +2056,7 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
         <div className="canvas-tools-sheet-grid">{[...hiddenToolbarTools, ...tools.filter(item => visibleToolIds.includes(item.id) && ["line", "rect", "ellipse", "triangle", "connector"].includes(item.id))].map(({ id, icon: Icon }) => <button key={id} data-tool={id} type="button" className={tool === id ? "selected" : ""} onClick={() => chooseTool(id)}><Icon size={19}/><span>{t(id)}</span></button>)}
           {!paperSurface && <button onClick={() => { addNode(); setMobileMoreOpen(false); }}><Plus size={19}/><span>{t("node")}</span></button>}
           {!roomMode && <><button onClick={() => { openMediaPicker(); setMobileMoreOpen(false); }}><ImagePlus size={19}/><span>{t("insertMedia")}</span></button>
-          {!embeddedDemo && <><button onClick={() => { setDocumentPanelOpen(true); setMobileMoreOpen(false); }}><FileSpreadsheet size={19}/><span>Tài liệu</span></button>
+          {!embeddedDemo && <><button onClick={() => { setDocumentPicker({}); setMobileMoreOpen(false); }}><FileSpreadsheet size={19}/><span>{vi ? "Chèn từ Tệp của tôi" : "Insert from My files"}</span></button>
           <button onClick={() => { setEmbedOpen(true); setMobileMoreOpen(false); }}><Globe2 size={19}/><span>{t("embedWeb")}</span></button></>}
           {iosTouchFallback && <button onClick={() => { void paste(); setMobileMoreOpen(false); }}><ClipboardPaste size={19}/><span>{t("pasteImage")}</span></button>}
           {iosTouchFallback && <button className={isRecording ? "selected recording-button" : ""} aria-pressed={isRecording} onClick={() => { if (isRecording) stopRecording(); else void startRecording(); setMobileMoreOpen(false); }}>{isRecording ? <Square size={19}/> : <Mic size={19}/>}<span>{t(isRecording ? "stopRecording" : "recordAudio")}</span></button>}</>}
@@ -1863,14 +2115,23 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
       <footer className="actions"><button type="button" className="secondary-button" onClick={() => setMindMapLayoutOpen(false)}>{t("cancel")}</button><button className="primary-button">{t("mindMapLayoutApply")}</button></footer>
     </form></Dialog>}
     {sourceView && <SourceDocumentPanel source={sourceView} onClose={() => setSourceView(null)}/>}
-    {documentPanelOpen && <Dialog title="Tài liệu đã tải lên" onClose={() => setDocumentPanelOpen(false)}>
-      <div className="canvas-document-picker">
-        <p className="dialog-hint">Chọn tài liệu để chèn vào tâm vùng canvas đang nhìn thấy. Xóa phần tử trên canvas không xóa file trong thư viện.</p>
-        <label className="document-search"><Search size={16}/><input autoFocus value={documentQuery} onChange={event => setDocumentQuery(event.target.value)} placeholder="Tìm tài liệu…"/></label>
-        <div className="canvas-document-filter"><button type="button" className={documentKindFilter === "all" ? "active" : ""} onClick={() => setDocumentKindFilter("all")}>Tất cả</button>{(["pdf", "docx", "pptx", "xlsx", "html"] as DocumentKind[]).map(kind => <button type="button" key={kind} className={documentKindFilter === kind ? "active" : ""} onClick={() => setDocumentKindFilter(kind)}>{kind.toUpperCase()}</button>)}</div>
-        <div className="canvas-document-list">{documents.filter(document => (documentKindFilter === "all" || document.kind === documentKindFilter) && (!documentQuery.trim() || document.name.toLocaleLowerCase().includes(documentQuery.trim().toLocaleLowerCase()))).map(document => <button type="button" className="canvas-document-option" key={document.id} onClick={() => insertLibraryDocument(document)}><FileSpreadsheet size={18}/><span><strong>{document.name}</strong><small>{document.kind.toUpperCase()} · {new Date(document.updatedAt).toLocaleDateString()}</small></span><Plus size={16}/></button>)}{!documents.length && <div className="empty-state"><FileSpreadsheet size={30}/><p>Chưa có tài liệu. Hãy upload trong Quản lý thư mục trước.</p></div>}</div>
-      </div>
+    {contextMenu && <CanvasContextMenu key={contextMenu.anchor.x + ":" + contextMenu.anchor.y}
+      anchor={contextMenu.anchor} title={contextTitle} groups={menuEntries()} onClose={closeContextMenu}/>}
+    {contextName && <Dialog title={contextName.field === "label" ? menuLabel("Sửa nhãn đường nối", "Edit connector label") : menuLabel("Đổi tên khung", "Rename frame")} onClose={() => setContextName(null)}>
+      <form onSubmit={event => {
+        event.preventDefault();
+        const { selection, field, value } = contextName;
+        const source = boardRef.current;
+        if (!readOnly && !isLocked(selection)) onChange({ ...source, [selection.kind]: source[selection.kind].map(item => item.id === selection.id ? { ...item, [field]: value.trim() || undefined } : item) });
+        setContextName(null);
+      }}><label>{t("label")}<input autoFocus maxLength={contextName.field === "label" ? 500 : 100} value={contextName.value}
+        onChange={event => setContextName({ ...contextName, value: event.target.value })}/></label>
+        <footer className="actions"><button type="button" onClick={() => setContextName(null)}>{t("cancel")}</button><button type="submit" className="primary-button">{t("save")}</button></footer>
+      </form>
     </Dialog>}
+    {documentPicker && <CanvasFilePicker key={filesOwner ?? "guest"} owner={filesOwner} folders={fileFolders} documents={documents}
+      mediaKind={name => mediaKindFor("", name, iosTouchFallback)} maxBytes={maxPickerBytes} onInsert={insertWorkspaceFiles}
+      onClose={() => setDocumentPicker(null)} initialSource={documentPicker.locate}/>}
     {embedOpen && <Dialog title={t("embedWeb")} onClose={() => setEmbedOpen(false)}><form onSubmit={event => { event.preventDefault(); insertEmbed(); }}>
       <label>{t("embedUrl")}<input autoFocus required type="url" placeholder={t("embedPlaceholder")} value={embedUrl} onChange={event => setEmbedUrl(event.target.value)}/></label>
       <label>{t("embedTitle")}<input maxLength={500} value={embedTitle} onChange={event => setEmbedTitle(event.target.value)}/></label>

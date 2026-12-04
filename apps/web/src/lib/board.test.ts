@@ -72,6 +72,9 @@ describe("Editable canvas model", () => {
     const parsed = parseBoard({ ...blankBoard(), embeds: [documentEmbed] });
     expect(parsed.embeds).toEqual([documentEmbed]);
     expect(exportCanvasSvg(parsed)).toContain("notes.pdf");
+    const html = { ...documentEmbed, id: "html", title: "notes.html", fileName: "notes.html", mimeType: "text/html",
+      workspaceFileId: "workspace-html", url: "data:text/html;base64,PGgxPk5vdGVzPC9oMT4=" };
+    expect(parseBoard({ ...blankBoard(), embeds: [html] }).embeds).toEqual([html]);
     expect(() => parseBoard({ ...blankBoard(), embeds: [{ ...documentEmbed, url: "data:text/html;base64,AA==" }] })).toThrow("Invalid embedded document");
     expect(() => parseBoard({ ...blankBoard(), embeds: [{ ...documentEmbed, kind: "document", url: "https://example.com/file.pdf" }] })).toThrow("Invalid embedded document");
   });

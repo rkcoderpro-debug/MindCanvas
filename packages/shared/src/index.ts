@@ -106,6 +106,7 @@ export type CanvasMedia = {
   kind: CanvasMediaKind;
   /** Embedded data URL so exported .mindcanvas files remain self-contained. */
   src: string;
+  workspaceFileId?: string;
   name: string;
   mimeType?: string;
   x: number;
@@ -137,6 +138,7 @@ export type CanvasEmbed = {
   /** Stable local document reference. The document bytes live in the shared local repository, not in each board. */
   documentId?: string;
   revisionId?: string;
+  workspaceFileId?: string;
   x: number;
   y: number;
   width: number;

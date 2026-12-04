@@ -5,22 +5,25 @@ import { useLanguage } from "../lib/i18n";
 import { learningHubRevision, readLearningHub } from "../lib/learningHub";
 import { loadHubProgress, saveHubProgressEvent } from "../lib/learningHubProgress";
 import { emptyHubProgress, renderLearningHub } from "../../../../packages/shared/src/learningHub.js";
-import { readCanvasFrameZoom, type CanvasFrameZoomHandler } from "../lib/canvasFrameZoom";
+import { readCanvasFrameContext, readCanvasFrameZoom, type CanvasFrameContextHandler, type CanvasFrameZoomHandler } from "../lib/canvasFrameZoom";
 
-export default function HtmlDocumentViewer({ html, title, owner = null, onReady, controls = true, onCanvasZoom, canvasZoomActive = true }: {
+export default function HtmlDocumentViewer({ html, title, owner = null, onReady, controls = true, onCanvasZoom, onCanvasContext, canvasZoomActive = true }: {
   html: string; title: string; owner?: string | null; onReady?: () => void; controls?: boolean;
-  onCanvasZoom?: CanvasFrameZoomHandler; canvasZoomActive?: boolean;
+  onCanvasZoom?: CanvasFrameZoomHandler; onCanvasContext?: CanvasFrameContextHandler; canvasZoomActive?: boolean;
 }) {
   const { language } = useLanguage();
   const root = useRef<HTMLDivElement>(null), [expanded, setExpanded] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const id = useId();
-  const canvasZoomToken = onCanvasZoom ? id : undefined;
+  const canvasZoomToken = onCanvasZoom || onCanvasContext ? id : undefined;
   const canvasZoom = useRef(onCanvasZoom);
   canvasZoom.current = onCanvasZoom;
+  const canvasContext = useRef(onCanvasContext);
+  canvasContext.current = onCanvasContext;
+  const contextActive = !!onCanvasContext && canvasZoomActive;
   const syncCanvasZoomMode = () => {
     if (canvasZoomToken) frame.current?.contentWindow?.postMessage({
-      type:"mindcanvas-frame-zoom-mode", token:canvasZoomToken, active:canvasZoomActive,
+      type:"mindcanvas-frame-zoom-mode", token:canvasZoomToken, active:canvasZoomActive, contextActive,
     }, "*");
   };
   useEffect(() => {
@@ -30,11 +33,15 @@ export default function HtmlDocumentViewer({ html, title, owner = null, onReady,
       if (!iframe || !canvasZoomActive) return;
       const zoom = readCanvasFrameZoom(event, iframe, canvasZoomToken);
       if (zoom) canvasZoom.current?.(iframe, zoom);
+      else if (contextActive) {
+        const point = readCanvasFrameContext(event, iframe, canvasZoomToken);
+        if (point) canvasContext.current?.(iframe, point);
+      }
     };
     syncCanvasZoomMode();
     window.addEventListener("message", relayZoom);
     return () => window.removeEventListener("message", relayZoom);
-  }, [canvasZoomToken, canvasZoomActive]);
+  }, [canvasZoomToken, canvasZoomActive, contextActive]);
   const [ready, setReady] = useState<{ html: string; owner: string | null; src: string; error: string } | null>(null);
   const [storageError, setStorageError] = useState("");
   const prepared = useMemo(() => {

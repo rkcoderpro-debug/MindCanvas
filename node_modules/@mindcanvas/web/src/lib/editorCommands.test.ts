@@ -10,6 +10,15 @@ describe("Editor commands", () => {
     expect(first.board.nodes).toHaveLength(1);expect(second.board.nodes).toHaveLength(2);expect(second.board.nodes[1].x-first.board.nodes[0].x).toBe(24);
     expect(second.board.groups).toHaveLength(2); expect(new Set(second.board.layerOrder).size).toBe(4); expect(parseBoard(second.board)).toBeTruthy();
   });
+  it("pastes a selection at the requested canvas point with the same spacing", () => {
+    const source = fixture();
+    const target = blankBoard();
+    const result = pasteSelection(target, source, [{ kind: "nodes", id: "n" }, { kind: "texts", id: "t" }], 48, { x: 520, y: -85 });
+    expect(result.board.nodes[0]).toMatchObject({ x: 520, y: -85 });
+    expect(result.board.texts[0]).toMatchObject({ x: 820, y: -55 });
+    expect(result.board.nodes[0].id).not.toBe("n");
+    expect(target.nodes).toHaveLength(0);
+  });
   it("preserves legacy order and appends newly created elements above all types", () => {
     const b=fixture(); expect(orderedElements(b).map(s=>s.id)).toEqual(["s","t","n"]);
     const next=normalizeEditor({...b,drawings:[{id:"p",points:[{x:0,y:0}],width:3,opacity:1,color:"#123456"}]},b);

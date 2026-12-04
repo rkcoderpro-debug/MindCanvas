@@ -1,3 +1,4 @@
+import { addWorkspaceFile } from "../../src/lib/workspaceFiles";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { sampleDocx, samplePdf } from "./document-fixtures.mjs";
@@ -252,6 +253,20 @@ async function main() {
       id: "qa-docx", kind: "document", title: "DOCX QA", fileName: "MindCanvas_DOCX_QA.docx", mimeType,
       url: "data:" + mimeType + ";base64," + await sampleDocx(), x: 120, y: 90, width: 520, height: 480,
     }];
+    if (new URLSearchParams(location.search).has("menu")) {
+      board.shapes = [{ id: "qa-rect", kind: "rect", x: 20, y: 20, width: 75, height: 57, color: "#fecaca" }];
+      if (!localStorage.getItem("mindcanvas:qa-canvas-files")) {
+        const root = await addFolder(null, "Vật lí");
+        const nested = await addFolder(null, "Ôn tập", root.id);
+        await addWorkspaceFile(null, null, new File(["<h1>Root preview</h1>"], "Đề ôn.html", { type: "text/html" }));
+        await addWorkspaceFile(null, nested.id, new File(["<h1>Nested preview</h1>"], "Đề ôn.html", { type: "text/html" }));
+        const pixels = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/2QAAAAASUVORK5CYII="), char => char.charCodeAt(0));
+        await addWorkspaceFile(null, nested.id, new File([pixels], "Sơ đồ.png", { type: "image/png" }));
+        await addWorkspaceFile(null, nested.id, new File(["invalid image data"], "Ảnh lỗi.png", { type: "image/png" }));
+        await addWorkspaceFile(null, nested.id, new File(["unsupported"], "Tệp không hỗ trợ.zip"));
+        localStorage.setItem("mindcanvas:qa-canvas-files", "1");
+      }
+    }
     cacheProject(null, { board, id: board.id, title: board.title, updatedAt: board.updatedAt, folderId: null, pending: false });
     await waitForProjectCache(null);
     root.render(<App/>);

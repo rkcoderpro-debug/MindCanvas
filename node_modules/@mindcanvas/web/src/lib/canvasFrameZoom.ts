@@ -4,6 +4,7 @@ type WheelZoom = { kind: "wheel"; deltaY: number; deltaMode: number };
 type PinchZoom = { kind: "pinch"; factor: number };
 export type CanvasFrameZoom = (WheelZoom | PinchZoom) & { x: number; y: number };
 export type CanvasFrameZoomHandler = (frame: HTMLIFrameElement, zoom: CanvasFrameZoom) => void;
+export type CanvasFrameContextHandler = (frame: HTMLIFrameElement, point: ViewportAnchor) => void;
 
 type NativePinch = Event & { scale: number; clientX: number; clientY: number };
 
@@ -55,11 +56,32 @@ export function listenCanvasPinch(
   };
 }
 
-function wireFrameZoom(token: string, listenPinch: typeof listenCanvasPinch) {
+function frameContextTarget(event: MouseEvent, scope: Window) {
+  const target = event.target as Element | null;
+  const selection = scope.getSelection();
+  return !event.defaultPrevented && !target?.closest?.("a,button,input,textarea,select,label,summary,[role=button],[contenteditable],video,audio")
+    && (!selection || selection.isCollapsed);
+}
+
+export function listenCanvasFrameContext(scope: Window, enabled: () => boolean, show: (point: ViewportAnchor) => void,
+  accepts = frameContextTarget) {
+  const context = (event: MouseEvent) => {
+    if (!enabled() || !accepts(event, scope)) return;
+    event.preventDefault();
+    show({ x: event.clientX / Math.max(1, scope.innerWidth), y: event.clientY / Math.max(1, scope.innerHeight) });
+  };
+  scope.addEventListener("contextmenu", context);
+  return () => scope.removeEventListener("contextmenu", context);
+}
+
+function wireFrameZoom(token: string, listenPinch: typeof listenCanvasPinch, listenContext: typeof listenCanvasFrameContext,
+  acceptsContext: typeof frameContextTarget) {
   let active = true;
+  let contextActive = false;
   window.addEventListener("message", event => {
     if (event.source === window.parent && event.data?.type === "mindcanvas-frame-zoom-mode" && event.data.token === token) {
       active = event.data.active === true;
+      contextActive = event.data.contextActive === true;
     }
   });
   const send = (x: number, y: number, movement: WheelZoom | PinchZoom) => {
@@ -78,10 +100,13 @@ function wireFrameZoom(token: string, listenPinch: typeof listenCanvasPinch) {
     send(event.clientX, event.clientY, {kind:"wheel", deltaY:event.deltaY, deltaMode:event.deltaMode});
   }, {capture:true, passive:false});
   listenPinch(window, () => active, (factor, x, y) => send(x, y, {kind:"pinch", factor}));
+  listenContext(window, () => contextActive, point => {
+    window.parent.postMessage({ type: "mindcanvas-frame-context", token, ...point }, "*");
+  }, acceptsContext);
 }
 
 export function canvasFrameZoomScript(token: string) {
-  return `(${wireFrameZoom.toString()})(${JSON.stringify(token).replaceAll("<", "\\u003c")}, ${listenCanvasPinch.toString()});`;
+  return `(${wireFrameZoom.toString()})(${JSON.stringify(token).replaceAll("<", "\\u003c")}, ${listenCanvasPinch.toString()}, ${listenCanvasFrameContext.toString()}, ${frameContextTarget.toString()});`;
 }
 
 export function readCanvasFrameZoom(event: MessageEvent, frame: HTMLIFrameElement, token: string): CanvasFrameZoom | null {
@@ -98,7 +123,14 @@ export function readCanvasFrameZoom(event: MessageEvent, frame: HTMLIFrameElemen
   return null;
 }
 
-export function canvasFrameClientPoint(frame: HTMLIFrameElement, zoom: CanvasFrameZoom, rotation: number): ViewportAnchor {
+export function readCanvasFrameContext(event: MessageEvent, frame: HTMLIFrameElement, token: string): ViewportAnchor | null {
+  const data = event.data;
+  if (!frame.contentWindow || event.source !== frame.contentWindow || data?.type !== "mindcanvas-frame-context" || data.token !== token) return null;
+  const { x, y } = data;
+  return Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+}
+
+export function canvasFrameClientPoint(frame: HTMLIFrameElement, zoom: ViewportAnchor, rotation: number): ViewportAnchor {
   const rect = frame.getBoundingClientRect();
   if (!rotation) return { x:rect.left + zoom.x * rect.width, y:rect.top + zoom.y * rect.height };
   const angle = rotation * Math.PI / 180;

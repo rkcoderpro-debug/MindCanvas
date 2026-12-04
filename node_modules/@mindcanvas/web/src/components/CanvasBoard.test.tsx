@@ -365,19 +365,19 @@ describe("Canvas interactions", () => {
     expect(eraserControl.querySelector<HTMLInputElement>('input[type="range"]')).toMatchObject({ min: "4", max: "120" });
   });
 
-  it("expands mobile quick actions and duplicates the current selection", async () => {
+  it("opens the mobile element menu and duplicates the current selection", async () => {
     const b = { ...blankBoard(), texts: [{ id: "text", text: "Quick", x: 20, y: 40, width: 160 }] };
     await act(async () => root.render(<Harness initial={b}/>));
     const svg = host.querySelector("svg.canvas-svg")!;
     await act(async () => { pointer(host.querySelector('[data-element="text"]')!, "pointerdown", 30, 50); pointer(svg, "pointerup", 30, 50); });
     await act(async () => (host.querySelector(".mobile-quick-actions-trigger") as HTMLButtonElement).click());
-    expect(host.querySelector(".mobile-quick-actions-menu")).not.toBeNull();
-    const duplicate = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.includes("Nhân đôi"))!;
+    expect(document.querySelector(".canvas-context-menu")).not.toBeNull();
+    const duplicate = [...document.querySelectorAll<HTMLButtonElement>('.canvas-context-menu [role="menuitem"]')].find(button => button.textContent?.includes("Nhân đôi"))!;
     expect(duplicate.disabled).toBe(false);
     await act(async () => duplicate.click());
     expect(current.texts).toHaveLength(2);
     expect(commit).toHaveBeenCalledTimes(1);
-    expect(host.querySelector(".mobile-quick-actions-menu")).toBeNull();
+    expect(document.querySelector(".canvas-context-menu")).toBeNull();
   });
 
   it("creates an inline text editor, escapes without inserting an element", async () => {

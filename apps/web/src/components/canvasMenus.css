@@ -1,0 +1,32 @@
+.canvas-context-menu {
+  position: fixed; inset: 0 auto auto 0; z-index: 1600; width: 268px; overflow: auto; overscroll-behavior: contain;
+  color: var(--text); background: var(--surface-raised); border: 1px solid var(--line); border-radius: 13px;
+  padding: 5px; box-shadow: 0 14px 40px var(--shadow-strong); scrollbar-width: thin;
+}
+.canvas-menu-heading { display: flex; align-items: center; gap: 7px; min-height: 33px; padding-inline: 7px 3px; }
+.canvas-menu-heading strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.canvas-menu-heading button { display: grid; place-items: center; padding: 5px; color: var(--muted); background: transparent; }
+.canvas-context-menu [role=group] { padding-block: 3px; border-top: 1px solid var(--line); }
+.canvas-context-menu [role=menuitem] { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 5px 8px; border: 0; background: transparent; color: var(--text); text-align: start; font-size: 13px; }
+.canvas-context-menu [role=menuitem] > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
+.canvas-menu-icon { flex: 0 0 16px; display: grid; place-items: center; color: var(--muted); }
+.canvas-context-menu [role=menuitem]:is(:hover,:focus-visible):not(:disabled) { background: var(--accent-soft); }
+.canvas-context-menu [role=menuitem][disabled] { opacity: .48; }
+.canvas-context-menu [role=menuitem].canvas-menu-danger { color: var(--danger); }
+.canvas-context-menu kbd { font: inherit; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.canvas-embed-menu { display: grid; place-items: center; flex: 0 0 auto; padding: 3px 5px; color: inherit; background: transparent; }
+.canvas-embed-menu:hover { background: var(--hover); }
+@media (pointer: coarse) {
+  .canvas-context-menu [role=menuitem], .canvas-menu-heading button { min-height: 44px; }
+}
+.canvas-file-picker { display: grid; gap: 10px; min-width: 0; }
+.canvas-file-picker nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.canvas-file-picker nav button { font-size: 12px; padding: 5px 7px; overflow-wrap: anywhere; }
+.canvas-file-picker-tools { display: flex; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.canvas-file-picker-tools .document-search { flex: 1 1 180px; min-width: 0; }
+.canvas-file-picker .canvas-document-list { max-height: min(47dvh, 386px); overscroll-behavior: contain; }
+.canvas-file-picker .canvas-document-option { text-align: start; min-height: 44px; }
+.canvas-file-picker .canvas-document-option[aria-pressed=true] { background: var(--accent-soft); }
+.canvas-file-picker .canvas-document-option strong, .canvas-file-picker .canvas-document-option small { overflow-wrap: anywhere; }
+.canvas-file-picker .canvas-file-folder { border-style: dashed; }
+.canvas-file-picker-status { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }

@@ -1,16 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Minus, MoveHorizontal, Plus, RefreshCw } from "lucide-react";
 import { useLanguage } from "../lib/i18n";
-import { listenCanvasPinch, type CanvasFrameZoomHandler } from "../lib/canvasFrameZoom";
+import { listenCanvasFrameContext, listenCanvasPinch, type CanvasFrameContextHandler, type CanvasFrameZoomHandler } from "../lib/canvasFrameZoom";
 import { DOCX_FRAME_HTML, renderDocxView } from "../lib/docxView";
 
 type ZoomAnchor = { x: number; y: number; paperX: number; paperY: number };
 const clampZoom = (scale: number) => Math.min(3, Math.max(.1, scale));
 
-export default function DocxViewer({ dataUrl, onReady, onCanvasZoom }: {
+export default function DocxViewer({ dataUrl, onReady, onCanvasZoom, onCanvasContext }: {
   dataUrl: string;
   onReady?: () => void;
   onCanvasZoom?: CanvasFrameZoomHandler;
+  onCanvasContext?: CanvasFrameContextHandler;
 }) {
   const { t } = useLanguage();
   const viewport = useRef<HTMLDivElement>(null);
@@ -20,6 +21,9 @@ export default function DocxViewer({ dataUrl, onReady, onCanvasZoom }: {
   const canvasZoom = useRef(onCanvasZoom);
   canvasZoom.current = onCanvasZoom;
   const canZoomCanvas = !!onCanvasZoom;
+  const canvasContext = useRef(onCanvasContext);
+  canvasContext.current = onCanvasContext;
+  const canOpenContext = !!onCanvasContext;
   const pages = useRef<HTMLElement[]>([]);
   const [frameRevision, setFrameRevision] = useState(0);
   const [retry, setRetry] = useState(0);
@@ -101,7 +105,7 @@ export default function DocxViewer({ dataUrl, onReady, onCanvasZoom }: {
   useLayoutEffect(() => {
     const iframe = frame.current;
     const innerWindow = iframe?.contentDocument?.defaultView;
-    if (!canZoomCanvas || !frameRevision || !iframe || !innerWindow) return;
+    if ((!canZoomCanvas && !canOpenContext) || !frameRevision || !iframe || !innerWindow) return;
 
     // The DOCX frame is script-disabled, so the viewer binds inside it from the parent.
     const position = (x: number, y: number) => ({
@@ -118,12 +122,15 @@ export default function DocxViewer({ dataUrl, onReady, onCanvasZoom }: {
     const removePinch = listenCanvasPinch(innerWindow, () => !!canvasZoom.current, (factor, x, y) => {
       canvasZoom.current?.(iframe, { ...position(x, y), kind: "pinch", factor });
     });
+    const removeContext = listenCanvasFrameContext(innerWindow, () => !!canvasContext.current,
+      point => canvasContext.current?.(iframe, point));
     innerWindow.addEventListener("wheel", wheel, { capture: true, passive: false });
     return () => {
       innerWindow.removeEventListener("wheel", wheel, true);
       removePinch();
+      removeContext();
     };
-  }, [canZoomCanvas, frameRevision]);
+  }, [canZoomCanvas, canOpenContext, frameRevision]);
 
   useEffect(() => {
     const element = viewport.current;

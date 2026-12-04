@@ -130,9 +130,12 @@ export function groupSelection(board: BoardState, selections: Selection[]): Boar
   const before = order.slice(0, last + 1).filter(id => !ids.has(id)), after = order.slice(last + 1);
   return { ...board, layerOrder: [...before, ...order.filter(id => ids.has(id)), ...after], groups: [...(board.groups ?? []).filter(g => !g.elementIds.some(id => ids.has(id))), { id: crypto.randomUUID(), elementIds: selection.map(s => s.id) }] };
 }
-export function pasteSelection(target: BoardState, source: BoardState, selections: Selection[], offset = 24) {
+export function pasteSelection(target: BoardState, source: BoardState, selections: Selection[], offset = 24, anchor?: { x: number; y: number }) {
   const copy = duplicateSelection(source, selections), ids = new Set(copy.selection.map(s => s.id));
-  const additions = moveSelection(copy.board, copy.selection, offset - 24, offset - 24);
+  const bounds = anchor && selectionBounds(copy.board, copy.selection);
+  const additions = moveSelection(copy.board, copy.selection,
+    bounds && anchor ? anchor.x - bounds.x : offset - 24,
+    bounds && anchor ? anchor.y - bounds.y : offset - 24);
   const next = { ...target, nodes: [...target.nodes, ...additions.nodes.filter(n => ids.has(n.id))],
     texts: [...target.texts, ...additions.texts.filter(n => ids.has(n.id))], shapes: [...target.shapes, ...additions.shapes.filter(n => ids.has(n.id))],
     drawings: [...target.drawings, ...additions.drawings.filter(n => ids.has(n.id))], media: [...target.media, ...additions.media.filter(n => ids.has(n.id))], embeds: [...target.embeds, ...additions.embeds.filter(n => ids.has(n.id))], edges: [...target.edges, ...additions.edges.filter(n => ids.has(n.id))],
