@@ -245,6 +245,18 @@ async function main() {
     </div></main></LanguageProvider>);
     return;
   }
+  if (location.pathname === "/qa/canvas-docx") {
+    const board = { ...blankBoard("DOCX trên canvas"), id: projectId };
+    const mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    board.embeds = [{
+      id: "qa-docx", kind: "document", title: "DOCX QA", fileName: "MindCanvas_DOCX_QA.docx", mimeType,
+      url: "data:" + mimeType + ";base64," + await sampleDocx(), x: 120, y: 90, width: 520, height: 480,
+    }];
+    cacheProject(null, { board, id: board.id, title: board.title, updatedAt: board.updatedAt, folderId: null, pending: false });
+    await waitForProjectCache(null);
+    root.render(<App/>);
+    return;
+  }
   if (location.pathname === "/qa/pdf") {
     const manyPages = new URLSearchParams(location.search).has("many-pages");
     const dataUrl = await samplePdf(manyPages ? 18 : 2);

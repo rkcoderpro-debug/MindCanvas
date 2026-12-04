@@ -766,7 +766,7 @@ export default function DocumentViewer({ source, owner = null, embedded = false,
           </div>
           {!loading && !error && pageCount > 0 && <footer className="document-reader-footer">{pager}</footer>}
         </div>
-      ) : kind === "docx" ? <DocxViewer dataUrl={source.dataUrl} onReady={markReady}/>
+      ) : kind === "docx" ? <DocxViewer dataUrl={source.dataUrl} onReady={markReady} onCanvasZoom={fullscreen ? undefined : onCanvasZoom}/>
         : kind === "html" ? <StoredHtmlViewer source={source} owner={owner} onReady={markReady} onCanvasZoom={onCanvasZoom} canvasZoomActive={!fullscreen}/>
         : <OfficeViewer source={source} onReady={markReady} />}
     </section>

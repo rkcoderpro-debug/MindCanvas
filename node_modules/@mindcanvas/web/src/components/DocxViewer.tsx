@@ -1,17 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Minus, MoveHorizontal, Plus, RefreshCw } from "lucide-react";
 import { useLanguage } from "../lib/i18n";
+import { listenCanvasPinch, type CanvasFrameZoomHandler } from "../lib/canvasFrameZoom";
 import { DOCX_FRAME_HTML, renderDocxView } from "../lib/docxView";
 
 type ZoomAnchor = { x: number; y: number; paperX: number; paperY: number };
 const clampZoom = (scale: number) => Math.min(3, Math.max(.1, scale));
 
-export default function DocxViewer({ dataUrl, onReady }: { dataUrl: string; onReady?: () => void }) {
+export default function DocxViewer({ dataUrl, onReady, onCanvasZoom }: {
+  dataUrl: string;
+  onReady?: () => void;
+  onCanvasZoom?: CanvasFrameZoomHandler;
+}) {
   const { t } = useLanguage();
   const viewport = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const readyCallback = useRef(onReady); readyCallback.current = onReady;
+  const canvasZoom = useRef(onCanvasZoom);
+  canvasZoom.current = onCanvasZoom;
+  const canZoomCanvas = !!onCanvasZoom;
   const pages = useRef<HTMLElement[]>([]);
   const [frameRevision, setFrameRevision] = useState(0);
   const [retry, setRetry] = useState(0);
@@ -89,6 +97,33 @@ export default function DocxViewer({ dataUrl, onReady }: { dataUrl: string; onRe
     })();
     return () => { alive = false; stage.remove(); styles.remove(); };
   }, [dataUrl, frameRevision, retry]);
+
+  useLayoutEffect(() => {
+    const iframe = frame.current;
+    const innerWindow = iframe?.contentDocument?.defaultView;
+    if (!canZoomCanvas || !frameRevision || !iframe || !innerWindow) return;
+
+    // The DOCX frame is script-disabled, so the viewer binds inside it from the parent.
+    const position = (x: number, y: number) => ({
+      x: x / Math.max(1, innerWindow.innerWidth),
+      y: y / Math.max(1, innerWindow.innerHeight),
+    });
+    const wheel = (event: WheelEvent) => {
+      const zoom = canvasZoom.current;
+      if (!zoom || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      zoom(iframe, { ...position(event.clientX, event.clientY), kind: "wheel", deltaY: event.deltaY, deltaMode: event.deltaMode });
+    };
+    const removePinch = listenCanvasPinch(innerWindow, () => !!canvasZoom.current, (factor, x, y) => {
+      canvasZoom.current?.(iframe, { ...position(x, y), kind: "pinch", factor });
+    });
+    innerWindow.addEventListener("wheel", wheel, { capture: true, passive: false });
+    return () => {
+      innerWindow.removeEventListener("wheel", wheel, true);
+      removePinch();
+    };
+  }, [canZoomCanvas, frameRevision]);
 
   useEffect(() => {
     const element = viewport.current;

@@ -444,7 +444,19 @@ async function runChromium() {
       await page("Input.dispatchMouseEvent", {type:"mouseMoved",...body,modifiers:0});
       await page("Input.dispatchMouseEvent", {type:"mouseWheel",...body,deltaX:0,deltaY:190,modifiers:0});
       await wait(`document.querySelector('${pdfBody}').scrollTop > 0`, "Ordinary wheel scrolls the PDF itself");
-      console.log("Canvas wheel zoom over sandboxed HTML, image and PDF passed. Browser and PDF scale stayed unchanged.");
+      const docxViewport = '[data-element="qa-docx"] .docx-document-viewport';
+      const docxFrame = docxViewport + " iframe";
+      await open("/qa/canvas-docx?canvas=11111111-1111-4111-8111-111111111111", docxFrame);
+      await wait(`!!${dom(docxFrame)}.contentDocument?.querySelector("[data-docx-page]") &&
+        getComputedStyle(${dom(docxFrame)}).visibility === "visible"`, "Word pages rendered in the embedded frame");
+      const docxSize = await evaluate(dom(docxFrame) + ".style.transform");
+      await zoom(docxFrame, -80);
+      await zoom(docxFrame, 80, 4);
+      assert.equal(await evaluate(dom(docxFrame) + ".style.transform"), docxSize, "The embedded Word zoom is unchanged");
+      const docxPoint = await wheelPoint(docxFrame);
+      await page("Input.dispatchMouseEvent", {type:"mouseWheel",...docxPoint,deltaX:0,deltaY:190,modifiers:0});
+      await wait(dom(docxViewport) + ".scrollTop > 0", "Ordinary wheel still scrolls the Word document");
+      console.log("Canvas wheel zoom over embedded HTML, image, PDF and DOCX passed. Browser and document scales stayed unchanged.");
       return;
     }
 

@@ -1,0 +1,57 @@
+{
+  "version": "6.8.55",
+  "baseVersion": "6.8.54",
+  "extractionRoot": "MindCanvas_V6.8.55_changed_files",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.55.md",
+      "bytes": 877,
+      "sha256": "ede8c37412a553a9278c50463470b58375355420ece84aa28fe18787990d3045"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "8cfe4dead8852de894ac44e2b893f57433878dad42cc2b9d668f6a4c4fd047a2"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "20c081a571d113862a9a29915f8f20b1bd01677fa536abfad2c4bd4d08f691f9"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 196673,
+      "sha256": "a133fbad13e8ca41406b92ecc77a358fd71c2a4bd97055d22856b201b86b3bf1"
+    },
+    {
+      "path": "apps/web/scripts/responsive/fixture.tsx",
+      "bytes": 21465,
+      "sha256": "152cc2f02b81e973ce9a562454c5cfc4c1c8ebea0d0af20841ed7034120316e3"
+    },
+    {
+      "path": "apps/web/src/components/DocumentViewer.tsx",
+      "bytes": 48210,
+      "sha256": "b5fb6ff961b3a7e860b98674d0cbb19f6d6ad10d5af5b1801e8beae14414506e"
+    },
+    {
+      "path": "apps/web/src/components/DocxViewer.test.tsx",
+      "bytes": 6067,
+      "sha256": "7f98748bef7f15f7527800dcfe9de8201ce45af464fb4e8bf4fbed4f4fc4d34b"
+    },
+    {
+      "path": "apps/web/src/components/DocxViewer.tsx",
+      "bytes": 12240,
+      "sha256": "86b6fb8cf51df5684b54a937ae3863a58ffb5f86383d15615d3a8c2026993493"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "ce01faf81388f13e5656e156a2f90c623b92ccfc4d72d3deaa0191d4af383f72"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "e73cbf101454027cc18aea18f30f7ad8204b0e23fbd10280fd59a69f8587652d"
+    }
+  ]
+}

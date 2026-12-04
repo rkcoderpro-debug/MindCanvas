@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "../lib/i18n";
 import DocxViewer from "./DocxViewer";
+import type { CanvasFrameZoomHandler } from "../lib/canvasFrameZoom";
 
 const mocked = vi.hoisted(() => ({ render: vi.fn() }));
 vi.mock("../lib/docxView", () => ({ DOCX_FRAME_HTML: "<!doctype html><html><body></body></html>", renderDocxView: mocked.render }));
@@ -22,8 +23,9 @@ beforeEach(() => {
   });
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); localStorage.clear(); });
-async function mount(dataUrl = "data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,AA==", onReady?: () => void) {
-  await act(async () => root.render(<LanguageProvider><DocxViewer dataUrl={dataUrl} onReady={onReady}/></LanguageProvider>));
+const sample = "data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,AA==";
+async function mount(dataUrl = sample, onReady?: () => void, onCanvasZoom?: CanvasFrameZoomHandler) {
+  await act(async () => root.render(<LanguageProvider><DocxViewer dataUrl={dataUrl} onReady={onReady} onCanvasZoom={onCanvasZoom}/></LanguageProvider>));
   await act(async () => host.querySelector("iframe")!.dispatchEvent(new Event("load")));
 }
 
@@ -39,6 +41,37 @@ describe("Word document viewer controls", () => {
     await act(async () => (host.querySelector('button[aria-label="Zoom in"]') as HTMLButtonElement).click());
     expect(host.querySelector("iframe")?.style.transform).toBe("scale(1.25)");
     expect(mocked.render.mock.calls.length).toBeLessThanOrEqual(2); // iframe load can occur twice in jsdom
+  });
+
+  it("relays modified wheel and Safari gestures only when embedded on the canvas", async () => {
+    const zoom = vi.fn<CanvasFrameZoomHandler>();
+    await mount(sample, undefined, zoom);
+    const frame = host.querySelector("iframe")!;
+    const body = frame.contentDocument!.body;
+    const wheel = (modifiers: WheelEventInit) => {
+      const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -80, deltaMode: 0,
+        clientX: frame.contentWindow!.innerWidth / 2, clientY: frame.contentWindow!.innerHeight / 2, ...modifiers });
+      body.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const gesture = (type: string, scale: number) => {
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: 12, clientY: 18 });
+      body.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(wheel({})).toBe(false);
+    expect(zoom).not.toHaveBeenCalled();
+    expect(wheel({ ctrlKey: true })).toBe(true);
+    expect(wheel({ metaKey: true })).toBe(true);
+    expect(zoom).toHaveBeenCalledWith(frame, { kind: "wheel", x: .5, y: .5, deltaY: -80, deltaMode: 0 });
+    expect(gesture("gesturestart", 1)).toBe(true);
+    expect(gesture("gesturechange", 1.25)).toBe(true);
+    expect(zoom).toHaveBeenLastCalledWith(frame, expect.objectContaining({ kind: "pinch", factor: 1.25 }));
+    expect(gesture("gestureend", 1.25)).toBe(true);
+    await act(async () => root.render(<LanguageProvider><DocxViewer dataUrl={sample}/></LanguageProvider>));
+    expect(wheel({ ctrlKey: true })).toBe(false);
+    expect(gesture("gesturestart", 1)).toBe(false);
+    expect(zoom).toHaveBeenCalledTimes(3);
   });
 
   it("offers a retry when rendering fails", async () => {
