@@ -140,6 +140,9 @@ const compiled = await build({
           'if (query.has("pending-connections")) return new Promise(() => {});' +
           'if (query.has("pending-close-race")) return window.qaChatContacts ??= new Promise(resolve => { window.qaReleaseChat = () => resolve(contacts); });' +
           'return contacts; };' +
+          'export const listConnectionInvitations=async()=>[];' +
+          'export const findConnectionUsername=async username=>username==="ban_hoc" ? {peer_id:"new-friend",username,display_name:"Bạn học",relationship:"available"} : null;' +
+          'export const inviteConnectionUsername=async person=>{window.qaUsernameInvite=person.peer_id;};' +
           'export const listBlockedConnections=async()=>[]; export const markDirectMessagesRead=async()=>{};' +
           'export const sendDirectMessage=async()=>{};' +
           'export const listDirectMessages = async () => [...(location.pathname === "/qa/shared-thread" ? [{id:"shared",sender_id:"peer",recipient_id:"reader",body:"",resource_kind:"document",resource_title:"MindCanvas QA.json",workspace_file_token:"' + token + '",created_at:"2026-01-02T00:00:00Z"}] : []), {id:"1",sender_id:"peer",recipient_id:"reader",body:"dòng văn bản ".repeat(location.pathname === "/qa/shared-thread" ? 160 : 25),resource_kind:null,created_at:"2026-01-01T00:00:00Z"}];',
@@ -822,6 +825,32 @@ async function runChromium() {
         await checkWidth("Shared quiz launch at " + width);
       }
       console.log("Shared quiz mode selection, fullscreen, answer scrolling and Back work on desktop and phone.");
+      return;
+    }
+
+
+    if (process.argv.includes("--connections-hub-only")) {
+      await resize(1366, 850);
+      await open("/qa/chat-learning?seen", ".nav-learning");
+      await click(".nav-learning");
+      await wait("!!document.querySelector('[data-guide-tab=connections]')", "Connection tile");
+      await evaluate("document.querySelector('[data-guide-tab=connections]').click()");
+      await wait("!!document.querySelector('.connections-hub')", "Connections hub");
+      const search = ".connections-find input";
+      await wait("!!document.querySelector('.connections-person')", "Connections list");
+      assert(await evaluate("document.querySelector('.connections-discovery').getBoundingClientRect().left > document.querySelector('.connections-sidebar').getBoundingClientRect().left"));
+      await click(search);
+      await page("Input.insertText", {text:"@BAN_HOC"});
+      await click(".connections-find button");
+      await wait("document.querySelector('.connections-search-result')?.textContent.includes('@ban_hoc')", "Exact username result");
+      await click(".connections-search-result button");
+      await wait("window.qaUsernameInvite === 'new-friend' && document.querySelector('.connections-search-result')?.textContent.includes('Đã gửi lời mời')", "Invite uses the selected account");
+      await click(".connections-discovery .connections-invite summary");
+      await wait("!!document.querySelector('.connections-invite[open] input[type=email]')", "Other invitation methods are available");
+      await resize(390, 780, true);
+      await wait("document.querySelector('.connections-discovery').getBoundingClientRect().top < document.querySelector('.connections-sidebar').getBoundingClientRect().top", "Find friends stays above the list on a phone");
+      await checkWidth("Connections hub on phone");
+      console.log("Connections hub desktop and phone: search, invite, existing methods and responsive layout passed.");
       return;
     }
 

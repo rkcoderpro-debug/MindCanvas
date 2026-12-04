@@ -1,13 +1,17 @@
 import { getCurrentSession, supabase } from "./supabase";
 import { hashInvitationToken, normalizeInviteEmail } from "./collaboration";
-import { signProfileAvatars } from "./accountProfile";
+import { normalizedUsername, signProfileAvatars } from "./accountProfile";
 import type { LearningKind } from "./learningShare";
 
 export type Connection = {
   peer_id: string; display_name: string; unread_count: number; connected_at: string; avatar?: string;
   lastMessage?: { at: string; body: string; kind: LearningKind | null; title: string | null; outgoing: boolean };
 };
-export type ConnectionInvitation = { id: string; sender_id: string; sender_name: string; recipient_email: string | null; token_hash: string; status: string; expires_at: string; outgoing: boolean };
+export type ConnectionInvitation = { id: string; sender_id: string; sender_name: string; recipient_email: string | null; recipient_username?: string | null; token_hash: string; status: string; expires_at: string; outgoing: boolean };
+export type UsernameConnection = {
+  peer_id: string; username: string; display_name: string;
+  relationship: "available" | "connected" | "incoming" | "outgoing";
+};
 export type BlockedConnection = { peer_id: string; display_name: string; blocked_at: string };
 export type DirectMessage = { id: string; sender_id: string; recipient_id: string; body: string; resource_kind: LearningKind | null; resource_id: string | null; resource_title: string | null; workspace_file_token?: string | null; workspace_folder_card?: boolean; created_at: string };
 
@@ -23,9 +27,39 @@ function checked<T>(result: { data: T; error: { message: string; code?: string }
   }
   return result.data;
 }
+function connectionToken() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function normalizeConnectionUsername(value: string) {
+  return normalizedUsername(value).replace(/^@/, "");
+}
+
+function checkedUsername<T>(result: { data: T; error: { message: string; code?: string } | null }): T {
+  if (result.error?.code === "PGRST202" || result.error?.code === "42883") {
+    throw new Error("Tìm bạn theo tên người dùng cần migration 0055 trên Supabase.");
+  }
+  if (result.error?.message === "INVITATION_ALREADY_EXISTS") throw new Error("Hai bạn đã kết nối hoặc đang có lời mời. Hãy làm mới kết quả.");
+  if (result.error?.message === "CONNECTION_UNAVAILABLE") throw new Error("Không thể gửi lời mời đến tài khoản này.");
+  if (result.error?.message === "INVITATION_RATE_LIMIT") throw new Error("Bạn đã dùng hết số lượt mời hôm nay.");
+  return checked(result);
+}
+
+export async function findConnectionUsername(value: string): Promise<UsernameConnection | null> {
+  const username = normalizeConnectionUsername(value);
+  if (!/^[a-z0-9][a-z0-9_]{2,23}$/.test(username)) return null;
+  const rows = checkedUsername(await client().rpc("find_connection_username", { p_username: username }));
+  return (rows?.[0] ?? null) as UsernameConnection | null;
+}
+
+export async function inviteConnectionUsername(person: UsernameConnection): Promise<void> {
+  checkedUsername(await client().rpc("invite_connection_username", {
+    p_username: person.username, p_peer: person.peer_id, p_hash: await hashInvitationToken(connectionToken()),
+  }));
+}
+
 export async function createConnectionInvitation(email: string) {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  const token = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  const token = connectionToken();
   checked(await client().rpc("create_connection_invitation", { p_email: email.trim() ? normalizeInviteEmail(email) : null, p_hash: await hashInvitationToken(token) }));
   const link = new URL(window.location.href);
   link.search = "";
@@ -52,7 +86,10 @@ export async function listConnections(includePreview = false): Promise<Connectio
   }));
 }
 export async function listConnectionInvitations(): Promise<ConnectionInvitation[]> {
-  return checked(await client().rpc("list_connection_invitations")) as ConnectionInvitation[];
+  const db = client();
+  let result = await db.rpc("list_connection_invitations_with_usernames");
+  if (result.error?.code === "PGRST202" || result.error?.code === "42883") result = await db.rpc("list_connection_invitations");
+  return (checked(result) ?? []) as ConnectionInvitation[];
 }
 export async function cancelConnectionInvitation(id: string) {
   checked(await client().rpc("cancel_connection_invitation", { p_id: id }));

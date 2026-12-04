@@ -1,0 +1,99 @@
+/* Scope the page layout away from the compact conversation panel. */
+.connections-page.connections-hub {
+  min-width: 0; container-type: inline-size; gap: 14px; padding: clamp(6px, 1.5vw, 20px) 0;
+}
+.connections-hub > .connections-hub-header {
+  align-items: center; margin: 0; padding: 12px clamp(10px, 1.8vw, 19px);
+  border: 1px solid var(--line); border-radius: 16px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--surface-raised) 78%, var(--accent-soft)), var(--surface-raised) 72%);
+}
+.connections-hub-title, .connections-find-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.connections-hub-title h2 { margin: 0; font-size: clamp(1.24rem, 2.05vw, 1.66rem); line-height: 1.2; letter-spacing: -.025em; }
+.connections-hub-title > span, .connections-find-heading > span {
+  display: grid; place-items: center; flex: 0 0 40px; height: 40px; border-radius: 11px;
+  border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent);
+}
+.connections-hub .connections-layout {
+  grid-template-columns: minmax(216px, .72fr) minmax(336px, 1.28fr);
+  grid-template-areas: "discover discover" "people thread";
+  gap: 12px; align-items: start;
+}
+.connections-hub.connections-contacts .connections-layout { grid-template-areas: "people discover"; }
+.connections-hub .connections-sidebar { grid-area: people; max-height: none; overflow: visible; padding: 0; }
+.connections-hub .connections-conversation { grid-area: thread; }
+.connections-hub .connections-people, .connections-discovery {
+  min-width: 0; padding: clamp(11px, 1.7vw, 18px); background: var(--surface-raised);
+  border: 1px solid var(--line); border-radius: 16px;
+}
+.connections-hub .connections-people {
+  gap: 4px; max-height: min(68dvh, 760px); overflow: auto; scrollbar-width: thin;
+}
+.connections-hub .connections-people > h3,
+.connections-discovery h3 {
+  margin: 0; color: var(--text); font-size: 1.03rem;
+}
+.connections-hub .connections-people > h3 { margin-bottom: 5px; }
+.connections-hub .connections-people > button.connections-person { background: transparent; }
+.connections-hub .connections-people > button.connections-person:is(:hover,.active) { background: var(--accent-soft); }
+.connections-hub .connections-people .connection-metadata { min-width: 0; gap: 4px; }
+.connections-hub .connections-people .connection-summary > strong { overflow: hidden; text-overflow: ellipsis; }
+.connections-discovery { grid-area: discover; display: grid; gap: 12px; }
+.connections-find-heading p, .connections-discovery p { margin: 3px 0 0; color: var(--muted); font-size: .87rem; line-height: 1.42; }
+.connections-discovery p.form-error { color: var(--danger); }
+.connections-find {
+  min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px; align-items: stretch;
+}
+.connections-lookup-input {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding-inline: 10px;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--muted);
+}
+.connections-lookup-input:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+.connections-lookup-input > svg { flex: 0 0 auto; }
+.connections-hub .connections-lookup-input > input {
+  flex: 1 1 auto; min-width: 0; width: 100%; height: 40px; padding: 0; background: transparent; border: 0; outline: 0; box-shadow: none;
+}
+.connections-find > button { white-space: nowrap; min-height: 42px; padding-inline: clamp(10px, 1.5vw, 16px); }
+.connections-hub .connections-search-result {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 11px; min-width: 0; padding: 9px 10px;
+  background: var(--soft); border: 1px solid var(--line); border-radius: 11px;
+}
+.connections-search-result > .connection-profile-avatar {
+  flex: 0 0 37px; width: 37px; height: 37px; border-radius: 10px;
+}
+.connection-result-name { display: grid; flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.connection-result-name small { color: var(--muted); }
+.connections-state { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: .82rem; font-weight: 650; }
+.connections-hub .connections-invite, .connections-blocked { padding-top: 10px; border-top: 1px solid var(--line); }
+.connections-hub .connections-invite > summary { min-height: 29px; color: var(--text); font-size: .9rem; }
+.connections-invite-methods { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,175px),1fr)); gap: 6px 13px; }
+.connections-invite-methods > form { align-content: start; }
+.connections-invite-methods label { color: var(--text); }
+.connections-discovery .connections-pending { display: grid; gap: 7px; padding-top: 8px; border-top: 1px solid var(--line); }
+.connections-discovery .connections-pending h3 { display: flex; align-items: center; gap: 7px; }
+.connections-discovery .connections-pending article {
+  grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px;
+  padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
+}
+.connections-pending .connections-pending-copy { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.connections-blocked summary { color: var(--muted); cursor: pointer; font-size: .87rem; font-weight: 650; }
+.connections-blocked ul { list-style: none; margin: 7px 0 0; padding: 0; }
+.connections-blocked li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.connections-hub .connections-conversation > .connections-empty { gap: 11px; }
+.connections-hub > :is(.form-success,.form-error) { margin: 0; }
+
+@container (max-width: 600px) {
+  .connections-hub .connections-layout,
+  .connections-hub.connections-contacts .connections-layout {
+    grid-template-columns: minmax(0,1fr); grid-template-areas: "discover" "people";
+  }
+  .connections-hub:not(.connections-contacts) .connections-layout[data-thread-open="true"] { grid-template-areas: "thread"; }
+  .connections-hub:not(.connections-contacts) .connections-layout[data-thread-open="true"] > :is(.connections-discovery,.connections-sidebar),
+  .connections-hub .connections-layout[data-thread-open="false"] > .connections-conversation { display: none; }
+  .connections-hub .connections-conversation .connections-thread-back { display: inline-grid; place-items: center; }
+  .connections-hub .connections-people { max-height: none; overflow: visible; }
+  .connections-discovery .connections-pending article { grid-template-columns: minmax(0,1fr); }
+}
+@container (min-width: 601px) {
+  .connections-hub .connections-layout > .connections-sidebar { display: grid; }
+  .connections-hub .connections-layout > .connections-conversation { display: grid; }
+}

@@ -155,3 +155,63 @@
 .workspace-rename-field > span { color: var(--muted); overflow-wrap: anywhere; }
 .workspace-folder-header .files-heading > .actions { flex-wrap: wrap; }
 .workspace-folder-area .folder-more-menu .workspace-file-danger { color: var(--danger); }
+
+/* The file list stays in view directly beneath the folder controls. */
+.workspace-folder-area.workspace-home { gap: 12px; container-type: inline-size; }
+.workspace-folder-area .workspace-folder-header {
+  gap: 11px; padding: clamp(11px, 1.35vw, 20px); border-radius: 16px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--surface) 87%, var(--accent-soft)), var(--surface) 65%);
+}
+.files-title { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1 1 12rem; }
+.files-title > span {
+  display: grid; place-items: center; flex: 0 0 44px; height: 44px;
+  border: 1px solid var(--accent-border); border-radius: 12px;
+  color: var(--accent); background: var(--accent-soft);
+}
+.files-title h1 { font-size: clamp(1.35rem, 2.2vw, 2rem); line-height: 1.12; letter-spacing: -.025em; }
+.files-viewbar {
+  min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+  justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--line);
+}
+.files-viewbar .files-views { flex: 1 1 auto; gap: 3px; align-items: center; }
+.files-viewbar .files-views > button { min-height: 36px; border-color: transparent; background: transparent; padding-inline: 10px; }
+.files-viewbar .files-views > button:is([aria-pressed="true"], :hover) { color: var(--accent); background: var(--accent-soft); }
+.files-viewbar .files-new-menu > summary { min-height: 38px; }
+.files-viewbar > :has(.workspace-upload-results) { flex-basis: 100%; }
+.workspace-folder-area .workspace-file-box { padding: clamp(9px, 1.3vw, 16px); }
+.workspace-folder-area .workspace-file-search { margin-top: 0; }
+.workspace-folder-area .files-filters { gap: 6px 12px; padding-block: 9px; border-bottom: 1px solid var(--line); }
+.workspace-folder-area .files-filters .document-tools-tabs { gap: 3px; min-width: 0; }
+.workspace-folder-area .files-filters .document-tools-tabs > button { min-height: 34px; }
+.workspace-folder-area .workspace-file-list { margin-top: 0; }
+.workspace-folder-area .workspace-file-list > li {
+  gap: 9px; padding: 7px 6px; border-top: 0; border-bottom: 1px solid var(--line);
+}
+.workspace-folder-area .workspace-file-list > li:last-child { border-bottom: 0; }
+.workspace-folder-area .workspace-file-list > li:is(:hover,:focus-within) {
+  background: color-mix(in srgb, var(--surface) 78%, var(--accent-soft)); border-radius: 8px;
+}
+.workspace-folder-area .workspace-file-list > li > svg:first-child {
+  box-sizing: content-box; padding: 7px; background: var(--accent-soft); color: var(--accent); border-radius: 8px;
+}
+.workspace-folder-area .workspace-file-list .document-browse-type {
+  flex: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px;
+  color: var(--muted); background: var(--soft); font-size: .7rem; font-weight: 700;
+}
+.workspace-folder-area .workspace-file-open strong { font-size: .92rem; line-height: 1.38; }
+.workspace-folder-area .files-location { color: var(--muted); font-size: .75rem; font-weight: 550; }
+.workspace-folder-area .files-location:hover { color: var(--accent); }
+.workspace-folder-area .workspace-file-list .files-row-menu > summary { min-width: 36px; min-height: 38px; }
+.workspace-folder-area .folder-more-menu { min-width: 0; }
+.workspace-folder-area .files-row-menu div button { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+
+@container (max-width: 520px) {
+  .workspace-folder-area .files-title { flex-basis: 100%; }
+  .workspace-folder-area .files-title > span { flex-basis: 38px; height: 38px; }
+  .workspace-folder-area .files-heading > .actions { justify-content: start; }
+  .workspace-folder-area .files-heading > .actions .secondary-button { padding-inline: 7px; font-size: .78rem; }
+  .workspace-folder-area .files-viewbar .files-views { flex-basis: auto; }
+  .workspace-folder-area .files-viewbar .files-views > button { min-height: 40px; padding-inline: 6px; font-size: .78rem; }
+  .workspace-folder-area .workspace-file-list > li { gap: 6px; padding-inline: 3px; }
+  .workspace-folder-area .workspace-file-list > li > svg:first-child { padding: 5px; width: 15px; height: 15px; }
+}

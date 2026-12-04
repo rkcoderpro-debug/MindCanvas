@@ -1,0 +1,77 @@
+{
+  "version": "6.8.52",
+  "baseVersion": "6.8.51",
+  "extractionRoot": "MindCanvas_V6.8.52_changed_files",
+  "files": [
+    {
+      "path": "RELEASE_V6.8.52.md",
+      "bytes": 1565,
+      "sha256": "760844198b10c22f3f1d0ca34b55ff9f33e374dbc7ecd95f27e984de41d7ee84"
+    },
+    {
+      "path": "apps/server/package.json",
+      "bytes": 880,
+      "sha256": "039052202efd5af5bdf554261a6f7dc511c74ec9b4be0a58c455c30a853c029a"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1180,
+      "sha256": "d04af29ae9bfd88af47071cf7695ad54915b728c55f76e634f3af7f45d3af170"
+    },
+    {
+      "path": "apps/web/scripts/responsive-check.mjs",
+      "bytes": 187849,
+      "sha256": "adc7eca6ab0c7eacc4a7907db5fb4c657993cff9357271c1fa4e81c7bf24ef77"
+    },
+    {
+      "path": "apps/web/src/components/ConnectionsPage.test.tsx",
+      "bytes": 12519,
+      "sha256": "d5bd90cb8880d487be0dc0eb8f8b53a9d19c576cbac2b44a3a6fec799c2f5aa7"
+    },
+    {
+      "path": "apps/web/src/components/ConnectionsPage.tsx",
+      "bytes": 34536,
+      "sha256": "89890ac555044426bfad675dd24cfa6bccc685793a6a03ab1aa607795e4af140"
+    },
+    {
+      "path": "apps/web/src/components/PersonalProfilePage.tsx",
+      "bytes": 13721,
+      "sha256": "d8727cad6893c2d35599d96c5857c32519d0ced73c66d87172223c0267ae6e61"
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceFolderArea.tsx",
+      "bytes": 39318,
+      "sha256": "a68a70c37b254d6021d27518d10eeaf52de9cbc98845771feda7a07bfec9f040"
+    },
+    {
+      "path": "apps/web/src/components/connectionsHub.css",
+      "bytes": 6848,
+      "sha256": "aaadb1db842432521bd8c6a16387de208969be0efc4e4184ca6251170a50aab8"
+    },
+    {
+      "path": "apps/web/src/components/workspaceFolders.css",
+      "bytes": 16064,
+      "sha256": "ce657b4cadd663844508b35a41b60b54bb7c7e3f3165ec1896fb745ba39db478"
+    },
+    {
+      "path": "apps/web/src/lib/connections.ts",
+      "bytes": 8753,
+      "sha256": "cf2719885f45bafc0b2375515f3d81fffc48afa4d757c952efda1443c97dc6c1"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 193975,
+      "sha256": "be67f566d93e272f7ccc1a65a88fc7fd7929ced1b4afd20098549a48fc5ac82f"
+    },
+    {
+      "path": "package.json",
+      "bytes": 728,
+      "sha256": "c9538ca46bfb65f7538064d95bebd831e3c1e5c8d1318556681b5890d9ec9aa2"
+    },
+    {
+      "path": "supabase/migrations/0055_connection_usernames.sql",
+      "bytes": 14069,
+      "sha256": "84b289c5deeff31d1a55b247275bd2daed228d0852d53d672740c43798777efb"
+    }
+  ]
+}

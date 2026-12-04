@@ -11,7 +11,7 @@ const copy = {
   vi: {
     title: "Hồ sơ cá nhân", back: "Về trang trước", subtitle: "Quản lý thông tin cá nhân và chọn tên bạn muốn hiển thị trên MindCanvas.",
     publicSection: "Tên và ảnh hiển thị", privateSection: "Thông tin riêng tư", privateHint: "Chỉ bạn xem được các thông tin trong mục này. Tất cả đều không bắt buộc.",
-    fullName: "Họ và tên", username: "Tên người dùng", usernameHint: "3–24 ký tự: chữ không dấu, số hoặc dấu gạch dưới. Dùng để nhận diện, không dùng để đăng nhập.",
+    fullName: "Họ và tên", username: "Tên người dùng", usernameHint: "Dùng 3–24 ký tự gồm chữ không dấu, số hoặc dấu gạch dưới. Bạn bè có thể dùng tên này để tìm bạn trong mục Kết nối.",
     nickname: "Biệt danh (không bắt buộc)", use: "Dùng biệt danh làm tên hiển thị", namingHint: "Tên và ảnh này hiển thị trên thanh trên và với người bạn đã kết nối trong chat.",
     age: "Tuổi", gender: "Giới tính", school: "Trường đang học", province: "Tỉnh/thành đang ở", blank: "Chưa chọn",
     female: "Nữ", male: "Nam", other: "Khác", prefer_not_to_say: "Không muốn trả lời",
@@ -27,7 +27,7 @@ const copy = {
   en: {
     title: "Personal profile", back: "Back to previous page", subtitle: "Manage your personal details and choose how your name appears in MindCanvas.",
     publicSection: "Display name and photo", privateSection: "Private information", privateHint: "Only you can see the details in this section. All fields are optional.",
-    fullName: "Full name", username: "Username", usernameHint: "3–24 letters, digits, or underscores. This identifies your profile and does not change your sign-in.",
+    fullName: "Full name", username: "Username", usernameHint: "Use 3–24 letters, digits or underscores. Friends can use this name to find you in Connections.",
     nickname: "Nickname (optional)", use: "Use my nickname as my display name", namingHint: "This name and photo appear in the top bar and to your connections in chat.",
     age: "Age", gender: "Gender", school: "School", province: "Province or city", blank: "Not selected",
     female: "Female", male: "Male", other: "Other", prefer_not_to_say: "Prefer not to say",

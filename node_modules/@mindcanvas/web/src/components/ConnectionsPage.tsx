@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUpRight, Ban, BookOpen, Check, Copy, FileText, Folder, FlaskConical, ListChecks, MessageCircle, MoreHorizontal, RefreshCw, Search, Send, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Ban, BookOpen, Check, Copy, FileText, Folder, FlaskConical, Link2, ListChecks, MessageCircle, MoreHorizontal, RefreshCw, Search, Send, UserPlus, Users, X } from "lucide-react";
 import {
-  blockConnection, cancelConnectionInvitation, createConnectionInvitation, listBlockedConnections, listConnectionInvitations,
-  listConnections, listDirectMessages, markDirectMessagesRead, removeConnection,
+  blockConnection, cancelConnectionInvitation, createConnectionInvitation, findConnectionUsername, inviteConnectionUsername, listBlockedConnections, listConnectionInvitations,
+  listConnections, listDirectMessages, markDirectMessagesRead, normalizeConnectionUsername, removeConnection,
   reportConnection, respondConnectionInvitation, sendDirectMessage, unblockConnection,
-  type BlockedConnection, type Connection, type ConnectionInvitation, type DirectMessage,
+  type BlockedConnection, type Connection, type ConnectionInvitation, type DirectMessage, type UsernameConnection,
 } from "../lib/connections";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { copyTextWithFallback } from "../lib/share";
 import { examShareToken, examShareUrl, openShareInSameTab, sharedLearningUrl, sharedLearningTarget, workspaceShareUrl, type SharedLearningTarget } from "../lib/workspaceShareLinks";
 import { useLearningActive } from "../lib/learningNavigation";
+import "./connectionsHub.css";
 
 const resourceLabels = { quiz: "Quiz", flashcard: "Flashcard", lab: "Lab", document: "Tài liệu" };
 const resourceIcons = { quiz: ListChecks, flashcard: BookOpen, lab: FlaskConical, document: FileText };
@@ -55,6 +56,14 @@ export default function ConnectionsPage({ owner, onOpenShared, initialPeerId, in
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [loadingPeople, setLoadingPeople] = useState(true);
   const [query, setQuery] = useState("");
+  const [username, setUsername] = useState("");
+  const [found, setFound] = useState<{ username: string; person: UsernameConnection | null } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const searchRequest = useRef(0);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const invitationsHeading = useRef<HTMLHeadingElement>(null);
+  const usernameFieldId = useId();
   const [email, setEmail] = useState("");
   const [link, setLink] = useState("");
   const [token, setToken] = useState("");
@@ -178,6 +187,37 @@ export default function ConnectionsPage({ owner, onOpenShared, initialPeerId, in
     document.addEventListener("visibilitychange", update);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", update); };
   }, [owner, active, peerId, loadingThread, compact, onChat, refresh, refreshConversation]);
+  useEffect(() => {
+    return () => { ++searchRequest.current; };
+  }, [owner]);
+  const changeUsername = (value: string) => {
+    setUsername(value); setFound(null); setSearching(false); setSearchError("");
+    ++searchRequest.current;
+  };
+  const searchByUsername = async (event: FormEvent) => {
+    event.preventDefault();
+    const value = normalizeConnectionUsername(username);
+    if (!/^[a-z0-9][a-z0-9_]{2,23}$/.test(value)) {
+      setSearchError("Nhập tên người dùng từ 3 đến 24 ký tự, bắt đầu bằng chữ hoặc số.");
+      return;
+    }
+    const request = ++searchRequest.current;
+    setFound(null); setSearchError(""); setSearching(true);
+    try {
+      const person = await findConnectionUsername(value);
+      if (request === searchRequest.current) setFound({ username: value, person });
+    } catch (cause) {
+      if (request === searchRequest.current) setSearchError(cause instanceof Error ? cause.message : "Chưa tìm được tài khoản. Hãy thử lại.");
+    } finally {
+      if (request === searchRequest.current) setSearching(false);
+    }
+  };
+  const inviteUsername = (person: UsernameConnection) => void run(async () => {
+    await inviteConnectionUsername(person);
+    setFound(current => current?.person?.peer_id === person.peer_id
+      ? { ...current, person: { ...person, relationship: "outgoing" } } : current);
+    setNotice("Đã gửi lời mời đến @" + person.username + ".");
+  });
   const invite = async (event: FormEvent) => {
     event.preventDefault();
     await run(async () => { setLink(await createConnectionInvitation(email)); setEmail(""); setNotice("Đã tạo lời mời. Gửi liên kết này cho người bạn muốn kết nối."); });
@@ -257,13 +297,101 @@ export default function ConnectionsPage({ owner, onOpenShared, initialPeerId, in
   const people = connections.filter(person => person.display_name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const pending = invitations.filter(item => item.status === "pending" && new Date(item.expires_at) > new Date());
   const ordered = [...messages].reverse();
-  return <section className={`connections-page${onChat ? " connections-contacts" : ""}`}>
-    {!compact && <header><div><span className="eyebrow">KẾT NỐI</span><h2>Bạn bè và tin nhắn</h2><p>Kết nối riêng tư bằng lời mời; gửi học liệu và trao đổi 1–1.</p></div><button type="button" className="secondary-button" onClick={() => void run(async () => undefined)}><RefreshCw size={15}/>Làm mới</button></header>}
+  const result = found?.person;
+  const connectedResult = result && connections.find(person => person.peer_id === result.peer_id);
+  const relation = connectedResult ? "connected" : result?.relationship;
+  return <section className={`connections-page${compact ? "" : " connections-hub"}${onChat ? " connections-contacts" : ""}`}>
+    {!compact && <header className="connections-hub-header">
+      <div className="connections-hub-title">
+        <span aria-hidden="true"><Users size={23}/></span>
+        <h2>Bạn bè và tin nhắn</h2>
+      </div>
+      <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => undefined)}>
+        <RefreshCw size={16}/>Làm mới
+      </button>
+    </header>}
     {error && <p className="form-error" role="alert">{error}</p>}{notice && <p role="status" className="form-success">{notice}</p>}
     <div className="connections-layout" data-thread-open={!!peer}>
+      {!compact && <section className="connections-discovery" aria-labelledby={usernameFieldId + "-heading"}>
+        <div className="connections-find-heading"><span aria-hidden="true"><UserPlus size={21}/></span><div>
+          <h3 id={usernameFieldId + "-heading"}>Tìm bạn</h3>
+          <p>Nhập tên người dùng trong hồ sơ của bạn bè.</p>
+        </div></div>
+        <form className="connections-find" onSubmit={event => void searchByUsername(event)}>
+          <label className="sr-only" htmlFor={usernameFieldId}>Tên người dùng</label>
+          <div className="connections-lookup-input"><Search size={17} aria-hidden="true"/>
+            <input ref={searchInput} id={usernameFieldId} value={username} onChange={event => changeUsername(event.target.value)}
+              type="search" placeholder="@ten_nguoi_dung" maxLength={28} autoComplete="off" autoCapitalize="none" spellCheck={false}/>
+          </div>
+          <button className="primary-button" disabled={!username.trim() || searching}>{searching ? "Đang tìm…" : "Tìm bạn"}</button>
+        </form>
+        {searchError && <p className="form-error" role="alert">{searchError}</p>}
+        {found && !result && <p className="connections-search-result" role="status">Không tìm thấy tài khoản @{found.username}.</p>}
+        {result && <div className="connections-search-result">
+          <ProfileAvatar name={result.display_name} className="connection-profile-avatar"/>
+          <div className="connection-result-name" role="status"><strong>{result.display_name}</strong><small>@{result.username}</small></div>
+          {relation === "available" && <button type="button" className="primary-button" disabled={busy} onClick={() => inviteUsername(result)}>Gửi lời mời</button>}
+          {relation === "outgoing" && <span className="connections-state"><Check size={14}/>Đã gửi lời mời</span>}
+          {relation === "incoming" && <button type="button" className="secondary-button" onClick={() => {
+            invitationsHeading.current?.scrollIntoView?.({ block: "nearest" });
+            invitationsHeading.current?.focus({ preventScroll: true });
+          }}>Xem lời mời</button>}
+          {relation === "connected" && (connectedResult
+            ? <button type="button" className="secondary-button" onClick={() => void choose(connectedResult)}><MessageCircle size={16}/>Nhắn tin</button>
+            : <span className="connections-state">Đã kết nối</span>)}
+        </div>}
+        <details className="connections-invite">
+          <summary><Link2 size={17}/>Mời qua email, mã hoặc liên kết</summary>
+          <div className="connections-invite-methods">
+            <form onSubmit={event => void invite(event)}>
+              <label>Email người nhận (tùy chọn)<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="banhoc@example.com"/></label>
+              <button className="secondary-button" disabled={busy}>{email.trim() ? "Mời qua email" : "Tạo liên kết"}</button>
+            </form>
+            <form onSubmit={event => void acceptCode(event)}>
+              <label>Nhận lời mời<input value={token} onChange={event => setToken(event.target.value)} placeholder="Dán mã hoặc liên kết"/></label>
+              <button className="secondary-button" disabled={busy || !token.trim()}>Kết nối</button>
+            </form>
+          </div>
+          {link && <div className="connections-link">
+            <input ref={linkInput} aria-label="Liên kết kết nối" value={link} readOnly/>
+            <button type="button" className="secondary-button" onClick={() => void copyTextWithFallback(link,linkInput.current).then(ok => {
+              if (ok) setNotice("Đã sao chép liên kết.");
+              else setError("Hãy sao chép liên kết thủ công.");
+            })}><Copy size={15}/>Sao chép</button>
+          </div>}
+        </details>
+        {pending.length > 0 && <section className="connections-pending" aria-label="Lời mời kết nối">
+          <h3 ref={invitationsHeading} tabIndex={-1}>Lời mời <small>{pending.length}</small></h3>
+          {pending.map(item => <article key={item.id}>
+            <div className="connections-pending-copy">
+              <strong>{item.outgoing ? "Đã mời " + (item.recipient_username ? "@" + item.recipient_username : item.recipient_email ?? "qua liên kết") : item.sender_name}</strong>
+              <small>{item.outgoing ? "Đang chờ" : "Muốn kết nối"} · Hết hạn {new Date(item.expires_at).toLocaleDateString("vi-VN")}</small>
+            </div>
+            <div>{item.outgoing ? <button type="button" disabled={busy} onClick={() => void run(async () => {
+              await cancelConnectionInvitation(item.id);
+              if (item.recipient_username) setFound(current => current && current.person?.username === item.recipient_username && current.person
+                ? { ...current, person: { ...current.person, relationship: "available" } } : current);
+            })}><X size={14}/>Hủy</button> : <>
+              <button type="button" disabled={busy} onClick={() => void run(async () => {
+                await respondConnectionInvitation(item.token_hash, "accepted", true);
+                setNotice("Đã kết nối với " + item.sender_name + ".");
+              })}><Check size={14}/>Chấp nhận</button>
+              <button type="button" disabled={busy} onClick={() => void run(async () => {
+                await respondConnectionInvitation(item.token_hash, "declined", true);
+                setFound(current => current?.person?.peer_id === item.sender_id && current.person
+                  ? { ...current, person: { ...current.person, relationship: "available" } } : current);
+              })}>Từ chối</button>
+            </>}</div>
+          </article>)}
+        </section>}
+        {blocked.length > 0 && <details className="connections-blocked">
+          <summary>Đã chặn ({blocked.length})</summary>
+          <ul>{blocked.map(person => <li key={person.peer_id}><span>{person.display_name}</span>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(() => unblockConnection(person.peer_id))}>Bỏ chặn</button>
+          </li>)}</ul>
+        </details>}
+      </section>}
       <aside className="connections-sidebar" ref={listPane} aria-label="Danh sách hội thoại">
-        {!compact && <details className="connections-invite" open={!!link || undefined}><summary><UserPlus size={18}/>Mời kết nối</summary><p>Nhập email để lời mời hiện trong tài khoản người nhận, hoặc để trống để tạo liên kết dùng một lần.</p><form onSubmit={event => void invite(event)}><label>Email người nhận (tùy chọn)<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="banhoc@example.com"/></label><button className="primary-button" disabled={busy}>Tạo liên kết</button></form>{link && <div className="connections-link"><input ref={linkInput} aria-label="Liên kết kết nối" value={link} readOnly/><button type="button" className="secondary-button" onClick={() => void copyTextWithFallback(link,linkInput.current).then(ok => { if (!ok) setError("Hãy sao chép liên kết thủ công."); })}><Copy size={15}/>Sao chép</button></div>}<form onSubmit={event => void acceptCode(event)}><label>Nhận lời mời bằng mã hoặc liên kết<input value={token} onChange={event => setToken(event.target.value)} placeholder="Dán mã hoặc liên kết"/></label><button className="secondary-button" disabled={busy || !token.trim()}>Kết nối</button></form></details>}
-        {pending.length > 0 && <section className="connections-pending"><h3>Lời mời đang chờ</h3>{pending.map(item => <article key={item.id}><span>{item.outgoing ? `Đã mời ${item.recipient_email ?? "qua liên kết"}` : `${item.sender_name} muốn kết nối`}</span><small>Hết hạn {new Date(item.expires_at).toLocaleDateString("vi-VN")}</small><div>{item.outgoing ? <button type="button" disabled={busy} onClick={() => void run(() => cancelConnectionInvitation(item.id))}><X size={14}/>Hủy</button> : <><button type="button" disabled={busy} onClick={() => void run(() => respondConnectionInvitation(item.token_hash, "accepted", true))}><Check size={14}/>Chấp nhận</button><button type="button" disabled={busy} onClick={() => void run(() => respondConnectionInvitation(item.token_hash, "declined", true))}>Từ chối</button></>}</div></article>)}</section>}
         <section className="connections-people">
           {!compact && <h3><Users size={18}/>Hội thoại <small>{connections.length}</small></h3>}
           {connections.length > 0 && <label className="connections-search"><Search size={16}/><input type="search" aria-label="Tìm cuộc trò chuyện" placeholder="Tìm theo tên…" value={query} onChange={event => setQuery(event.target.value)}/></label>}
@@ -278,7 +406,6 @@ export default function ConnectionsPage({ owner, onOpenShared, initialPeerId, in
           </button>)}
           {!people.length && <p role="status">{loadingPeople ? "Đang tải hội thoại…" : connections.length ? "Không tìm thấy cuộc trò chuyện." : "Chưa có kết nối. Hãy gửi một lời mời để bắt đầu."}</p>}
         </section>
-        {blocked.length > 0 && <section className="connections-pending"><h3>Đã chặn</h3>{blocked.map(person => <article key={person.peer_id}><span>{person.display_name}</span><button type="button" disabled={busy} onClick={() => void run(() => unblockConnection(person.peer_id))}>Bỏ chặn</button></article>)}</section>}
       </aside>
       {!onChat && <section className="connections-conversation" aria-label="Cuộc trò chuyện">
         {peer ? <>
@@ -322,7 +449,7 @@ export default function ConnectionsPage({ owner, onOpenShared, initialPeerId, in
               <Send size={17}/>{!compact && "Gửi"}
             </button>
           </form>
-        </> : <div className="connections-empty"><MessageCircle size={34}/><h3>Chọn một người kết nối</h3><p>Cuộc trò chuyện riêng của hai người sẽ hiện ở đây.</p></div>}
+        </> : <div className="connections-empty"><MessageCircle size={34}/><h3>Chọn một người kết nối</h3><p>Chọn một hội thoại để mở tin nhắn.</p>{!compact && <button type="button" className="secondary-button" onClick={() => searchInput.current?.focus()}>Tìm bạn</button>}</div>}
       </section>}
     </div>
   </section>;

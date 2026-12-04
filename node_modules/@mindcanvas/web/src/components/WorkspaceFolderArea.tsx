@@ -402,7 +402,7 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
     </nav>
     <header className="workspace-folder-header">
       <div className="files-heading">
-        <h1>{current?.name ?? rootName}</h1>
+        <div className="files-title"><span aria-hidden="true"><Folder size={24}/></span><h1>{current?.name ?? rootName}</h1></div>
         {view === "folder" && <div className="actions">
           <button type="button" className="secondary-button" onClick={() => void copy()}><Link2 size={17}/>{label("Sao chép link thư mục", "Copy folder link")}</button>
           {current && <WorkspaceShareButton item={{kind:"folder",id:current.id,title:current.name}} friends={{plan:accountPlan}} available={!!owner}
@@ -410,6 +410,7 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
           {current && folderMenu(current)}
         </div>}
       </div>
+      <div className="files-viewbar">
       <div className="files-views" role="group" aria-label={label("Chế độ xem tệp", "File views")}>
         <button type="button" className="secondary-button" aria-pressed={view === "folder"} onClick={() => onView("folder")}>{label("Thư mục", "Folders")}</button>
         <button type="button" className="secondary-button manager-documents" aria-pressed={view === "all"} onClick={() => {
@@ -427,6 +428,7 @@ export default function WorkspaceFolderArea({ owner, accountPlan, current, folde
           </>}
           <button type="button" className="secondary-button" onClick={onImportProject}><Upload size={17}/>{label("Nhập Project", "Import project")}</button>
         </>}/>
+      </div>
     </header>
     {status && <p role="status" className="workspace-file-status">{status}</p>}
     <section className="workspace-file-box workspace-library-box document-browse-surface" aria-label={rootName}>

@@ -14,12 +14,14 @@ vi.mock("../lib/connections", () => ({
   listDirectMessages: vi.fn(async () => [{ id: "message-1", sender_id: "peer-1", recipient_id: "me", body: "Xem tài liệu này", resource_kind: "document", resource_id: "doc-1", resource_title: "Ghi chú Toán", created_at: "2026-10-08T00:00:00Z" }]),
   markDirectMessagesRead: vi.fn(async () => undefined),
   sendDirectMessage,
+  findConnectionUsername: vi.fn(), inviteConnectionUsername: vi.fn(async () => undefined),
+  normalizeConnectionUsername: (value: string) => value.trim().toLowerCase().replace(/^@/, ""),
   createConnectionInvitation: vi.fn(), respondConnectionInvitation: vi.fn(), cancelConnectionInvitation: vi.fn(),
   removeConnection: vi.fn(), blockConnection: vi.fn(), unblockConnection: vi.fn(), reportConnection: vi.fn(),
 }));
 import ConnectionsPage from "./ConnectionsPage";
 import ChatBubble from "./ChatBubble";
-import { listDirectMessages, markDirectMessagesRead, type DirectMessage } from "../lib/connections";
+import { findConnectionUsername, inviteConnectionUsername, listDirectMessages, markDirectMessagesRead, type DirectMessage } from "../lib/connections";
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(async () => {
@@ -162,4 +164,22 @@ it("keeps the thread, its scroll position, and the draft when returning from a c
   expect(host.querySelector(".connection-profile-heading h3")?.textContent).toBe("Bạn học");
   expect(input.value).toBe("Nháp đang viết");
   expect(host.querySelector(".chat-bubble-panel")?.hasAttribute("hidden")).toBe(false);
+});
+
+it("looks up an exact username and sends a targeted invitation from the result", async () => {
+  const friend = { peer_id: "new-friend", username: "ban_hoc", display_name: "Bạn mới", relationship: "available" as const };
+  vi.mocked(findConnectionUsername).mockResolvedValueOnce(friend);
+  const field = host.querySelector<HTMLInputElement>(".connections-find input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, " @BAN_HOC ");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => host.querySelector<HTMLButtonElement>(".connections-find button")!.click());
+  expect(findConnectionUsername).toHaveBeenCalledWith("ban_hoc");
+  const result = host.querySelector(".connections-search-result")!;
+  expect(result.textContent).toContain("@ban_hoc");
+  expect(result.textContent).toContain("Bạn mới");
+  await act(async () => result.querySelector<HTMLButtonElement>("button")!.click());
+  expect(inviteConnectionUsername).toHaveBeenCalledWith(friend);
+  expect(host.querySelector(".connections-search-result")?.textContent).toContain("Đã gửi lời mời");
 });
