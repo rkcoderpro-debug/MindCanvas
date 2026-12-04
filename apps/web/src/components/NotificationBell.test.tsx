@@ -7,6 +7,13 @@ import type { ActivityNotification } from "../lib/activityNotifications";
 const { list, mark, accept, respond, systemList, systemMark } = vi.hoisted(() => ({
   list: vi.fn(), mark: vi.fn(async () => undefined), accept: vi.fn(async () => undefined), respond: vi.fn(async () => undefined), systemList: vi.fn(), systemMark: vi.fn(async () => "2026-10-10T09:00:00Z"),
 }));
+const project = vi.hoisted(() => ({
+  accept: vi.fn(async () => ({ projectId: "canvas-1", title: "Canvas IT004", role: "editor" as const })),
+  decline: vi.fn(async () => undefined),
+}));
+vi.mock("../lib/collaboration", () => ({
+  acceptProjectInvitationById: project.accept, declineProjectInvitation: project.decline,
+}));
 vi.mock("../lib/activityNotifications", () => ({
   listActivityNotifications: list, markActivityNotificationRead: mark,
   acceptLearningNotification: accept, respondConnectionNotification: respond,
@@ -48,6 +55,21 @@ it("accepts a private learning invitation by its id", async () => {
   expect(navigate).toHaveBeenCalledWith(invitation);
 });
 
+it("responds to Canvas invitations by id and opens only an accepted Canvas", async () => {
+  const canvasInvite: ActivityNotification = { ...invitation, kind:"project_invite", source_id:"canvas-invite", target:"workspace", target_id:"canvas-1" };
+  list.mockResolvedValue([canvasInvite,{...canvasInvite,source_id:"declined-invite"}]);
+  const openCanvas=vi.fn();
+  await act(async()=>root.render(<NotificationBell owner="me" onNavigate={navigate} onProjectAccepted={openCanvas}/>));
+  await act(async()=>host.querySelector<HTMLButtonElement>(".notification-trigger")!.click());
+  const actions=host.querySelectorAll(".notification-invite-actions");
+  await act(async()=>actions[1].querySelectorAll("button")[1].click());
+  expect(project.decline).toHaveBeenCalledWith("declined-invite");
+  expect(openCanvas).not.toHaveBeenCalled();
+  await act(async()=>actions[0].querySelector("button")!.click());
+  expect(project.accept).toHaveBeenCalledWith("canvas-invite");
+  expect(openCanvas).toHaveBeenCalledExactlyOnceWith("canvas-1","Canvas IT004","editor");
+  expect(navigate).not.toHaveBeenCalled();
+});
 
 it("coalesces background triggers, aborts stalled reads, and backs off while retaining the last unread count", async () => {
   vi.useFakeTimers();

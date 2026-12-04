@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkspaceShareButton } from "./WorkspaceShareDialog";
+import ShareDialog from "./ShareDialog";
 import { FREE_ACCOUNT_PLAN } from "../lib/account";
 import { LanguageProvider } from "../lib/i18n";
 import type { ShareGrant, ShareItem, ShareRole } from "../lib/workspaceSharing";
@@ -10,6 +11,10 @@ import type { ShareGrant, ShareItem, ShareRole } from "../lib/workspaceSharing";
 const mock = vi.hoisted(() => ({
   connections: vi.fn(), direct: vi.fn(), history: vi.fn(), removeMember: vi.fn(), revoke: vi.fn(),
   manage: vi.fn(), invite: vi.fn(), copy: vi.fn(), fileFriends: vi.fn(),
+  projectMembers: vi.fn(), projectInvitations: vi.fn(), projectFriend: vi.fn(),
+}));
+vi.mock("../lib/collaboration", async imported => ({ ...await imported<typeof import("../lib/collaboration")>(),
+  listProjectMembers: mock.projectMembers, listProjectInvitations: mock.projectInvitations, inviteProjectFriend: mock.projectFriend,
 }));
 vi.mock("../lib/connections", () => ({ listConnections: mock.connections, sendDirectMessage: mock.direct }));
 vi.mock("../lib/learningShare", async imported => ({ ...await imported<typeof import("../lib/learningShare")>(),
@@ -39,11 +44,32 @@ beforeEach(() => {
   mock.direct.mockResolvedValue(undefined);
   mock.invite.mockResolvedValue(undefined);
   mock.copy.mockResolvedValue(true);
+  mock.projectMembers.mockResolvedValue([]);
+  mock.projectInvitations.mockResolvedValue([]);
+  mock.projectFriend.mockResolvedValue(undefined);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); localStorage.clear(); });
 const button = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!;
 const choose = (select: HTMLSelectElement, value: string) => act(async () => {
   select.value = value; select.dispatchEvent(new Event("change", { bubbles: true }));
+});
+
+it("invites a connected friend with the selected Canvas role after preparing the project", async () => {
+  const prepare = vi.fn().mockResolvedValue(undefined);
+  await act(async () => root.render(<LanguageProvider>
+    <ShareDialog projectId="canvas-1" title="Project" prepareSharing={prepare} onClose={vi.fn()}/>
+  </LanguageProvider>));
+  const section = host.querySelector(".share-dialog > .workspace-share-block")!;
+  const [friend,role] = section.querySelectorAll("select");
+  expect(role.value).toBe("viewer");
+  await choose(friend,"peer-1");
+  await choose(role,"editor");
+  await act(async()=>section.querySelector("button")!.click());
+  expect(prepare).toHaveBeenCalledOnce();
+  expect(mock.projectFriend).toHaveBeenCalledExactlyOnceWith("canvas-1","peer-1","editor");
+  expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(mock.projectFriend.mock.invocationCallOrder[0]);
+  expect(section.querySelector("[role=status]")?.textContent).toContain("Đã gửi lời mời");
+  expect(mock.invite).not.toHaveBeenCalled();
 });
 async function open(plus = true, item = quiz) {
   const plan = { ...FREE_ACCOUNT_PLAN, effectivePlanId: plus ? "plus" as const : "free" as const };

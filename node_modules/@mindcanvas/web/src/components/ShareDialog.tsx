@@ -8,8 +8,10 @@ import { Check, Clipboard, Mail, Share2, Shield, Trash2, UserPlus, Users } from 
 import { useLanguage } from "../lib/i18n";
 import { isIOSDevice } from "../lib/canvasInput";
 import { canUseNativeShare, copyTextWithFallback, shareProjectLink } from "../lib/share";
+import { listConnections, type Connection } from "../lib/connections";
 import {
   createProjectInvitation,
+  inviteProjectFriend,
   listProjectInvitations,
   listProjectMembers,
   removeProjectMember,
@@ -28,6 +30,7 @@ type Props = {
 
 export default function ShareDialog({ projectId, title, onClose, isAuthenticated = true, onSignIn, attachmentEmbeds,prepareSharing,prepareAttachment,shellBack,accountPlan }: Props) {
   const { t, language } = useLanguage();
+  const tr = (vi: string, en: string) => language === "vi" ? vi : en;
   const linkInput = useRef<HTMLInputElement>(null);
   const iosDevice = isIOSDevice();
   const [email, setEmail] = useState("");
@@ -40,6 +43,13 @@ export default function ShareDialog({ projectId, title, onClose, isAuthenticated
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const [friends, setFriends] = useState<Connection[] | null>(null);
+  const [friendId, setFriendId] = useState("");
+  const [friendRole, setFriendRole] = useState<ProjectMember["role"]>("viewer");
+  const [friendLoadFailed, setFriendLoadFailed] = useState(false);
+  const [friendLoadAttempt, setFriendLoadAttempt] = useState(0);
+  const [friendNotice, setFriendNotice] = useState("");
+  const friendWrite = useRef(false);
 
   const load = async () => {
     setLoading(true);
@@ -63,6 +73,41 @@ export default function ShareDialog({ projectId, title, onClose, isAuthenticated
     }
     void load();
   }, [projectId, isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    setFriendLoadFailed(false);
+    void listConnections().then(rows => { if (active) setFriends(rows); })
+      .catch(() => { if (active) setFriendLoadFailed(true); });
+    return () => { active = false; };
+  }, [projectId, isAuthenticated, friendLoadAttempt]);
+
+  const inviteFriend = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!friendId || working || friendWrite.current) return;
+    friendWrite.current = true;
+    setWorking(true);
+    setFriendNotice("");
+    setError("");
+    try {
+      if (prepareSharing) await prepareSharing();
+      await inviteProjectFriend(projectId, friendId, friendRole);
+      setFriendNotice(tr("Đã gửi lời mời vào Thông báo của bạn bè.", "Invitation sent to your friend's notifications."));
+      setFriendId("");
+      await load();
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "";
+      setError(code === "CONNECTION_REQUIRED"
+        ? tr("Hai tài khoản cần đang kết nối với nhau.", "The accounts must be connected.")
+        : code === "PROJECT_FRIEND_ALREADY_MEMBER"
+          ? tr("Người này đã có quyền truy cập. Hãy đổi quyền trong danh sách thành viên.", "This person already has access. Change their role in the members list.")
+          : code || t("shareInviteError"));
+    } finally {
+      friendWrite.current = false;
+      setWorking(false);
+    }
+  };
 
   const copy = async (value: string) => {
     setError("");
@@ -162,6 +207,27 @@ export default function ShareDialog({ projectId, title, onClose, isAuthenticated
       {!shellBack && <button type="button" className="secondary-button share-page-close" onClick={onClose}>{t("close")}</button>}
     </header>
     {isAuthenticated&&<div className="share-dialog">
+      <section className="workspace-share-block">
+        <h2><Users size={18}/> {tr("Mời bạn bè", "Invite friends")}</h2>
+        {friendLoadFailed ? <div className="workspace-share-friend-error">
+          <span role="status">{tr("Chưa tải được danh sách bạn bè.", "Could not load friends.")}</span>
+          <button type="button" className="secondary-button" onClick={() => setFriendLoadAttempt(attempt => attempt + 1)}>{t("retry")}</button>
+        </div> : !friends ? <p role="status">{t("loading")}</p>
+          : !friends.some(friend => !members.some(member => member.userId === friend.peer_id))
+            ? <p>{tr("Chưa có bạn bè để mời thêm. Bạn có thể kết nối trong Không gian học tập.", "There are no more friends to invite. You can connect in the Learning Hub.")}</p>
+            : <form className="share-invite-form" onSubmit={inviteFriend}>
+              <label>{tr("Bạn bè", "Friend")}<select required value={friendId} disabled={working} onChange={event => setFriendId(event.target.value)}>
+                <option value="">{tr("Chọn bạn bè", "Choose a friend")}</option>
+                {friends.filter(friend => !members.some(member => member.userId === friend.peer_id))
+                  .map(friend => <option key={friend.peer_id} value={friend.peer_id}>{friend.display_name}</option>)}
+              </select></label>
+              <label>{t("sharePermission")}<select value={friendRole} disabled={working} onChange={event => setFriendRole(event.target.value as ProjectMember["role"])}>
+                <option value="viewer">{t("shareViewer")}</option><option value="editor">{t("shareEditor")}</option>
+              </select></label>
+              <button className="primary-button" disabled={working || !friendId}><UserPlus size={17}/>{t("sendInvite")}</button>
+            </form>}
+        {friendNotice && <p role="status">{friendNotice}</p>}
+      </section>
       <WorkspaceShareSettings item={{kind:"canvas",id:projectId,title}} prepare={prepareSharing}/>
       {!!attachmentEmbeds?.length&&prepareAttachment&&<section className="workspace-share-block">
         <h2>{language==="vi"?"Chia sẻ riêng tài liệu đính kèm":"Share an attachment separately"}</h2>

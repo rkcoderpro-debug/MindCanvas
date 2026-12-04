@@ -116,11 +116,23 @@ export async function createProjectInvitation(projectId: string, email: string, 
   return { invitation: invitationFromRow(row), url: invitationUrl(projectId, token) };
 }
 
+export async function inviteProjectFriend(projectId: string, peerId: string, role: ProjectMember["role"]) {
+  const client = requireClient();
+  await requireSession();
+  const { error } = await client.rpc("invite_project_friend", {
+    p_project_id: projectId,
+    p_peer_id: peerId,
+    p_role: role,
+  });
+  if (error?.code === "PGRST202") throw new Error("Cần chạy migration 0057 để mời bạn bè vào Canvas.");
+  if (error) throw collaborationRpcError(error);
+}
+
 function invitationFromRow(row: any): ProjectInvitation {
   return {
     id: String(row.id),
     projectId: String(row.project_id),
-    email: String(row.email),
+    email: typeof row.email === "string" ? row.email : "",
     role: row.role === "editor" ? "editor" : "viewer",
     status: ["accepted", "declined", "revoked", "expired"].includes(row.status) ? row.status : "pending",
     expiresAt: String(row.expires_at),

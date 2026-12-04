@@ -5,12 +5,16 @@ import {
   type ActivityNotification,
 } from "../lib/activityNotifications";
 import { markDirectMessagesRead } from "../lib/connections";
+import { acceptProjectInvitationById, declineProjectInvitation } from "../lib/collaboration";
 import { useSystemAnnouncements } from "../hooks/useSystemAnnouncements";
 import { useLanguage } from "../lib/i18n";
 import { useBackgroundRead } from "../hooks/useBackgroundRead";
 import TopbarPopover from "./TopbarPopover";
 
-export default function NotificationBell({ owner, onNavigate }: { owner: string | null; onNavigate: (item: ActivityNotification) => void }) {
+export default function NotificationBell({ owner, onNavigate, onProjectAccepted }: {
+  owner: string | null; onNavigate: (item: ActivityNotification) => void;
+  onProjectAccepted?: (id: string, title: string, role: "viewer" | "editor") => void;
+}) {
   const { language, t } = useLanguage();
   const vi = language === "vi";
   const system = useSystemAnnouncements(owner);
@@ -64,11 +68,16 @@ export default function NotificationBell({ owner, onNavigate }: { owner: string 
     setBusy(item.source_id);
     setError("");
     try {
-      if (item.kind === "learning_invite") await acceptLearningNotification(item.source_id);
+      if (item.kind === "project_invite") {
+        if (approve) {
+          const project = await acceptProjectInvitationById(item.source_id);
+          onProjectAccepted?.(project.projectId, project.title, project.role);
+        } else await declineProjectInvitation(item.source_id);
+      } else if (item.kind === "learning_invite") await acceptLearningNotification(item.source_id);
       else await respondConnectionNotification(item.source_id, approve);
       handled.current.add(keyOf(item));
       setItems(current => current.filter(row => keyOf(row) !== keyOf(item)));
-      if (approve) { setOpen(false); onNavigate(item); }
+      if (approve) { setOpen(false); if (item.kind !== "project_invite") onNavigate(item); }
     } catch { setError("Chưa thể xử lý lời mời. Hãy thử lại."); }
     finally { setBusy(null); }
   };
@@ -111,7 +120,10 @@ export default function NotificationBell({ owner, onNavigate }: { owner: string 
             <div>
               <button type="button" className="notification-item-link" disabled={busy === item.source_id} onClick={() => void visit(item)}><strong>{item.title}</strong><span>{item.preview}</span><small>{date(item.created_at)}</small></button>
               {item.kind === "learning_invite" && <small>{vi ? "Chấp nhận để đưa học liệu vào mục Được chia sẻ với tôi." : "Accept to add this to Shared with me."}</small>}
-              {(item.kind === "learning_invite" || item.kind === "connection_invite") && <div className="notification-invite-actions"><button type="button" className="primary-button" disabled={!!busy} onClick={() => void accept(item, true)}><Check size={14}/>{vi ? "Chấp nhận" : "Accept"}</button>{item.kind === "connection_invite" && <button type="button" className="secondary-button" disabled={!!busy} onClick={() => void accept(item, false)}>{vi ? "Từ chối" : "Decline"}</button>}</div>}
+              {(item.kind === "learning_invite" || item.kind === "connection_invite" || (item.kind === "project_invite" && onProjectAccepted)) && <div className="notification-invite-actions">
+                <button type="button" className="primary-button" disabled={!!busy} onClick={() => void accept(item, true)}><Check size={14}/>{vi ? "Chấp nhận" : "Accept"}</button>
+                {item.kind !== "learning_invite" && <button type="button" className="secondary-button" disabled={!!busy} onClick={() => void accept(item, false)}>{vi ? "Từ chối" : "Decline"}</button>}
+              </div>}
             </div>
           </article>)}
           {!items.length && !error && !loadError && <p className="notification-empty">{loading ? t("loading") : vi ? "Bạn chưa có thông báo nào." : "No notifications yet."}</p>}

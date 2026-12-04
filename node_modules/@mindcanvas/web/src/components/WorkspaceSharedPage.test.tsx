@@ -4,17 +4,20 @@ import { createRoot } from "react-dom/client";
 import { beforeEach,afterEach,it,expect,vi } from "vitest";
 import { LanguageProvider } from "../lib/i18n";
 import { WorkspaceShareError } from "../lib/workspaceSharing";
+import { blankBoard } from "../lib/board";
 import WorkspaceSharedPage from "./WorkspaceSharedPage";
 import { workspaceShareToken,workspaceShareTarget,workspaceShareUrl,rememberWorkspaceShareSignIn,restoreWorkspaceShareSignIn } from "../lib/workspaceShareLinks";
-const stubs=vi.hoisted(()=>({open:vi.fn(),submit:vi.fn(),feedback:vi.fn(),challenge:vi.fn(),verify:vi.fn(),edit:vi.fn(),download:vi.fn()}));
+const stubs=vi.hoisted(()=>({open:vi.fn(),submit:vi.fn(),feedback:vi.fn(),challenge:vi.fn(),verify:vi.fn(),edit:vi.fn(),download:vi.fn(),saveCanvas:vi.fn()}));
 vi.mock("../lib/workspaceSharing",async(original)=>{
   const impl=await original<typeof import("../lib/workspaceSharing")>();
-  return {...impl,shareOpen:stubs.open,shareSubmit:stubs.submit,shareQuizFeedback:stubs.feedback,shareChallenge:stubs.challenge,shareVerify:stubs.verify,shareEdit:stubs.edit,shareDownload:stubs.download};
+  return {...impl,shareOpen:stubs.open,shareSubmit:stubs.submit,shareQuizFeedback:stubs.feedback,shareChallenge:stubs.challenge,shareVerify:stubs.verify,shareEdit:stubs.edit,shareDownload:stubs.download,shareSaveCanvas:stubs.saveCanvas};
 });
 const token="a".repeat(48),resource="66000000-0000-4000-8000-000000000001";
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+  HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function () { this.open = false; };
   host=document.createElement("div");document.body.append(host);root=createRoot(host);
   sessionStorage.clear();vi.clearAllMocks();window.history.replaceState({},"","/");
 });
@@ -172,4 +175,82 @@ it("offers retry without loading document bytes if the sharing service denies ac
   await act(async () => button("Thử lại").click());
   expect(host.querySelector("h1")?.textContent).toBe("Đăng nhập để mở tài liệu");
   expect(stubs.download).not.toHaveBeenCalled();
+});
+
+it("uses the recipient's toolbar and mobile zoom, with attachments outside the canvas stage", async () => {
+  const board={...blankBoard("Shared diagrams"),id:resource};
+  stubs.open.mockResolvedValue({state:"ok",kind:"canvas",id:resource,title:board.title,role:"editor",
+    data:{board,revision:"r1",version:1,files:[{kind:"file",id:resource,title:"Worksheet.pdf"}]}});
+  const render = (toolbarPosition:"right"|"bottom") => act(async () => root.render(<LanguageProvider>
+    <WorkspaceSharedPage token={token} signedIn inWorkspace viewerId="recipient" onSignIn={vi.fn()}
+      canvasPreferences={{toolbarPosition,visibleToolIds:["select","text"],showMobileZoomControls:true}}/>
+  </LanguageProvider>));
+  await render("right");
+  await act(async()=>{ await import("./CanvasBoard"); });
+  await vi.waitFor(()=>expect(host.querySelector(".shared-canvas-stage .editor-layout.toolbar-right")).toBeTruthy());
+  expect(host.querySelector(".zoom-control.mobile-zoom-visible")).toBeTruthy();
+  expect(host.querySelector(".drawing-toolbar [data-tool=pen]")).toBeNull();
+  expect(host.querySelector(".shared-canvas-heading input, .workspace-shared-editor > .workspace-share-block input")).toBeNull();
+  expect(host.textContent).not.toContain("Worksheet.pdf");
+  await render("bottom");
+  expect(host.querySelector(".shared-canvas-stage .editor-layout.toolbar-bottom")).toBeTruthy();
+  await act(async()=>host.querySelector<HTMLButtonElement>(".canvas-project-actions > button")!.click());
+  await act(async()=>button("Tệp đính kèm").click());
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Worksheet.pdf");
+});
+
+it("keeps zoom local and saves a second edit with the revision acknowledged by the first", async () => {
+  const board={...blankBoard("Before"),id:resource};
+  stubs.open.mockResolvedValue({state:"ok",kind:"canvas",id:resource,title:board.title,role:"editor",
+    data:{board,revision:"r1",version:1,files:[]}});
+  stubs.saveCanvas.mockResolvedValueOnce({ok:true,revision:"r2"}).mockResolvedValueOnce({ok:true,revision:"r3"});
+  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn viewerId="recipient" onSignIn={vi.fn()}/></LanguageProvider>));
+  await act(async()=>{ await import("./CanvasBoard"); });
+  await vi.waitFor(()=>expect(host.querySelector(".shared-canvas-stage .editor-layout")).toBeTruthy());
+  const save=button("Lưu Canvas");
+  await act(async()=>host.querySelector<HTMLButtonElement>(".zoom-control button:last-child")!.click());
+  expect(save.disabled).toBe(true);
+  expect(JSON.parse(sessionStorage.getItem(`mindcanvas:shared-viewport:recipient:${resource}`)!).scale).toBeGreaterThan(1);
+  const rename=async (title:string)=>{
+    await act(async()=>host.querySelector<HTMLButtonElement>(".canvas-project-actions > button")!.click());
+    await act(async()=>button("Đổi tên Canvas").click());
+    await act(async()=>{
+      const input=host.querySelector<HTMLInputElement>("dialog input")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,title);
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+    await act(async()=>button("Áp dụng").click());
+    await act(async()=>save.click());
+  };
+  await rename("First edit");
+  await rename("Second edit");
+  expect(stubs.saveCanvas).toHaveBeenNthCalledWith(1,token,resource,"r1",expect.objectContaining({title:"First edit",viewport:board.viewport}));
+  expect(stubs.saveCanvas).toHaveBeenNthCalledWith(2,token,resource,"r2",expect.objectContaining({title:"Second edit",viewport:board.viewport}));
+  expect(stubs.open).toHaveBeenCalledTimes(1);
+  expect(host.querySelector(".shared-canvas-heading h1")?.textContent).toBe("Second edit");
+});
+
+it("retains unsaved edits when a shared canvas save conflicts", async () => {
+  const board={...blankBoard("Original"),id:resource};
+  stubs.open.mockResolvedValue({state:"ok",kind:"canvas",id:resource,title:board.title,role:"editor",
+    data:{board,revision:"r1",version:1,files:[]}});
+  stubs.saveCanvas.mockRejectedValue(new WorkspaceShareError("SHARE_CONFLICT",409));
+  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn onSignIn={vi.fn()}/></LanguageProvider>));
+  await act(async()=>{ await import("./CanvasBoard"); });
+  await vi.waitFor(()=>expect(host.querySelector(".shared-canvas-stage .editor-layout")).toBeTruthy());
+  await act(async()=>host.querySelector<HTMLButtonElement>(".canvas-project-actions > button")!.click());
+  await act(async()=>button("Đổi tên Canvas").click());
+  await act(async()=>{
+    const input=host.querySelector<HTMLInputElement>("dialog input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,"Local edit");
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  await act(async()=>button("Áp dụng").click());
+  await act(async()=>button("Lưu Canvas").click());
+  expect(host.querySelector(".shared-canvas-heading h1")?.textContent).toBe("Local edit");
+  expect(host.querySelector(".shared-canvas-error")).toBeTruthy();
+  await act(async()=>host.querySelector<HTMLButtonElement>(".canvas-project-actions > button")!.click());
+  await act(async()=>button("Mở lại").click());
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Canvas có thay đổi chưa lưu");
+  expect(stubs.open).toHaveBeenCalledTimes(1);
 });

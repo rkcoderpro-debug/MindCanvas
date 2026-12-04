@@ -1,12 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, ChevronRight, File, FileText, Folder, Link2, LogIn, Pencil, Play, RefreshCw, Upload } from "lucide-react";
-import type { BoardState } from "@mindcanvas/shared";
+import { ArrowLeft, BookOpen, ChevronRight, File, FileText, Folder, Link2, LogIn, Paperclip, Pencil, Play, RefreshCw, Save, Upload } from "lucide-react";
+import type { BoardState, ToolMode } from "@mindcanvas/shared";
 import { useLanguage } from "../lib/i18n";
 import { unpackCloudCanvas } from "../lib/canvasCloudMedia";
 import { parseBoard } from "../lib/board";
-import { shareCanvasAsset, shareChallenge, shareDownload, shareEdit, shareErrorText, shareOpen, shareSaveCanvas, shareUpload, shareVerify, type ShareItem, type ShareView, type SharedCard } from "../lib/workspaceSharing";
+import { shareCanvasAsset, shareChallenge, shareDownload, shareEdit, shareErrorText, shareOpen, shareSaveCanvas, shareUpload, shareVerify, WorkspaceShareError, type ShareItem, type ShareView, type SharedCard } from "../lib/workspaceSharing";
+import { sameBoardContent } from "../lib/boardEquality";
+import type { ToolbarPosition } from "../lib/editorPreferences";
 import { sharedInboxUrl, SHARED_ROUTE_EVENT, workspaceShareTarget,workspaceShareUrl } from "../lib/workspaceShareLinks";
 import SharedDocumentReader from "./SharedDocumentReader";
+import CanvasProjectActions from "./CanvasProjectActions";
+import Dialog from "./Dialog";
 import type { ReaderAction } from "./DocumentReaderBar";
 import FlashcardReview from "./FlashcardReview";
 import QuizModePanel from "./QuizModePanel";
@@ -23,7 +27,7 @@ type Resource=Extract<ShareView,{state:"ok"}>;
 type StateByKind<K extends Resource["kind"]>=Extract<Resource,{kind:K}>;
 type Tr=(vi:string,en:string)=>string;
 type Context={token:string;editable:boolean;tr:Tr;pending:boolean;act:(fn:()=>Promise<unknown>,refresh?:boolean)=>void;loadItem:(item:ShareItem)=>void};
-const noop=()=>{};
+type CanvasPreferences = { toolbarPosition: ToolbarPosition; visibleToolIds: ToolMode[]; showMobileZoomControls: boolean };
 const fileIcons={folder:Folder,learning_folder:Folder,file:File,canvas:FileText,quiz:FileText,flashcard:BookOpen,lab:FileText};
 const typeName=(tr:Tr,kind:ShareItem["kind"])=>({folder:tr("Thư mục","Folder"),file:tr("Tài liệu","File"),canvas:"Canvas",quiz:"Quiz",flashcard:"Flashcard",learning_folder:tr("Thư mục học liệu","Study folder"),lab:"Lab"})[kind];
 
@@ -35,7 +39,7 @@ function shareTrail(): ShareItem[] {
     ? saved : [{ ...target, title: "…" }];
 }
 
-export default function WorkspaceSharedPage({token,signedIn,onSignIn,loginError,inWorkspace=false}:{token:string;signedIn:boolean;onSignIn:()=>void;loginError?:string;inWorkspace?:boolean}){
+export default function WorkspaceSharedPage({token,signedIn,onSignIn,loginError,inWorkspace=false,viewerId,canvasPreferences,focusMode=false}:{token:string;signedIn:boolean;onSignIn:()=>void;loginError?:string;inWorkspace?:boolean;viewerId?:string;canvasPreferences?:CanvasPreferences;focusMode?:boolean}){
   const {language,t}=useLanguage(),vi=language==="vi",tr:Tr=(v,e)=>vi?v:e;
   const [trail,setTrail]=useState(shareTrail);
   useEffect(()=>{
@@ -59,7 +63,7 @@ export default function WorkspaceSharedPage({token,signedIn,onSignIn,loginError,
       .catch(err=>{if(!abort.signal.aborted)setError(shareErrorText(err,vi));})
       .finally(()=>{if(!abort.signal.aborted)setLoading(false);});
     return()=>abort.abort();
-  },[token,target?.kind,target?.id,signedIn,sequence,vi]);
+  },[token,target?.kind,target?.id,signedIn,viewerId,sequence,vi]);
   const act:Context["act"]=(fn,refresh=false)=>{
     if(lock.current)return;
     lock.current=true;setPending(true);setError("");
@@ -87,6 +91,7 @@ export default function WorkspaceSharedPage({token,signedIn,onSignIn,loginError,
   const ctx:Context={token,editable,tr,pending,act,loadItem:navigate};
   const login=<button type="button" className="primary-button" onClick={onSignIn}><LogIn size={16}/>{tr("Đăng nhập để chỉnh sửa","Sign in to edit")}</button>;
   const fileInWorkspace = inWorkspace && state?.state === "ok" && state.kind === "file";
+  const sharedCanvas = state?.state === "ok" && state.kind === "canvas";
   const fileActions: ReaderAction[] = fileInWorkspace ? [
     { id: "reload", label: tr("Mở lại", "Reload"), icon: RefreshCw, disabled: pending, run: reload },
     ...(state.signInToEdit || !signedIn ? [{
@@ -96,7 +101,7 @@ export default function WorkspaceSharedPage({token,signedIn,onSignIn,loginError,
     }] : []),
   ] : [];
   const Container = inWorkspace ? "section" : "main";
-  return <Container className={`workspace-share-view${inWorkspace ? " in-workspace" : ""}`} data-shared-file={fileInWorkspace || undefined} aria-label={tr("Nội dung chia sẻ", "Shared content")}>
+  return <Container className={`workspace-share-view${inWorkspace ? " in-workspace" : ""}`} data-shared-file={fileInWorkspace || undefined} data-shared-canvas={sharedCanvas || undefined} data-canvas-focus={sharedCanvas&&focusMode || undefined} aria-label={tr("Nội dung chia sẻ", "Shared content")}>
     {!inWorkspace && <div className="workspace-share-top"><a href={window.location.pathname}><ArrowLeft size={16}/> MindCanvas</a><Link2 size={15}/>{tr("Nội dung chia sẻ","Shared content")}
       {signedIn && <a href={sharedInboxUrl().href}>{t("sharedWithMe")}</a>}
     </div>}
@@ -128,7 +133,7 @@ export default function WorkspaceSharedPage({token,signedIn,onSignIn,loginError,
         {login}
       </>}
     </section>:state?.state==="ok"?<>
-      {fileInWorkspace ? <h1 className="sr-only">{state.title}</h1> : <header className="workspace-share-main-heading"><div><span className="eyebrow">{typeName(tr,state.kind)} · {editable?tr("Có thể chỉnh sửa","Can edit"):tr("Chỉ xem","View only")}</span><h1>{state.title}</h1></div>
+      {fileInWorkspace ? <h1 className="sr-only">{state.title}</h1> : !sharedCanvas && <header className="workspace-share-main-heading"><div><span className="eyebrow">{typeName(tr,state.kind)} · {editable?tr("Có thể chỉnh sửa","Can edit"):tr("Chỉ xem","View only")}</span><h1>{state.title}</h1></div>
         {state.signInToEdit && login}
         {!signedIn && !state.signInToEdit && <button type="button" className="secondary-button" onClick={onSignIn}><LogIn size={16}/>{tr("Đăng nhập để lưu vào mục chia sẻ", "Sign in to keep this in Shared with me")}</button>}
         <button className="secondary-button" type="button" disabled={pending} onClick={reload}><RefreshCw size={16}/>{tr("Mở lại","Reload")}</button>
@@ -139,7 +144,8 @@ export default function WorkspaceSharedPage({token,signedIn,onSignIn,loginError,
         key={state.id} html={state.data.html} title={state.title} allowExternalResources={state.data.allowExternalResources}
         viewerConfig={cleanLabViewer(state.data.viewerConfig)}/></Suspense>}
       {state.kind==="file"&&<SharedFile key={state.id} item={state} ctx={ctx} actions={fileActions}/>}
-      {state.kind==="canvas"&&<SharedCanvas key={state.id} item={state} ctx={ctx}/>}
+      {state.kind==="canvas"&&<SharedCanvas key={state.id} item={state} ctx={ctx} preferences={canvasPreferences} viewerId={viewerId}
+        onReload={reload} onSignIn={!signedIn ? onSignIn : undefined}/>}
       {state.kind==="quiz"&&<SharedQuiz key={state.id} item={state} ctx={ctx}/>}
       {state.kind==="flashcard"&&<SharedFlashcards key={state.id} item={state} ctx={ctx}/>}
     </>:<div className="workspace-share-block"><h1>{tr("Không mở được nội dung chia sẻ","Could not open shared content")}</h1>
@@ -186,12 +192,26 @@ function SharedFile({item,ctx,actions}:{item:StateByKind<"file">;ctx:Context;act
       }}/></label></>}
   </>;
 }
-function SharedCanvas({item,ctx}:{item:StateByKind<"canvas">;ctx:Context}){
-  const {tr,token,act,editable,pending}=ctx;
-  const [board,change]=useState<BoardState|null>(null),[failed,setFailed]=useState(false),[modified,setModified]=useState(false);
+function SharedCanvas({item,ctx,preferences,viewerId,onReload,onSignIn}:{
+  item:StateByKind<"canvas">;ctx:Context;preferences?:CanvasPreferences;viewerId?:string;onReload:()=>void;onSignIn?:()=>void;
+}){
+  const {tr,token,editable}=ctx;
+  const [board,setBoard]=useState<BoardState|null>(null);
+  const [saved,setSaved]=useState<BoardState|null>(null);
+  const [failed,setFailed]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState("");
+  const [editDenied,setEditDenied]=useState(false),[fullscreen,setFullscreen]=useState(false),[attachments,setAttachments]=useState(false);
+  const [titleDraft,setTitleDraft]=useState<string|null>(null);
+  const [discardAction,setDiscardAction]=useState<{run:()=>void}|null>(null);
+  const [past,setPast]=useState<BoardState[]>([]),[future,setFuture]=useState<BoardState[]>([]);
+  const writeLock=useRef(false), revision=useRef(item.data.revision);
+  const titleInput=useRef<HTMLInputElement>(null);
+  const viewportKey=`mindcanvas:shared-viewport:${viewerId ?? "guest"}:${item.id}`;
+  const canEdit=editable&&!editDenied;
+  const modified=!!(board&&saved&&!sameBoardContent(board,saved));
   useEffect(()=>{
     const abort=new AbortController();
-    setFailed(false);change(null);setModified(false);
+    setFailed(false);setBoard(null);setSaved(null);setEditDenied(false);setError("");
+    revision.current=item.data.revision;
     void unpackCloudCanvas("share:"+token,item.id,item.title,{type:"mindcanvas-board",version:item.data.version,board:item.data.board},{
       exists:async()=>false,put:async()=>{throw new Error("Read-only asset transport");},
       get:path=>shareCanvasAsset(token,item.id,path.split("/").at(-1)??"",abort.signal),
@@ -199,29 +219,107 @@ function SharedCanvas({item,ctx}:{item:StateByKind<"canvas">;ctx:Context}){
       if(abort.signal.aborted)return;
       // Links/iframes from arbitrary sites are not loaded in shared views.
       const omitted=new Set(parsed.embeds.filter(e=>e.kind!=="document").map(e=>e.id));
-      change({...parsed,
+      const canonical={...parsed,
         layerOrder:parsed.layerOrder?.filter(id=>!omitted.has(id)),
         groups:parsed.groups?.map(group=>({...group,elementIds:group.elementIds.filter(id=>!omitted.has(id))})).filter(group=>group.elementIds.length>=2),
         embeds:parsed.embeds.filter(e=>e.kind==="document").map(e=>({...e,url:"",documentId:e.documentId||e.id})),
-      });
+      };
+      let viewport=canonical.viewport;
+      try {
+        const local=JSON.parse(sessionStorage.getItem(viewportKey)??"null") as BoardState["viewport"]|null;
+        if(local&&Number.isFinite(local.x)&&Number.isFinite(local.y)&&Number.isFinite(local.scale)&&local.scale>=.01&&local.scale<=10) viewport=local;
+      } catch { /* Session storage is optional. */ }
+      setSaved(canonical);
+      setBoard({...canonical,viewport});
     }).catch(()=>{if(!abort.signal.aborted)setFailed(true);});
     return()=>abort.abort();
-  },[item.id,item.data.revision,token]);
-  const save=()=>{
-    if(!board||!editable)return;
-    act(()=>shareSaveCanvas(token,item.id,item.data.revision,parseBoard({...board,updatedAt:new Date().toISOString()})),true);
+  },[item.id,item.data.revision,token,viewportKey]);
+  const navigate=(next:BoardState)=>{
+    setBoard(current=>current?{...current,viewport:next.viewport}:current);
+    try { sessionStorage.setItem(viewportKey,JSON.stringify(next.viewport)); } catch { /* Session storage is optional. */ }
   };
+  const change=(next:BoardState)=>{
+    if(!board||!canEdit||saving||sameBoardContent(board,next))return;
+    setPast(previous=>[...previous.slice(-39),board]);setFuture([]);
+    setBoard(next);
+  };
+  const undo=()=>{
+    const previous=past.at(-1);
+    if(!board||!previous||!canEdit||saving)return;
+    setFuture(next=>[board,...next]);setPast(past.slice(0,-1));setBoard({...previous,viewport:board.viewport});
+  };
+  const redo=()=>{
+    const next=future[0];
+    if(!board||!next||!canEdit||saving)return;
+    setPast(previous=>[...previous,board]);setFuture(future.slice(1));setBoard({...next,viewport:board.viewport});
+  };
+  const save=async()=>{
+    if(!board||!saved||!modified||!canEdit||writeLock.current)return;
+    writeLock.current=true;setSaving(true);setError("");
+    try {
+      const snapshot=parseBoard({...board,viewport:saved.viewport,updatedAt:new Date().toISOString()});
+      const result=await shareSaveCanvas(token,item.id,revision.current,snapshot);
+      if(result.revision) revision.current=result.revision;
+      else {
+        // The older save response has no revision to use for a safe second write.
+        setError(tr("Đã gửi thay đổi. Hãy mở lại Canvas để lấy phiên bản mới trước khi sửa tiếp.","Changes were sent. Reload the canvas to get the latest revision before editing again."));
+        setEditDenied(true);
+      }
+      setSaved(snapshot);
+    } catch (cause) {
+      setError(shareErrorText(cause,tr("vi","en")==="vi"));
+      if(cause instanceof WorkspaceShareError&&["SHARE_FORBIDDEN","SHARE_LOGIN","SHARE_NOT_FOUND"].includes(cause.code))setEditDenied(true);
+    } finally { writeLock.current=false;setSaving(false); }
+  };
+  const confirmLeaving=(run:()=>void)=>{
+    if(saving)return;
+    if(modified)setDiscardAction({run});
+    else run();
+  };
+  const toggleFullscreen=()=>setFullscreen(value=>!value);
   const Editor=board?.a4?A4CanvasEditor:CanvasBoard;
-  return <section className="workspace-shared-editor">
-    {editable&&board&&<div className="workspace-share-block"><label>{tr("Tên Canvas","Canvas title")}<input value={board.title} maxLength={120} onChange={e=>{setModified(true);change({...board,title:e.target.value});}}/></label>
-      <button className="primary-button" type="button" disabled={!modified||pending||!board.title.trim()} onClick={save}>{tr("Lưu thay đổi","Save changes")}</button>
-      <small>{tr("Bạn có thể sửa nội dung Canvas. Tệp đính kèm được quản lý riêng phía dưới.","Edit the Canvas content here. Manage attached files separately below.")}</small>
-    </div>}
-    {failed?<p role="alert">{tr("Không mở được Canvas.","The Canvas could not be loaded.")}</p>:!board?<p role="status">{tr("Đang tải Canvas…","Loading Canvas…")}</p>:
-      <Suspense fallback={<p role="status">Canvas…</p>}><Editor roomMode board={board} readOnly={!editable||pending}
-        visibleToolIds={["select","hand","text","pen","highlighter","eraser","line","rect","ellipse","triangle","connector"]}
-        onChange={next=>{if(editable&&!pending){setModified(true);change(next);}}} onViewportChange={next=>change(next)} onUndo={noop} onRedo={noop} onSave={save}/></Suspense>}
-    {item.data.files.length>0&&<section><h2>{tr("Tài liệu đính kèm","Attached files")}</h2><SharedItems items={item.data.files} ctx={ctx}/></section>}
+  const reloadAction={id:"reload",label:tr("Mở lại","Reload"),icon:<RefreshCw size={16}/>,run:()=>confirmLeaving(onReload)};
+  return <section className={`workspace-shared-editor${fullscreen ? " is-fullscreen" : ""}`}>
+    <header className="shared-canvas-heading">
+      <div className="shared-canvas-name">
+        <h1 title={board?.title??item.title}>{board?.title??item.title}</h1>
+        <small>{canEdit?tr("Có thể chỉnh sửa","Can edit"):tr("Chỉ xem","View only")}</small>
+      </div>
+      <div className="shared-canvas-actions">
+        {canEdit&&board&&<span className="shared-canvas-save-status" role="status">{saving?tr("Đang lưu…","Saving…"):modified?tr("Chưa lưu","Unsaved"):tr("Đã lưu","Saved")}</span>}
+        {canEdit&&board&&<button className="icon-button" type="button" disabled={!modified||saving} title={tr("Lưu Canvas","Save canvas")} aria-label={tr("Lưu Canvas","Save canvas")} onClick={()=>void save()}><Save size={18}/></button>}
+        <CanvasProjectActions compact actions={[
+          ...(canEdit&&board&&!saving?[{id:"rename",label:tr("Đổi tên Canvas","Rename canvas"),icon:<Pencil size={16}/>,run:()=>setTitleDraft(board.title)}]:[]),
+          ...(item.data.files.length?[{id:"attachments",label:tr("Tệp đính kèm","Attached files"),icon:<Paperclip size={16}/>,run:()=>setAttachments(true)}]:[]),
+          ...(onSignIn?[{id:"sign-in",label:item.signInToEdit?tr("Đăng nhập để chỉnh sửa","Sign in to edit"):tr("Đăng nhập","Sign in"),icon:<LogIn size={16}/>,run:onSignIn}]:[]),
+          reloadAction,
+        ]}/>
+      </div>
+    </header>
+    {error&&<div className="form-error shared-canvas-error" role="alert">{error}</div>}
+    <div className="shared-canvas-stage">
+      {failed?<p role="alert">{tr("Không mở được Canvas.","The Canvas could not be loaded.")}</p>:!board?<p role="status">{tr("Đang tải Canvas…","Loading Canvas…")}</p>:
+        <Suspense fallback={<p role="status">Canvas…</p>}><Editor roomMode board={board} readOnly={!canEdit}
+          {...preferences} isFullscreen={fullscreen} onToggleFullscreen={toggleFullscreen}
+          onChange={change} onViewportChange={navigate} canUndo={!!past.length&&!saving} canRedo={!!future.length&&!saving}
+          onUndo={undo} onRedo={redo} onSave={()=>void save()}/></Suspense>}
+    </div>
+    {titleDraft!==null&&<Dialog workspace title={tr("Đổi tên Canvas","Rename canvas")} onClose={()=>setTitleDraft(null)} initialFocus={titleInput}>
+      <form className="workspace-share-block" onSubmit={event=>{
+        event.preventDefault();
+        if(board&&titleDraft.trim()){change({...board,title:titleDraft.trim()});setTitleDraft(null);}
+      }}>
+        <label>{tr("Tên Canvas","Canvas title")}<input ref={titleInput} value={titleDraft} maxLength={120} required onChange={event=>setTitleDraft(event.target.value)}/></label>
+        <button className="primary-button" disabled={!titleDraft.trim()}>{tr("Áp dụng","Apply")}</button>
+      </form>
+    </Dialog>}
+    {attachments&&<Dialog workspace title={tr("Tệp đính kèm","Attached files")} onClose={()=>setAttachments(false)}>
+      <SharedItems items={item.data.files} ctx={{...ctx,loadItem:target=>{setAttachments(false);confirmLeaving(()=>ctx.loadItem(target));}}}/>
+    </Dialog>}
+    {discardAction&&<Dialog workspace title={tr("Canvas có thay đổi chưa lưu","Canvas has unsaved changes")} onClose={()=>setDiscardAction(null)}>
+      <p>{tr("Lưu Canvas trước khi tiếp tục hoặc chọn bỏ bản sửa trên màn hình này.","Save the canvas before continuing, or discard the edits on this screen.")}</p>
+      <button type="button" className="secondary-button" onClick={()=>{discardAction.run();setDiscardAction(null);}}>{tr("Bỏ thay đổi và tiếp tục","Discard changes and continue")}</button>
+    </Dialog>}
   </section>;
 }
 function SharedQuiz({item,ctx}:{item:StateByKind<"quiz">;ctx:Context}){

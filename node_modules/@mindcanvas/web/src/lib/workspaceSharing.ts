@@ -63,7 +63,7 @@ export const shareCanvasAsset=(token:string,id:string,digest:string,signal?:Abor
   request("/asset",{body:{token,kind:"canvas",id,digest},token,asBlob:true,signal});
 export const shareEdit=(token:string,item:Pick<ShareItem,"kind"|"id">,op:"rename"|"mkdir"|"quiz"|"card",payload:unknown)=>
   request("/edit",{body:{...targetBody(token,item),op,payload},requireLogin:true,token});
-export const shareSaveCanvas=(token:string,id:string,revision:string,board:BoardState)=>
+export const shareSaveCanvas=(token:string,id:string,revision:string,board:BoardState):Promise<{ok:true;revision?:string}>=>
   request("/canvas",{body:new Blob([JSON.stringify({token,id,revision,board})]),raw:true,requireLogin:true,token});
 export type ExamShareLink = { token: string; revision: string };
 export const readExamShareLink = (id: string, signal?: AbortSignal): Promise<ExamShareLink | null> =>

@@ -547,6 +547,14 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
     if (item) shared.open(sharedLearningUrl(item), "chat", trigger);
     else openInbox();
   };
+  const openAcceptedProject = (id: string, title: string, role: "editor" | "viewer") => {
+    shared.leave();
+    setActiveFileId(null);
+    setFilter("__shared");
+    setRecent(false);
+    void ws.refresh(true);
+    void ws.open({ id, title, folderId: null, updatedAt: new Date().toISOString(), shared: true, accessRole: role });
+  };
   const openNotification = (item: ActivityNotification) => {
     if (item.kind === "message" && item.actor_id) { openChat(item.actor_id); return; }
     if (item.target === "shared") { openInbox(); return; }
@@ -792,7 +800,7 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
         {showBoard && ws.board && <span className="topbar-canvas-title" title={ws.board.title}>{ws.board.title}</span>}</div>
         <div className="actions"><button className="icon-button command-trigger" aria-label={t("commandPalette")} title={`${t("commandPalette")} · Ctrl/⌘ K`} onClick={showQuickActions}><Search size={18}/></button><button className={`icon-button focus-mode-toggle ${focusMode ? "active" : ""}`} aria-label={t(focusMode ? "exitFocusMode" : "focusMode")} aria-pressed={focusMode} title={`${t(focusMode ? "exitFocusMode" : "focusMode")} · Ctrl/⌘ Shift F`} onClick={() => setFocusMode(value => !value)}><Focus size={18}/></button>{showBoard && ws.board && <><CollaboratorPresence projectId={ws.board.id} user={user} role={readOnly ? "viewer" : currentProject?.accessRole ?? "owner"}/><button role="status" className={`save-status ${ws.status}`} title={ws.conflict?.error || t("syncCenter")} onClick={() => setModal("sync")}>{t(ws.status)}{ws.pendingCount > 0 && <span>{ws.pendingCount}</span>}</button>{!readOnly && <><button className="icon-button" aria-label={t("save")} title={t("save")} onClick={() => void ws.flush(ws.board?.id)}><Save size={18}/></button><button className="icon-button" aria-label={t("versionHistory")} title={t("versionHistory")} onClick={() => { setModal("versions"); void ws.loadVersions(); }}><History size={18}/></button><button className="icon-button" aria-label={t("undo")} title={t("undo")} disabled={!ws.canUndo} onClick={ws.undo}><Undo2 size={18}/></button><button className="icon-button" aria-label={t("redo")} title={t("redo")} disabled={!ws.canRedo} onClick={ws.redo}><Redo2 size={18}/></button></>}</>}
         {!ws.board && <button className="icon-button" aria-label={t("refresh")} onClick={() => void ws.refresh()}><RefreshCw size={18}/></button>}
-        <NotificationBell owner={user?.id ?? null} onNavigate={openNotification}/>
+        <NotificationBell owner={user?.id ?? null} onNavigate={openNotification} onProjectAccepted={openAcceptedProject}/>
         {pageHelpScope && pageHelpUnlocked && <button type="button" className="icon-button page-help-trigger" aria-label={language === "vi" ? "Trợ giúp trang này" : "Help for this page"} title={language === "vi" ? "Trợ giúp trang này" : "Help for this page"} aria-expanded={pageHelpOpen} onClick={() => setPageHelpOpen(value => !value)}><CircleHelp size={19}/></button>}
         <div className="topbar-account-actions">{plusTrial?.eligible && !plusTrial.consumed && !plusTrial.active && <button type="button" className="topbar-trial-button" aria-label="Kích hoạt 3 ngày Plus miễn phí" title="3 ngày Plus miễn phí" onClick={() => { setTrialActivated(false); setTrialError(""); setTrialOpen(true); }}><Gift size={15}/><span>3 ngày Plus</span></button>}<button type="button" className="topbar-plan-button" aria-label={`${t("currentPlan")}: ${accountPlan.name}`} title={t("planUpgradeTitle")} onClick={openPlans}><Crown size={15}/><span>{accountPlan.name}</span></button><TopbarProfile user={user} accountName={accountName} customAvatarUrl={personalProfile.profile?.signedAvatarUrl} onProfile={openProfileRoute} working={working} canSignIn={!!user || isSupabaseConfigured} onAuth={() => void auth()} isAdmin={isAdmin} onAdmin={openAdmin}/></div></div>
       </header>
@@ -816,7 +824,7 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
       {inviteState === "accepting" && <div className="invite-banner" role="status"><span><strong>{t("invitePendingTitle")}</strong><small>{t("acceptInviteLoading")}</small></span></div>}
       {inviteState === "accepted" && <div className="invite-banner success" role="status"><span><strong>{t("inviteAccepted")}</strong></span><button className="icon-button" aria-label={t("close")} onClick={() => setInviteState("idle")}><X size={16}/></button></div>}
       {inviteState === "error" && inviteError && <div className="invite-banner error" role="alert"><span><strong>{t("error")}</strong><small>{inviteError}</small></span><button className="icon-button" aria-label={t("close")} onClick={() => setInviteState("idle")}><X size={16}/></button></div>}
-      {user && <ShareInbox owner={user.id} onAccepted={(projectId, title, role) => { setFilter("__shared"); setRecent(false); void ws.refresh(true); void ws.open({ id: projectId, title, folderId: null, updatedAt: new Date().toISOString(), shared: true, accessRole: role }); }} />}
+      {user && !showBoard && !sharedDetail && <ShareInbox owner={user.id} onAccepted={openAcceptedProject}/>}
       <Suspense fallback={<RouteLoading/>}>
         {filter === "__shared" && <LearningVisibility className="workspace-route-content" active={!ws.board && !sharedDetail}><WorkspaceSharedInbox
           owner={user?.id ?? null} workspace={inboxWorkspace}
@@ -873,7 +881,8 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
       {sharedDetail && <Suspense fallback={<RouteLoading/>}>
         {sharedDetail.examToken ? <SharedExamPage key={sharedDetail.examToken} token={sharedDetail.examToken} owner={user?.id ?? null} onBack={backFromShare}/>
           : sharedDetail.token ? <WorkspaceSharedPage key={sharedDetail.token} token={sharedDetail.token} inWorkspace
-          signedIn={!!user} onSignIn={() => void auth()}/>
+          signedIn={!!user} viewerId={user?.id} onSignIn={() => void auth()} focusMode={focusMode}
+          canvasPreferences={{toolbarPosition,visibleToolIds,showMobileZoomControls:mobileZoomControlsVisible}}/>
           : sharedDetail.learning && <WorkspaceSharedInbox key={sharedDetail.url} owner={user?.id ?? null}
             requested={sharedDetail.learning} onBack={backFromShare} backLabel={shareBackLabel}
             onSignIn={isSupabaseConfigured ? () => void auth() : undefined}
