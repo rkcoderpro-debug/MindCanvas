@@ -8,6 +8,7 @@ const DIGEST = /^[a-f0-9]{64}$/;
 const PROJECT_ID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const MEDIA_SOURCE = /^data:(?:image|audio|video)\/[a-z0-9.+-]+(?:;[^,]*)?,/i;
 const DOCUMENT_SOURCE = /^data:application\/(?:pdf|vnd\.openxmlformats-officedocument\.(?:wordprocessingml\.document|presentationml\.presentation|spreadsheetml\.sheet));base64,/i;
+const HTML_DOCUMENT_SOURCE = /^data:text\/html;base64,/i;
 const MAX_ASSET_BYTES = 55 * 1024 * 1024;
 const CACHE_BYTES = 32 * 1024 * 1024;
 const MAX_CLOUD_BOARD_BYTES = 2 * 1024 * 1024;
@@ -89,13 +90,25 @@ async function mapSources(board: BoardState, visit: (src: string, pattern: RegEx
   for (const item of board.embeds) embeds.push(await embedFor(item));
   return { ...board, background, media, embeds };
 }
-async function verifyObject(io: MediaTransport, path: string, digest: string, pattern: RegExp) {
+async function verifyObject(io: Pick<MediaTransport, "get">, path: string, digest: string, pattern: RegExp) {
   const blob = await io.get(path);
   if (blob.size > MAX_ASSET_BYTES) throw new Error("Tệp ảnh trên đám mây vượt giới hạn.");
   const text = await blob.text();
   checkSource(text, pattern);
   if (await sha256(text) !== digest) throw new Error("Tệp ảnh trên đám mây không khớp với bản đã lưu.");
   return text;
+}
+export const hasCanvasDocumentSource = (value: string) =>
+  DOCUMENT_SOURCE.test(value) || HTML_DOCUMENT_SOURCE.test(value) || (value.startsWith(REF) && DIGEST.test(value.slice(REF.length)));
+
+export async function readCanvasDocumentSource(value: string, get: (digest: string) => Promise<Blob>) {
+  if (value.startsWith(REF)) {
+    const digest = value.slice(REF.length);
+    if (!DIGEST.test(digest)) throw new Error("Tham chiếu tài liệu không hợp lệ.");
+    return verifyObject({ get }, digest, digest, DOCUMENT_SOURCE);
+  }
+  checkSource(value, HTML_DOCUMENT_SOURCE.test(value) ? HTML_DOCUMENT_SOURCE : DOCUMENT_SOURCE);
+  return value;
 }
 export async function packCloudCanvas(scope: string, board: BoardState, io: MediaTransport): Promise<CloudRow> {
   const required = new Map<string, { digest: string; source: string; pattern: RegExp }>();

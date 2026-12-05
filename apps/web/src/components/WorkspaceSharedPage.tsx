@@ -6,6 +6,7 @@ import { unpackCloudCanvas } from "../lib/canvasCloudMedia";
 import { parseBoard } from "../lib/board";
 import { shareCanvasAsset, shareChallenge, shareDownload, shareEdit, shareErrorText, shareOpen, shareSaveCanvas, shareUpload, shareVerify, WorkspaceShareError, type ShareItem, type ShareView, type SharedCard } from "../lib/workspaceSharing";
 import { sameBoardContent } from "../lib/boardEquality";
+import { downloadLinkedCanvasSource, embeddedCanvasAttachment } from "../lib/shareAttachments";
 import type { ToolbarPosition } from "../lib/editorPreferences";
 import { sharedInboxUrl, SHARED_ROUTE_EVENT, workspaceShareTarget,workspaceShareUrl } from "../lib/workspaceShareLinks";
 import SharedDocumentReader from "./SharedDocumentReader";
@@ -212,7 +213,11 @@ function SharedCanvas({item,ctx,preferences,viewerId,onReload,onSignIn}:{
     const abort=new AbortController();
     setFailed(false);setBoard(null);setSaved(null);setEditDenied(false);setError("");
     revision.current=item.data.revision;
-    void unpackCloudCanvas("share:"+token,item.id,item.title,{type:"mindcanvas-board",version:item.data.version,board:item.data.board},{
+    const snapshot = item.data.board as BoardState | null;
+    // This view loads document bytes only when their download button is used.
+    const display = Array.isArray(snapshot?.embeds) ? { ...snapshot, embeds:snapshot.embeds.map(embed =>
+      embed?.kind === "document" ? { ...embed, url:"", documentId:embed.documentId || embed.id } : embed) } : snapshot;
+    void unpackCloudCanvas("share:"+token,item.id,item.title,{type:"mindcanvas-board",version:item.data.version,board:display},{
       exists:async()=>false,put:async()=>{throw new Error("Read-only asset transport");},
       get:path=>shareCanvasAsset(token,item.id,path.split("/").at(-1)??"",abort.signal),
     }).then(parsed=>{
@@ -222,7 +227,7 @@ function SharedCanvas({item,ctx,preferences,viewerId,onReload,onSignIn}:{
       const canonical={...parsed,
         layerOrder:parsed.layerOrder?.filter(id=>!omitted.has(id)),
         groups:parsed.groups?.map(group=>({...group,elementIds:group.elementIds.filter(id=>!omitted.has(id))})).filter(group=>group.elementIds.length>=2),
-        embeds:parsed.embeds.filter(e=>e.kind==="document").map(e=>({...e,url:"",documentId:e.documentId||e.id})),
+        embeds:parsed.embeds.filter(e=>e.kind==="document"),
       };
       let viewport=canonical.viewport;
       try {
@@ -301,6 +306,13 @@ function SharedCanvas({item,ctx,preferences,viewerId,onReload,onSignIn}:{
       {failed?<p role="alert">{tr("Không mở được Canvas.","The Canvas could not be loaded.")}</p>:!board?<p role="status">{tr("Đang tải Canvas…","Loading Canvas…")}</p>:
         <Suspense fallback={<p role="status">Canvas…</p>}><Editor roomMode board={board} readOnly={!canEdit}
           {...preferences} isFullscreen={fullscreen} onToggleFullscreen={toggleFullscreen}
+          sharedDocumentDownload={embed=>{
+            const file=item.data.files.find(entry=>entry.kind==="file"&&entry.embed===embed.id);
+            if(file)return {name:file.title,load:signal=>shareDownload(token,file,signal)};
+            return embeddedCanvasAttachment(item.data.board,embed.id)
+              ? {name:embed.fileName||embed.title||"MindCanvas",load:signal=>downloadLinkedCanvasSource(token,item.id,embed.id,signal)}
+              : null;
+          }}
           onChange={change} onViewportChange={navigate} canUndo={!!past.length&&!saving} canRedo={!!future.length&&!saving}
           onUndo={undo} onRedo={redo} onSave={()=>void save()}/></Suspense>}
     </div>

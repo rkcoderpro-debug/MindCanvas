@@ -52,7 +52,7 @@ async function rpc<T>(name: string, args: Record<string,unknown>): Promise<T> {
   const result = await response.json().catch(() => null);
   if (!response.ok) {
     const message = result?.message;
-    if (message === "SHARE_FORBIDDEN") throw new ShareError(404,message);
+    if (message === "SHARE_FORBIDDEN" || message === "SHARE_FILE_MISSING") throw new ShareError(404,message);
     if (message === "SHARE_CONFLICT") throw new ShareError(409,message);
     if (message === "SHARE_RATE") throw new ShareError(429,message);
     if (message === "SHARE_INVALID" || message === "WORKSPACE_FOLDER_PARENT" || result?.code === "23514") throw new ShareError(400,"SHARE_INVALID");
@@ -240,19 +240,28 @@ workspaceSharing.post("/asset",optionalUser,route(async(req,res)=>{
   res.type("application/octet-stream");
   await pipeline(Readable.fromWeb(upstream.body as unknown as Parameters<typeof Readable.fromWeb>[0]),res);
 }));
-workspaceSharing.post("/download",optionalUser,route(async(req,res)=>{
-  const input=bodySchema.parse(req.body);
-  const object=await rpc<{owner?:string;object?:string;title?:string;size?:number}>("ws_share_read",
-    {...actors(req,input.token),p_kind:input.kind ?? null,p_id:input.id ?? null,p_op:"download"});
+type WorkspaceDownload = { owner?: string; object?: string; title?: string };
+async function sendWorkspaceDownload(object: WorkspaceDownload, res: Response) {
   if (!object.owner || !object.object || !object.title) throw new ShareError(404,"SHARE_FORBIDDEN");
   const {url,headers}=service();
   const upstream=await fetch(`${url}/storage/v1/object/authenticated/${bucket}/${storagePath(object.owner,object.object)}`,
     {headers,signal:AbortSignal.timeout(90000)});
   if (!upstream.ok || !upstream.body) throw new ShareError(404,"SHARE_FILE_MISSING");
-  res.type("application/octet-stream");
   res.attachment(object.title);
   res.type("application/octet-stream");
   await pipeline(Readable.fromWeb(upstream.body as unknown as Parameters<typeof Readable.fromWeb>[0]),res);
+}
+workspaceSharing.post("/download",optionalUser,route(async(req,res)=>{
+  const input=bodySchema.parse(req.body);
+  const object=await rpc<WorkspaceDownload>("ws_share_read",
+    {...actors(req,input.token),p_kind:input.kind ?? null,p_id:input.id ?? null,p_op:"download"});
+  await sendWorkspaceDownload(object,res);
+}));
+workspaceSharing.post("/canvas-attachment",requireUser,route(async(req,res)=>{
+  const {id:canvas,embed}=z.object({id,embed:plain(200)}).strict().parse(req.body);
+  const object=await rpc<WorkspaceDownload>("ws_share_member_canvas_attachment",
+    {p_actor:req.userId,p_canvas:canvas,p_embed:embed});
+  await sendWorkspaceDownload(object,res);
 }));
 workspaceSharing.post("/edit",requireUser,route(async(req,res)=>{
   const input=accessSchema.extend({op:z.enum(["mkdir","rename","card","quiz"]),payload:z.unknown()}).parse(req.body);

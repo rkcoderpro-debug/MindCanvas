@@ -30,6 +30,7 @@ import { getMindMapHierarchy } from "../lib/mindMapGraph";
 import MobileQuickActions from "./MobileQuickActions";
 import { clampDrawingSize, DRAWING_SIZE_RANGES, eraseDrawingPaths, readDrawingSizes, saveDrawingSizes, type DrawingToolName, type DrawingToolSizes } from "../lib/drawingTools";
 import DocumentViewer from "./DocumentViewer";
+import CanvasSharedAttachment, { type SharedCanvasDownload } from "./CanvasSharedAttachment";
 import { DOCUMENT_ACCEPT, documentKindFor, fileToDataUrl, MAX_DOCUMENT_BYTES, type DocumentKind, type UploadedDocument } from "../lib/documentStore";
 import { TOOL_HOLD_THRESHOLD_MS, toolAfterRelease } from "../lib/toolActivation";
 import { emitGuideAction } from "../lib/featureGuides";
@@ -49,7 +50,7 @@ export type CanvasPaperSurface = {
   overlay: (viewport: BoardState["viewport"]) => ReactNode;
   contains: (point: Vec2) => boolean;
 };
-type Props = { embeddedDemo?: boolean; demoPalette?: { ink: string; fill: string; highlighter: string }; roomMode?: boolean; paperSurface?: CanvasPaperSurface; board: BoardState; onChange: (next: BoardState) => void; onDraftChange?: (next: BoardState) => void; onViewportChange?: (next: BoardState) => void; onUndo: () => void; onRedo: () => void; canUndo?: boolean; canRedo?: boolean; onSave: () => void; canUseAi?: boolean; canUseCanvasBackground?: boolean; onRequestCanvasBackgroundUpgrade?: () => void; isFullscreen?: boolean; onToggleFullscreen?: () => void; toolbarPosition?: ToolbarPosition; timerVisible?: boolean; onToggleTimer?: () => void; showMobileZoomControls?: boolean; visibleToolIds?: ToolMode[]; readOnly?: boolean; documents?: UploadedDocument[]; filesOwner?: string | null; fileFolders?: ProjectFolder[]; onDocumentSaved?: (document: { name: string; mimeType: string; kind: DocumentKind; size: number; dataUrl: string }) => Promise<UploadedDocument | void> | UploadedDocument | void };
+type Props = { embeddedDemo?: boolean; demoPalette?: { ink: string; fill: string; highlighter: string }; roomMode?: boolean; paperSurface?: CanvasPaperSurface; board: BoardState; onChange: (next: BoardState) => void; onDraftChange?: (next: BoardState) => void; onViewportChange?: (next: BoardState) => void; onUndo: () => void; onRedo: () => void; canUndo?: boolean; canRedo?: boolean; onSave: () => void; canUseAi?: boolean; canUseCanvasBackground?: boolean; onRequestCanvasBackgroundUpgrade?: () => void; isFullscreen?: boolean; onToggleFullscreen?: () => void; toolbarPosition?: ToolbarPosition; timerVisible?: boolean; onToggleTimer?: () => void; showMobileZoomControls?: boolean; visibleToolIds?: ToolMode[]; readOnly?: boolean; documents?: UploadedDocument[]; filesOwner?: string | null; fileFolders?: ProjectFolder[]; sharedDocumentDownload?: (embed: CanvasEmbed) => SharedCanvasDownload | null; onDocumentSaved?: (document: { name: string; mimeType: string; kind: DocumentKind; size: number; dataUrl: string }) => Promise<UploadedDocument | void> | UploadedDocument | void };
 type Gesture = { mode: "move" | "resize" | "rotate" | "pan" | "zoom" | "draw" | "erase" | "line" | "shape" | "marquee"; start: Vec2; screen: Vec2; base: BoardState; selection?: Selection; selections?: Selection[]; pointer: number; next: BoardState; reparent?: boolean; target?: string; center?: Vec2; startAngle?: number; resizeHandle?: ResizeHandle; eraseRadius?: number; erasePoints?: Vec2[]; zoomAnchor?: Vec2; ink?: LiveInk; checkpointedCount?: number; editTap?: boolean; moved?: boolean };
 type PinchGesture = { pointerIds: [number, number]; base: BoardState; startDistance: number; worldCenter: Vec2; next: BoardState };
 type Editing = { selection: Selection; value: string; fresh?: BoardState };
@@ -241,7 +242,7 @@ function drawingPath(points: Vec2[]) {
 }
 const paperPalette = { ink: "#243d63", fill: "#bfdbfe", highlighter: "#e6ac00" };
 const drawingSizeLabelKey: Record<DrawingToolName, MessageKey> = { pen: "penSize", highlighter: "highlighterSize", eraser: "eraserSize" };
-export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMode = false, paperSurface, board, onChange: onChangeProp, onDraftChange, onViewportChange, onUndo, onRedo, canUndo = false, canRedo = false, onSave, canUseAi = false, canUseCanvasBackground = false, onRequestCanvasBackgroundUpgrade, isFullscreen = false, onToggleFullscreen, toolbarPosition = "top", timerVisible = false, onToggleTimer, showMobileZoomControls = false, visibleToolIds = [...CANVAS_TOOL_IDS], readOnly = false, documents = [], filesOwner = null, fileFolders = [], onDocumentSaved }: Props) {
+export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMode = false, paperSurface, board, onChange: onChangeProp, onDraftChange, onViewportChange, onUndo, onRedo, canUndo = false, canRedo = false, onSave, canUseAi = false, canUseCanvasBackground = false, onRequestCanvasBackgroundUpgrade, isFullscreen = false, onToggleFullscreen, toolbarPosition = "top", timerVisible = false, onToggleTimer, showMobileZoomControls = false, visibleToolIds = [...CANVAS_TOOL_IDS], readOnly = false, documents = [], filesOwner = null, fileFolders = [], sharedDocumentDownload, onDocumentSaved }: Props) {
   const { language, t } = useLanguage();
   const vi = language === "vi";
   const { theme } = useTheme(), palette = paperSurface ? paperPalette : (embeddedDemo && demoPalette) || THEME_CANVAS_PALETTES[theme];
@@ -365,7 +366,6 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
   const b = preview ?? editing?.fresh ?? board;
   const libraryDocumentFor = (embed: CanvasEmbed) => embed.kind === "document" && embed.documentId ? documents.find(document => document.id === embed.documentId) ?? null : null;
   const documentUrlFor = (embed: CanvasEmbed) => libraryDocumentFor(embed)?.dataUrl || embed.url;
-  const documentKindForEmbed = (embed: CanvasEmbed) => libraryDocumentFor(embed)?.kind ?? (documentKindFor(embed.fileName || embed.title || "", embed.mimeType || "") || "pdf");
   useEffect(() => {
     if (!iosTouchFallback || !iosMedia.length || typeof fetch !== "function" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
       setIOSMediaSources(current => Object.keys(current).length ? {} : current);
@@ -1838,6 +1838,21 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
         icon: <Trash2 size={16}/>, shortcut: "Del", danger: true, disabled: !editAllowed, run: remove }],
     ];
   };
+  const renderDocumentEmbed = (embed: CanvasEmbed) => {
+    const library = sharedDocumentDownload ? null : libraryDocumentFor(embed);
+    const url = library?.dataUrl || embed.url;
+    const viewer = url ? <DocumentViewer
+      embedded
+      onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, embed.rotation ?? 0)}
+      onCanvasContext={!embeddedDemo && interactive ? (iframe, point) => contextFromDocument(iframe, point, embed) : undefined}
+      owner={library?.owner ?? null}
+      source={{ dataUrl: url, name: embed.fileName || embed.title || "Tài liệu",
+        mimeType: library?.mimeType || embed.mimeType || "application/octet-stream",
+        kind: library?.kind ?? documentKindFor(embed.fileName || embed.title || "", embed.mimeType || "") ?? "pdf" }}/>
+      : null;
+    if (sharedDocumentDownload) return <CanvasSharedAttachment download={sharedDocumentDownload(embed)}>{viewer}</CanvasSharedAttachment>;
+    return viewer ?? <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div>;
+  };
   const contextTitle = contextMenu?.blank || !selections.length ? "Canvas" : selections.length > 1
     ? selections.length + " " + t("selectedElements")
     : selectedEl && "name" in selectedEl ? selectedEl.name
@@ -1933,11 +1948,11 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
               event.stopPropagation();
             };
             return <g key={embed.id} data-element={embed.id} data-ios-embed-renderer={iosTouchFallback ? "overlay" : undefined} opacity={embed.opacity ?? 1} transform={`rotate(${embed.rotation ?? 0} ${embed.x + embed.width / 2} ${embed.y + embed.height / 2})`} onPointerDown={selectEmbed}>
-              {iosTouchFallback ? <rect x={embed.x} y={embed.y} width={embed.width} height={embed.height} rx="10" fill="var(--surface-raised)" stroke="var(--line)" pointerEvents={interactive ? "auto" : "none"}/> : <foreignObject x={embed.x} y={embed.y} width={embed.width} height={embed.height} pointerEvents={interactive ? "auto" : "none"} onPointerDown={selectEmbed}>
+              {iosTouchFallback ? <rect x={embed.x} y={embed.y} width={embed.width} height={embed.height} rx="10" fill="var(--surface-raised)" stroke="var(--line)" pointerEvents={interactive ? "auto" : "none"}/> : <foreignObject x={embed.x} y={embed.y} width={embed.width} height={embed.height} pointerEvents={interactive || (readOnly && embed.kind === "document" && sharedDocumentDownload) ? "auto" : "none"} onPointerDown={selectEmbed}>
                 <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} className={`canvas-embed ${embed.kind}`} aria-label={`${t("embed")}: ${embed.title || embed.url}`}>
                   <div className="canvas-embed-header" onPointerDown={selectEmbed}><Globe2 size={14}/><span title={embed.kind === "document" ? embed.fileName || embed.title : embed.url}>{embed.title || (embed.kind === "youtube" ? t("youtube") : embed.kind === "video" ? t("video") : t("webPage"))}</span>{embedMore(embedSelection)}</div>
                   <div className="canvas-embed-body" onPointerDown={allowCanvasPointer}>
-                    {embed.kind === "document" ? documentUrlFor(embed) ? <DocumentViewer embedded onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, embed.rotation ?? 0)} onCanvasContext={!embeddedDemo && interactive ? (iframe, point) => contextFromDocument(iframe, point, embed) : undefined} owner={libraryDocumentFor(embed)?.owner ?? null} source={{ dataUrl: documentUrlFor(embed), name: embed.fileName || embed.title || "Tài liệu", mimeType: libraryDocumentFor(embed)?.mimeType || embed.mimeType || "application/octet-stream", kind: documentKindForEmbed(embed) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : embed.kind === "video" ? <video src={embed.url} controls playsInline preload="metadata" aria-label={embed.title || embed.url}/> : <iframe src={embed.url} title={embed.title || embed.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
+                    {embed.kind === "document" ? renderDocumentEmbed(embed) : embed.kind === "video" ? <video src={embed.url} controls playsInline preload="metadata" aria-label={embed.title || embed.url}/> : <iframe src={embed.url} title={embed.title || embed.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
                   </div>
                 </div>
               </foreignObject>}
@@ -2033,11 +2048,11 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
           const element = item.source === "media" ? b.media.find(media => media.id === item.id) : b.embeds.find(embed => embed.id === item.id);
           if (!element) return null;
           const selection = item.source === "media" ? { kind: "media" as const, id: item.id } : { kind: "embeds" as const, id: item.id };
-          return <div key={`${item.source}-${item.id}`} className="ios-media-overlay-item" data-ios-overlay-item={item.id} style={{ left: item.left, top: item.top, width: item.screenWidth, height: item.screenHeight, opacity: item.opacity, transform: `rotate(${item.rotation}deg)`, transformOrigin: "center center", pointerEvents: activeToolMode === "select" || activeToolMode === "connector" ? "auto" : "none" }} onPointerDown={event => selectIOSOverlayElement(event, selection)}>
+          return <div key={`${item.source}-${item.id}`} className="ios-media-overlay-item" data-ios-overlay-item={item.id} style={{ left: item.left, top: item.top, width: item.screenWidth, height: item.screenHeight, opacity: item.opacity, transform: `rotate(${item.rotation}deg)`, transformOrigin: "center center", pointerEvents: activeToolMode === "select" || activeToolMode === "connector" || (readOnly && element.kind === "document" && sharedDocumentDownload) ? "auto" : "none" }} onPointerDown={event => selectIOSOverlayElement(event, selection)}>
             {item.source === "media" && "src" in element ? renderCanvasMedia(element, iosMediaSources[element.id] ?? element.src) : "url" in element ? <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} className={`canvas-embed ${element.kind}`} aria-label={`${t("embed")}: ${element.title || element.url}`}>
               <div className="canvas-embed-header" onPointerDown={event => selectIOSOverlayElement(event, selection)}><Globe2 size={14}/><span title={element.kind === "document" ? element.fileName || element.title : element.url}>{element.title || (element.kind === "youtube" ? t("youtube") : element.kind === "video" ? t("video") : t("webPage"))}</span>{embedMore(selection)}</div>
               <div className="canvas-embed-body" onPointerDown={event => event.stopPropagation()}>
-                {element.kind === "document" ? documentUrlFor(element) ? <DocumentViewer embedded onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, element.rotation ?? 0)} onCanvasContext={!embeddedDemo && interactive ? (iframe, point) => contextFromDocument(iframe, point, element) : undefined} owner={libraryDocumentFor(element)?.owner ?? null} source={{ dataUrl: documentUrlFor(element), name: element.fileName || element.title || "Tài liệu", mimeType: libraryDocumentFor(element)?.mimeType || element.mimeType || "application/octet-stream", kind: documentKindForEmbed(element) }} /> : <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div> : element.kind === "video" ? <video src={element.url} controls playsInline preload="metadata" aria-label={element.title || element.url}/> : <iframe src={element.url} title={element.title || element.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
+                {element.kind === "document" ? renderDocumentEmbed(element) : element.kind === "video" ? <video src={element.url} controls playsInline preload="metadata" aria-label={element.title || element.url}/> : <iframe src={element.url} title={element.title || element.url} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>}
               </div>
             </div> : null}
           </div>;
@@ -2083,7 +2098,7 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
           }}><Info size={15} aria-hidden="true"/>{!hintHidden && <span>{t(activeToolMode === "connector" ? "connectorHint" : activeToolMode === "text" ? "textHint" : activeToolMode === "eraser" ? "eraserHint" : ["pen", "highlighter", "line", "rect", "ellipse", "triangle"].includes(activeToolMode) ? "drawHint" : "canvasHint")}</span>}</button>}
       {tool === "connector" && <div className="connector-status" role="status"><ArrowUpRight size={15}/><span>{t(connectorSource ? "connectorChooseTarget" : "connectorChooseSource")}</span>{connectorSource && <button type="button" onClick={() => { setConnectorSource(null); setSelected(null); }}>{t("cancelConnector")}</button>}</div>}
       <div className="canvas-mobile-dock">
-        {(!readOnly && (!paperSurface || !inspectorOpen)) && <button ref={inspectorOpenButton} type="button" className="inspector-toggle" aria-label={t(inspectorOpen ? "closeProperties" : "openProperties")} aria-expanded={inspectorOpen} title={t(inspectorOpen ? "closeProperties" : "openProperties")} onClick={() => { inspectorFocus.current = true; setInspectorOpen(value => !value); }}><SlidersHorizontal size={18}/><span>{t("properties")}</span></button>}
+        {(!readOnly && (!paperSurface || !inspectorOpen)) && <button ref={inspectorOpenButton} type="button" className="inspector-toggle" aria-label={t(inspectorOpen ? "closeProperties" : "openProperties")} aria-expanded={inspectorOpen} title={t(inspectorOpen ? "closeProperties" : "openProperties")} onClick={() => { inspectorFocus.current = true; setInspectorOpen(value => !value); }}><SlidersHorizontal size={18} aria-hidden="true"/></button>}
         <CanvasNavigator initiallyCollapsed={embeddedDemo} board={b} selection={selections} svg={svg} onChange={onChange}/>
       </div>
       {mindMapLayoutSummary && <aside className="mind-map-layout-report" aria-label={t("mindMapLayoutReport")}>

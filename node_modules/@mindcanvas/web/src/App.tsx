@@ -2,7 +2,7 @@ import type { FilesBrowseState, FilesView } from "./components/WorkspaceFolderAr
 import ChatBubble, { OpenChatContext, type ChatRequest } from "./components/ChatBubble";
 import { isSharedInboxRoute, restoreWorkspaceShareSignIn, sharedInboxUrl, sharedLearningUrl, workspaceShareToken, workspaceShareUrl, type SharedLearningTarget } from "./lib/workspaceShareLinks";
 import { useSharedRoute } from "./hooks/useSharedRoute";
-import { ensureCanvasAttachment, ensureCanvasAttachments } from "./lib/shareAttachments";
+import { downloadMemberCanvasAttachment, ensureCanvasAttachment, ensureCanvasAttachments } from "./lib/shareAttachments";
 import { FOLDER_LIBRARY, FOLDER_RECENT, FOLDER_ROOT, fileIdFromUrl, folderNavigationFromUrl, libraryFolderFromUrl, writeFolderRoute } from "./lib/folderLinks";
 import { newA4Layout } from "./lib/a4Canvas";
 import { BackButton, PageChromeProvider, ShellBack } from "./components/PageNavigation";
@@ -864,7 +864,11 @@ export function Workspace({ user, authError, onClearAuthError, onMusicIslandSupp
             {!readOnly && !isA4 && <button type="button" className="mobile-project-ai-action" onClick={() => { setMobileProjectMenuOpen(false); setAiPanelMode("open"); }}><Sparkles size={19}/><span>{t("ai")}</span></button>}
           </div>
         </aside></div>}
-        <CanvasEditor key={ws.board.id} board={ws.board} documents={documents} filesOwner={user?.id ?? null} fileFolders={ws.folders} onChange={ws.change} onDraftChange={ws.checkpointDraft} onViewportChange={ws.navigate} onUndo={readOnly ? () => {} : ws.undo} onRedo={readOnly ? () => {} : ws.redo} canUndo={!readOnly && ws.canUndo} canRedo={!readOnly && ws.canRedo} onSave={readOnly ? () => {} : () => void ws.flush(ws.board?.id)} canUseAi={!!user && !readOnly} canUseCanvasBackground={accountPlan.effectivePlanId === "pro" || accountPlan.effectivePlanId === "max"} onRequestCanvasBackgroundUpgrade={openPlans} readOnly={readOnly} isFullscreen={canvasFullscreen} onToggleFullscreen={toggleCanvasFullscreen} toolbarPosition={toolbarPosition} timerVisible={timerVisible} onToggleTimer={() => setTimerVisible(value => !value)} showMobileZoomControls={mobileZoomControlsVisible} visibleToolIds={visibleToolIds} onDocumentSaved={saveCanvasDocument}/>
+        <CanvasEditor key={ws.board.id} board={ws.board} documents={documents} filesOwner={user?.id ?? null} fileFolders={ws.folders} onChange={ws.change} onDraftChange={ws.checkpointDraft} onViewportChange={ws.navigate} onUndo={readOnly ? () => {} : ws.undo} onRedo={readOnly ? () => {} : ws.redo} canUndo={!readOnly && ws.canUndo} canRedo={!readOnly && ws.canRedo} onSave={readOnly ? () => {} : () => void ws.flush(ws.board?.id)} canUseAi={!!user && !readOnly} canUseCanvasBackground={accountPlan.effectivePlanId === "pro" || accountPlan.effectivePlanId === "max"} onRequestCanvasBackgroundUpgrade={openPlans} readOnly={readOnly} isFullscreen={canvasFullscreen} onToggleFullscreen={toggleCanvasFullscreen} toolbarPosition={toolbarPosition} timerVisible={timerVisible} onToggleTimer={() => setTimerVisible(value => !value)} showMobileZoomControls={mobileZoomControlsVisible} visibleToolIds={visibleToolIds} onDocumentSaved={saveCanvasDocument}
+          sharedDocumentDownload={user && currentProject?.shared ? embed=>({
+            name:embed.fileName||embed.title||"MindCanvas",
+            load:signal=>downloadMemberCanvasAttachment(currentProject.id,embed,signal),
+          }) : undefined}/>
       </> : filter === "__admin" && isAdmin ? <AdminDashboard onBack={home} ownerId={user?.id ?? null} onRunGuide={runGuide}/> : filter === "__guides" ? <FeatureGuidePage ownerId={user?.id ?? null} onRunGuide={runGuide}/>  : activeFileId ? <section className="workspace-home workspace-direct-document">
         {linkedFile ? <WorkspaceFilePreview key={linkedFile.id} owner={user?.id ?? null} accountPlan={accountPlan} file={linkedFile} onLibrary={() => openDocumentLibrary(selectedFolder?.id ?? null)}
            onReady={detail => {

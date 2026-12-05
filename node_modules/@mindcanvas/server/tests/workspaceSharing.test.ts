@@ -17,6 +17,7 @@ test("sharing gateway authenticates writes, streams only the authorized fixed St
   const rpc:Array<{url:string;args:Record<string,unknown>}>=[];
   const messages:Array<Record<string,unknown>>=[];
   let downloadAllowed=true,quizAllowed=true;
+  let memberAttachmentError="";
   t.mock.method(globalThis,"fetch",async(input,init)=>{
     const url=String(input),auth=new Headers(init?.headers).get("Authorization");
     if(url.endsWith("/auth/v1/user")){
@@ -30,6 +31,9 @@ test("sharing gateway authenticates writes, streams only the authorized fixed St
       assert.equal(auth,"Bearer internal-test");
       const args=JSON.parse(String(init?.body));rpc.push({url,args});
       if(url.endsWith("ws_share_mail"))return Response.json({email:"target@example.test",role:"viewer",title:"Lecture"});
+      if(url.endsWith("ws_share_member_canvas_attachment"))return memberAttachmentError
+        ? Response.json({message:memberAttachmentError},{status:400})
+        : Response.json({owner:uid,object:resource,title:"lecture.docx"});
       if(args.p_op==="download")return downloadAllowed ? Response.json({owner:uid,object:resource,title:"lecture.cpp",size:3}) : Response.json({message:"SHARE_FORBIDDEN"},{status:400});
       if(url.endsWith("ws_share_open"))return Response.json({state:"ok",kind:"file",id:resource,title:"Lecture",role:"viewer"});
       if(args.p_op==="submit")return quizAllowed
@@ -76,6 +80,20 @@ test("sharing gateway authenticates writes, streams only the authorized fixed St
   assert.match(download.headers.get("Content-Disposition")??"",/attachment;.*lecture.cpp/);
   assert.deepEqual(new Uint8Array(await download.arrayBuffer()),Uint8Array.from([0,42,255]));
   downloadAllowed=false;assert.equal((await post("download",{token})).status,404);
+  const canvasAttachment={id:resource,embed:"document-frame"};
+  assert.equal((await post("canvas-attachment",canvasAttachment)).status,401);
+  assert.equal((await post("canvas-attachment",{...canvasAttachment,object:uid},"verified")).status,400);
+  const attached=await post("canvas-attachment",canvasAttachment,"verified");
+  assert.equal(attached.status,200);
+  assert.match(attached.headers.get("Content-Disposition")??"",/attachment;.*lecture.docx/);
+  assert.deepEqual(new Uint8Array(await attached.arrayBuffer()),Uint8Array.from([0,42,255]));
+  assert.deepEqual(rpc.at(-1)?.args,{p_actor:uid,p_canvas:resource,p_embed:"document-frame"});
+  for(const code of ["SHARE_FORBIDDEN","SHARE_FILE_MISSING"]){
+    memberAttachmentError=code;
+    const result=await post("canvas-attachment",canvasAttachment,"verified");
+    assert.equal(result.status,404);
+    assert.deepEqual(await result.json(),{error:code});
+  }
   assert.equal((await post("invite",{token,email:"other@example.test"},"verified")).status,400);
   assert.equal((await post("invite",{token},"verified")).status,200);
   assert.equal(messages.length,1);assert.deepEqual(messages[0].to,["target@example.test"]);
