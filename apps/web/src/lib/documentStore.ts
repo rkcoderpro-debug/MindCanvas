@@ -1,4 +1,11 @@
 export type DocumentKind = "pdf" | "docx" | "pptx" | "xlsx" | "html";
+export const DOCUMENT_MIME_TYPES: Record<DocumentKind, string> = {
+  pdf: "application/pdf",
+  html: "text/html",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
 export type UploadedDocument = {
   id: string;
   owner: string;

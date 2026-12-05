@@ -9,6 +9,7 @@ export type WorkspaceFile = {
   createdAt: string;
   ready: boolean;
 };
+export type CanvasAttachmentOrigin = { canvasId: string; embedId: string };
 type FileRow = { id: string; name: string; size_bytes: number; folder_id: string | null; created_at: string; ready: boolean };
 const table = "workspace_files", bucket = "workspace-files";
 const columns = "id,name,size_bytes,folder_id,created_at,ready";
@@ -73,7 +74,16 @@ export async function findWorkspaceFile(owner: string, id: string) {
   return data ? fromRow(data) : null;
 }
 
-export async function addWorkspaceFile(owner: string | null, folderId: string | null, file: File, id: string = crypto.randomUUID()): Promise<WorkspaceFile> {
+export async function findCanvasAttachmentCopy(owner: string, origin: CanvasAttachmentOrigin, signal?: AbortSignal) {
+  const client = await cloud(owner);
+  const { data, error } = await client.from(table).select(columns).eq("user_id",owner)
+    .eq("source_canvas_id",origin.canvasId).eq("source_canvas_embed_id",origin.embedId)
+    .is("canvas_id",null).eq("ready",true).abortSignal(signal ?? requestTimeoutSignal(15000)).maybeSingle();
+  if (error) throw error;
+  return data ? fromRow(data) : null;
+}
+
+export async function addWorkspaceFile(owner: string | null, folderId: string | null, file: File, id: string = crypto.randomUUID(), source?: CanvasAttachmentOrigin): Promise<WorkspaceFile> {
   if (file.size > MAX_DOCUMENT_BYTES) throw new Error("WORKSPACE_FILE_SIZE");
   const name = file.name.replace(/[\x00-\x1f\x7f/\\]/g, "_").trim();
   if (!name || Array.from(name).length > 255) throw new Error("WORKSPACE_FILE_NAME");
@@ -87,7 +97,8 @@ export async function addWorkspaceFile(owner: string | null, folderId: string | 
   }
   const client = await cloud(owner);
   const { data: row, error } = await client.from(table)
-    .insert({ id: entry.id, user_id: owner, name, size_bytes: file.size, folder_id: folderId })
+    .insert({ id: entry.id, user_id: owner, name, size_bytes: file.size, folder_id: folderId,
+      ...(source && { source_canvas_id:source.canvasId, source_canvas_embed_id:source.embedId }) })
     .select(columns).abortSignal(requestTimeoutSignal(20000)).single();
   if (error) throw error;
   try {
@@ -109,16 +120,18 @@ export async function addWorkspaceFile(owner: string | null, folderId: string | 
     throw cause;
   }
 }
-export async function readWorkspaceFile(owner: string | null, id: string): Promise<Blob> {
+export async function readWorkspaceFile(owner: string | null, id: string, signal?: AbortSignal): Promise<Blob> {
   if (!owner) {
     const blob = await local("readonly", (_rows,bytes) => storeRequest<Blob | undefined>(bytes.get(id)));
     if (!blob) throw new Error("WORKSPACE_FILE_MISSING");
     return blob;
   }
   const client = await cloud(owner);
-  const row = await client.from(table).select("object_id").eq("id",id).eq("user_id",owner).single();
+  const target = client.from(table).select("object_id").eq("id",id).eq("user_id",owner);
+  if (signal) target.abortSignal(signal);
+  const row = await target.single();
   if (row.error) throw row.error;
-  const { data, error } = await client.storage.from(bucket).download(objectKey(owner,row.data?.object_id ?? id));
+  const { data, error } = await client.storage.from(bucket).download(objectKey(owner,row.data?.object_id ?? id),{}, { signal });
   if (error) throw error;
   return safeBlob(data);
 }

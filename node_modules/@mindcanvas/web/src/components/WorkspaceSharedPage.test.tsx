@@ -8,13 +8,14 @@ import { WorkspaceShareError } from "../lib/workspaceSharing";
 import { blankBoard } from "../lib/board";
 import WorkspaceSharedPage from "./WorkspaceSharedPage";
 import { workspaceShareToken,workspaceShareTarget,workspaceShareUrl,rememberWorkspaceShareSignIn,restoreWorkspaceShareSignIn } from "../lib/workspaceShareLinks";
-const stubs=vi.hoisted(()=>({open:vi.fn(),submit:vi.fn(),feedback:vi.fn(),challenge:vi.fn(),verify:vi.fn(),edit:vi.fn(),download:vi.fn(),saveCanvas:vi.fn(),asset:vi.fn(),saveBlob:vi.fn()}));
+const stubs=vi.hoisted(()=>({open:vi.fn(),submit:vi.fn(),feedback:vi.fn(),challenge:vi.fn(),verify:vi.fn(),edit:vi.fn(),download:vi.fn(),saveCanvas:vi.fn(),asset:vi.fn(),saveBlob:vi.fn(),findCopy:vi.fn(),addCopy:vi.fn(),readCopy:vi.fn()}));
 vi.mock("../lib/workspaceSharing",async(original)=>{
   const impl=await original<typeof import("../lib/workspaceSharing")>();
   return {...impl,shareOpen:stubs.open,shareSubmit:stubs.submit,shareQuizFeedback:stubs.feedback,shareChallenge:stubs.challenge,shareVerify:stubs.verify,shareEdit:stubs.edit,shareDownload:stubs.download,shareSaveCanvas:stubs.saveCanvas,shareCanvasAsset:stubs.asset};
 });
 vi.mock("../lib/workspaceFiles",async(original)=>({
   ...await original<typeof import("../lib/workspaceFiles")>(), downloadWorkspaceBlob:stubs.saveBlob,
+  findCanvasAttachmentCopy:stubs.findCopy, addWorkspaceFile:stubs.addCopy, readWorkspaceFile:stubs.readCopy,
 }));
 const token="a".repeat(48),resource="66000000-0000-4000-8000-000000000001";
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
@@ -24,6 +25,10 @@ beforeEach(()=>{
   HTMLDialogElement.prototype.close ??= function () { this.open = false; };
   host=document.createElement("div");document.body.append(host);root=createRoot(host);
   sessionStorage.clear();vi.clearAllMocks();window.history.replaceState({},"","/");
+  stubs.findCopy.mockReset().mockResolvedValue(null);
+  stubs.addCopy.mockReset().mockImplementation(async(_owner,_folder,file:File,_id,origin:{embedId:string})=>
+    ({id:"copy-"+origin.embedId,name:file.name,size:file.size,folderId:null,createdAt:"2026-01-01",ready:true}));
+  stubs.readCopy.mockReset();
 });
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();window.history.replaceState({},"","/");});
 const button=(title:string)=>[...host.querySelectorAll("button")].find(b=>b.textContent?.trim()===title || b.getAttribute("aria-label")===title)!;
@@ -263,7 +268,7 @@ function documentEmbed(id: string, name: string, url = ""): CanvasEmbed {
   return {id,kind:"document",url,title:name,fileName:name,x:10,y:20,width:400,height:300,documentId:id};
 }
 
-it("downloads the file mapped to each frame of a view-only Canvas without preloading the documents",async()=>{
+it("saves to the signed-in viewer's library and opens each copy in its original frame",async()=>{
   const board={...blankBoard("Shared notes"),id:resource,embeds:[
     documentEmbed("doc","Lecture.docx","mindcanvas-asset:"+"a".repeat(64)),
     documentEmbed("html","Lesson.html"),
@@ -274,41 +279,91 @@ it("downloads the file mapped to each frame of a view-only Canvas without preloa
     {kind:"file",id:"file-doc",embed:"doc",title:"Lecture.docx"},
   ];
   stubs.open.mockResolvedValue({state:"ok",kind:"canvas",id:resource,title:board.title,role:"viewer",data:{board,revision:"r1",version:2,files}});
-  const blob=new Blob(["document"]);
-  stubs.download.mockResolvedValue(blob);
-  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn={false} onSignIn={vi.fn()}/></LanguageProvider>));
+  stubs.download.mockResolvedValue(new Blob(["<h1>Shared lesson</h1>"]));
+  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn viewerId="recipient" onSignIn={vi.fn()}/></LanguageProvider>));
   await act(async()=>{await import("./CanvasBoard");});
-  await vi.waitFor(()=>expect(button("Tải xuống Lecture.docx")).toBeTruthy());
+  await vi.waitFor(()=>expect(button("Lưu vào Tệp của tôi Lecture.docx")?.disabled).toBe(false));
   expect(stubs.asset).not.toHaveBeenCalled();
   expect(stubs.download).not.toHaveBeenCalled();
   expect(host.querySelector<HTMLButtonElement>('[data-element="local"] .canvas-shared-attachment button')?.disabled).toBe(true);
   expect(host.querySelector('[data-element="local"]')?.textContent).toContain("nhờ chủ Canvas đồng bộ");
-  await act(async()=>button("Tải xuống Lecture.docx").click());
-  await act(async()=>button("Tải xuống Lesson.html").click());
+  await act(async()=>button("Lưu vào Tệp của tôi Lecture.docx").click());
+  await act(async()=>button("Lưu vào Tệp của tôi Lesson.html").click());
   expect(stubs.download).toHaveBeenNthCalledWith(1,token,files[1],expect.any(AbortSignal));
   expect(stubs.download).toHaveBeenNthCalledWith(2,token,files[0],expect.any(AbortSignal));
-  expect(stubs.saveBlob).toHaveBeenNthCalledWith(1,blob,"Lecture.docx");
-  expect(stubs.saveBlob).toHaveBeenNthCalledWith(2,blob,"Lesson.html");
+  expect(stubs.addCopy).toHaveBeenNthCalledWith(1,"recipient",null,expect.objectContaining({name:"Lecture.docx"}),undefined,{canvasId:resource,embedId:"doc"});
+  expect(stubs.addCopy).toHaveBeenNthCalledWith(2,"recipient",null,expect.objectContaining({name:"Lesson.html"}),undefined,{canvasId:resource,embedId:"html"});
+  await vi.waitFor(()=>expect(host.querySelector('[data-element="html"] [data-document-id="copy-html"] iframe')).toBeTruthy());
+  expect(host.querySelector('[data-element="html"] iframe')?.getAttribute("srcdoc")).toContain("Shared lesson");
+  expect(host.querySelector('[data-element="doc"] [data-document-id="copy-doc"]')).toBeTruthy();
+  expect(stubs.saveBlob).not.toHaveBeenCalled();
   expect(stubs.saveCanvas).not.toHaveBeenCalled();
 });
 
-it("rechecks link access before downloading a legacy embedded file and keeps the error in its frame",async()=>{
+it("rechecks link access before saving a legacy embedded file and keeps the error in its frame",async()=>{
   const old=documentEmbed("legacy","Legacy.html","data:text/html;base64,PGgxPkhlbGxvPC9oMT4=");
   const board={...blankBoard("Old Canvas"),id:resource,embeds:[old]};
   const view={state:"ok",kind:"canvas",id:resource,title:board.title,role:"viewer",data:{board,revision:"r1",version:1,files:[]}};
   stubs.open.mockResolvedValueOnce(view).mockRejectedValueOnce(new WorkspaceShareError("SHARE_FORBIDDEN",404)).mockResolvedValueOnce(view);
-  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn={false} onSignIn={vi.fn()}/></LanguageProvider>));
+  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn viewerId="recipient" onSignIn={vi.fn()}/></LanguageProvider>));
   await act(async()=>{await import("./CanvasBoard");});
-  await vi.waitFor(()=>expect(button("Tải xuống Legacy.html")).toBeTruthy());
-  await act(async()=>button("Tải xuống Legacy.html").click());
-  expect(stubs.saveBlob).not.toHaveBeenCalled();
+  await vi.waitFor(()=>expect(button("Lưu vào Tệp của tôi Legacy.html")?.disabled).toBe(false));
+  await act(async()=>button("Lưu vào Tệp của tôi Legacy.html").click());
+  expect(stubs.addCopy).not.toHaveBeenCalled();
   expect(host.querySelector('[data-element="legacy"] [role="alert"]')).toBeTruthy();
   const decoded=new Blob(["<h1>Hello</h1>"],{type:"text/html"});
   const decode=vi.spyOn(globalThis,"fetch").mockResolvedValueOnce({blob:async()=>decoded} as Response);
   try {
-    await act(async()=>button("Tải xuống Legacy.html").click());
+    await act(async()=>button("Lưu vào Tệp của tôi Legacy.html").click());
     expect(stubs.open).toHaveBeenLastCalledWith(token,{kind:"canvas",id:resource},expect.any(AbortSignal));
     expect(decode).toHaveBeenCalledExactlyOnceWith(old.url,expect.objectContaining({signal:expect.any(AbortSignal)}));
-    expect(stubs.saveBlob).toHaveBeenCalledExactlyOnceWith(decoded,"Legacy.html");
+    expect(stubs.addCopy).toHaveBeenCalledOnce();
+    expect(stubs.saveBlob).not.toHaveBeenCalled();
   } finally { decode.mockRestore(); }
+});
+
+it("reopens a renamed personal copy without downloading the original or saving it twice",async()=>{
+  const board={...blankBoard("Shared notes"),id:resource,embeds:[documentEmbed("html","Lesson.html")]};
+  stubs.open.mockResolvedValue({state:"ok",kind:"canvas",id:resource,title:board.title,role:"viewer",data:{board,revision:"r1",version:1,files:[]}});
+  stubs.findCopy.mockResolvedValue({id:"saved-id",name:"My heading.html",folderId:"personal-folder",ready:true});
+  stubs.readCopy.mockResolvedValue(new Blob(["<h1>Personal copy</h1>"]));
+  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn viewerId="recipient" onSignIn={vi.fn()}/></LanguageProvider>));
+  await act(async()=>{await import("./CanvasBoard");});
+  await vi.waitFor(()=>expect(host.querySelector('[data-document-id="saved-id"] iframe')?.getAttribute("srcdoc")).toContain("Personal copy"));
+  expect(stubs.findCopy).toHaveBeenCalledWith("recipient",{canvasId:resource,embedId:"html"},expect.any(AbortSignal));
+  expect(stubs.readCopy).toHaveBeenCalledWith("recipient","saved-id",expect.any(AbortSignal));
+  expect(stubs.download).not.toHaveBeenCalled();
+  expect(stubs.addCopy).not.toHaveBeenCalled();
+});
+
+it("asks a guest to sign in before saving an attachment to My files",async()=>{
+  const board={...blankBoard("Public notes"),id:resource,embeds:[documentEmbed("html","Public.html")]};
+  stubs.open.mockResolvedValue({state:"ok",kind:"canvas",id:resource,title:board.title,role:"viewer",
+    data:{board,revision:"r1",version:1,files:[{kind:"file",id:"file-html",embed:"html",title:"Public.html"}]}});
+  const signIn=vi.fn();
+  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn={false} onSignIn={signIn}/></LanguageProvider>));
+  await act(async()=>{await import("./CanvasBoard");});
+  await vi.waitFor(()=>expect(button("Đăng nhập để lưu Public.html")).toBeTruthy());
+  await act(async()=>button("Đăng nhập để lưu Public.html").click());
+  expect(signIn).toHaveBeenCalledOnce();
+  expect(stubs.findCopy).not.toHaveBeenCalled();
+  expect(stubs.download).not.toHaveBeenCalled();
+  expect(stubs.addCopy).not.toHaveBeenCalled();
+});
+
+it("opens the winning saved copy when another tab finishes the same import first",async()=>{
+  const board={...blankBoard("Shared notes"),id:resource,embeds:[documentEmbed("html","Lesson.html")]};
+  stubs.open.mockResolvedValue({state:"ok",kind:"canvas",id:resource,title:board.title,role:"viewer",
+    data:{board,revision:"r1",version:1,files:[{kind:"file",id:"file-html",embed:"html",title:"Lesson.html"}]}});
+  stubs.findCopy.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce({id:"existing",name:"Lesson.html",ready:true});
+  stubs.download.mockResolvedValue(new Blob(["<h1>Source</h1>"]));
+  stubs.addCopy.mockRejectedValueOnce({code:"23505"});
+  stubs.readCopy.mockResolvedValue(new Blob(["<h1>First saved copy</h1>"]));
+  await act(async()=>root.render(<LanguageProvider><WorkspaceSharedPage token={token} signedIn viewerId="recipient" onSignIn={vi.fn()}/></LanguageProvider>));
+  await act(async()=>{await import("./CanvasBoard");});
+  await vi.waitFor(()=>expect(button("Lưu vào Tệp của tôi Lesson.html")?.disabled).toBe(false));
+  await act(async()=>button("Lưu vào Tệp của tôi Lesson.html").click());
+  await vi.waitFor(()=>expect(host.querySelector('[data-document-id="existing"] iframe')?.getAttribute("srcdoc")).toContain("First saved copy"));
+  expect(stubs.addCopy).toHaveBeenCalledOnce();
+  expect(stubs.saveCanvas).not.toHaveBeenCalled();
 });

@@ -214,7 +214,7 @@ function SharedCanvas({item,ctx,preferences,viewerId,onReload,onSignIn}:{
     setFailed(false);setBoard(null);setSaved(null);setEditDenied(false);setError("");
     revision.current=item.data.revision;
     const snapshot = item.data.board as BoardState | null;
-    // This view loads document bytes only when their download button is used.
+    // The shared frame resolves its personal copy without importing source bytes into the board.
     const display = Array.isArray(snapshot?.embeds) ? { ...snapshot, embeds:snapshot.embeds.map(embed =>
       embed?.kind === "document" ? { ...embed, url:"", documentId:embed.documentId || embed.id } : embed) } : snapshot;
     void unpackCloudCanvas("share:"+token,item.id,item.title,{type:"mindcanvas-board",version:item.data.version,board:display},{
@@ -306,6 +306,7 @@ function SharedCanvas({item,ctx,preferences,viewerId,onReload,onSignIn}:{
       {failed?<p role="alert">{tr("Không mở được Canvas.","The Canvas could not be loaded.")}</p>:!board?<p role="status">{tr("Đang tải Canvas…","Loading Canvas…")}</p>:
         <Suspense fallback={<p role="status">Canvas…</p>}><Editor roomMode board={board} readOnly={!canEdit}
           {...preferences} isFullscreen={fullscreen} onToggleFullscreen={toggleFullscreen}
+          filesOwner={viewerId ?? null} sharedDocumentOnSignIn={onSignIn}
           sharedDocumentDownload={embed=>{
             const file=item.data.files.find(entry=>entry.kind==="file"&&entry.embed===embed.id);
             if(file)return {name:file.title,load:signal=>shareDownload(token,file,signal)};

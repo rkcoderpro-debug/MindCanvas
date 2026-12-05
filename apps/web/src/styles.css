@@ -4199,6 +4199,7 @@ dialog .feature-guide-focus { box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc
 .canvas-shared-attachment { display:flex; flex-direction:column; height:100%; background:var(--surface); color:var(--muted); }
 .canvas-shared-attachment-actions { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; flex:1; min-height:0; padding:12px; text-align:center; overflow:auto; }
 .canvas-shared-attachment-actions p { margin:0; }
+.canvas-shared-attachment-saved { display:inline-flex; align-items:center; gap:5px; }
 .canvas-shared-attachment-actions button { display:inline-flex; align-items:center; justify-content:center; gap:6px; flex:none; min-height:34px; }
 .canvas-shared-attachment.has-preview .canvas-shared-attachment-actions { flex:none; align-items:flex-end; padding:4px 8px; border-bottom:1px solid var(--line); }
 .canvas-shared-attachment-preview { flex:1; min-height:0; overflow:hidden; }

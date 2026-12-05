@@ -30,8 +30,9 @@ import { getMindMapHierarchy } from "../lib/mindMapGraph";
 import MobileQuickActions from "./MobileQuickActions";
 import { clampDrawingSize, DRAWING_SIZE_RANGES, eraseDrawingPaths, readDrawingSizes, saveDrawingSizes, type DrawingToolName, type DrawingToolSizes } from "../lib/drawingTools";
 import DocumentViewer from "./DocumentViewer";
-import CanvasSharedAttachment, { type SharedCanvasDownload } from "./CanvasSharedAttachment";
-import { DOCUMENT_ACCEPT, documentKindFor, fileToDataUrl, MAX_DOCUMENT_BYTES, type DocumentKind, type UploadedDocument } from "../lib/documentStore";
+import CanvasSharedAttachment from "./CanvasSharedAttachment";
+import type { CanvasLibraryDocument, SharedCanvasDownload } from "../lib/canvasAttachmentLibrary";
+import { DOCUMENT_ACCEPT, DOCUMENT_MIME_TYPES, documentKindFor, fileToDataUrl, MAX_DOCUMENT_BYTES, type DocumentKind, type UploadedDocument } from "../lib/documentStore";
 import { TOOL_HOLD_THRESHOLD_MS, toolAfterRelease } from "../lib/toolActivation";
 import { emitGuideAction } from "../lib/featureGuides";
 import CanvasContextMenu, { type CanvasMenuItem } from "./CanvasContextMenu";
@@ -50,7 +51,7 @@ export type CanvasPaperSurface = {
   overlay: (viewport: BoardState["viewport"]) => ReactNode;
   contains: (point: Vec2) => boolean;
 };
-type Props = { embeddedDemo?: boolean; demoPalette?: { ink: string; fill: string; highlighter: string }; roomMode?: boolean; paperSurface?: CanvasPaperSurface; board: BoardState; onChange: (next: BoardState) => void; onDraftChange?: (next: BoardState) => void; onViewportChange?: (next: BoardState) => void; onUndo: () => void; onRedo: () => void; canUndo?: boolean; canRedo?: boolean; onSave: () => void; canUseAi?: boolean; canUseCanvasBackground?: boolean; onRequestCanvasBackgroundUpgrade?: () => void; isFullscreen?: boolean; onToggleFullscreen?: () => void; toolbarPosition?: ToolbarPosition; timerVisible?: boolean; onToggleTimer?: () => void; showMobileZoomControls?: boolean; visibleToolIds?: ToolMode[]; readOnly?: boolean; documents?: UploadedDocument[]; filesOwner?: string | null; fileFolders?: ProjectFolder[]; sharedDocumentDownload?: (embed: CanvasEmbed) => SharedCanvasDownload | null; onDocumentSaved?: (document: { name: string; mimeType: string; kind: DocumentKind; size: number; dataUrl: string }) => Promise<UploadedDocument | void> | UploadedDocument | void };
+type Props = { embeddedDemo?: boolean; demoPalette?: { ink: string; fill: string; highlighter: string }; roomMode?: boolean; paperSurface?: CanvasPaperSurface; board: BoardState; onChange: (next: BoardState) => void; onDraftChange?: (next: BoardState) => void; onViewportChange?: (next: BoardState) => void; onUndo: () => void; onRedo: () => void; canUndo?: boolean; canRedo?: boolean; onSave: () => void; canUseAi?: boolean; canUseCanvasBackground?: boolean; onRequestCanvasBackgroundUpgrade?: () => void; isFullscreen?: boolean; onToggleFullscreen?: () => void; toolbarPosition?: ToolbarPosition; timerVisible?: boolean; onToggleTimer?: () => void; showMobileZoomControls?: boolean; visibleToolIds?: ToolMode[]; readOnly?: boolean; documents?: UploadedDocument[]; filesOwner?: string | null; fileFolders?: ProjectFolder[]; sharedDocumentDownload?: (embed: CanvasEmbed) => SharedCanvasDownload | null; sharedDocumentOnSignIn?: () => void; onDocumentSaved?: (document: { name: string; mimeType: string; kind: DocumentKind; size: number; dataUrl: string }) => Promise<UploadedDocument | void> | UploadedDocument | void };
 type Gesture = { mode: "move" | "resize" | "rotate" | "pan" | "zoom" | "draw" | "erase" | "line" | "shape" | "marquee"; start: Vec2; screen: Vec2; base: BoardState; selection?: Selection; selections?: Selection[]; pointer: number; next: BoardState; reparent?: boolean; target?: string; center?: Vec2; startAngle?: number; resizeHandle?: ResizeHandle; eraseRadius?: number; erasePoints?: Vec2[]; zoomAnchor?: Vec2; ink?: LiveInk; checkpointedCount?: number; editTap?: boolean; moved?: boolean };
 type PinchGesture = { pointerIds: [number, number]; base: BoardState; startDistance: number; worldCenter: Vec2; next: BoardState };
 type Editing = { selection: Selection; value: string; fresh?: BoardState };
@@ -242,7 +243,7 @@ function drawingPath(points: Vec2[]) {
 }
 const paperPalette = { ink: "#243d63", fill: "#bfdbfe", highlighter: "#e6ac00" };
 const drawingSizeLabelKey: Record<DrawingToolName, MessageKey> = { pen: "penSize", highlighter: "highlighterSize", eraser: "eraserSize" };
-export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMode = false, paperSurface, board, onChange: onChangeProp, onDraftChange, onViewportChange, onUndo, onRedo, canUndo = false, canRedo = false, onSave, canUseAi = false, canUseCanvasBackground = false, onRequestCanvasBackgroundUpgrade, isFullscreen = false, onToggleFullscreen, toolbarPosition = "top", timerVisible = false, onToggleTimer, showMobileZoomControls = false, visibleToolIds = [...CANVAS_TOOL_IDS], readOnly = false, documents = [], filesOwner = null, fileFolders = [], sharedDocumentDownload, onDocumentSaved }: Props) {
+export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMode = false, paperSurface, board, onChange: onChangeProp, onDraftChange, onViewportChange, onUndo, onRedo, canUndo = false, canRedo = false, onSave, canUseAi = false, canUseCanvasBackground = false, onRequestCanvasBackgroundUpgrade, isFullscreen = false, onToggleFullscreen, toolbarPosition = "top", timerVisible = false, onToggleTimer, showMobileZoomControls = false, visibleToolIds = [...CANVAS_TOOL_IDS], readOnly = false, documents = [], filesOwner = null, fileFolders = [], sharedDocumentDownload, sharedDocumentOnSignIn, onDocumentSaved }: Props) {
   const { language, t } = useLanguage();
   const vi = language === "vi";
   const { theme } = useTheme(), palette = paperSurface ? paperPalette : (embeddedDemo && demoPalette) || THEME_CANVAS_PALETTES[theme];
@@ -750,8 +751,7 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
           if (item) media.push({ ...item, workspaceFileId: entry.file.id });
           continue;
         }
-        const mimeType = ({ pdf: "application/pdf", html: "text/html", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-          pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })[entry.kind];
+        const mimeType = DOCUMENT_MIME_TYPES[entry.kind];
         const url = await fileToDataUrl(blob.slice(0, blob.size, mimeType));
         const id = crypto.randomUUID();
         embeds.push({ id, kind: "document", url, title: name, fileName: name, mimeType, workspaceFileId: entry.file.id,
@@ -1841,16 +1841,24 @@ export default function CanvasBoard({ embeddedDemo = false, demoPalette, roomMod
   const renderDocumentEmbed = (embed: CanvasEmbed) => {
     const library = sharedDocumentDownload ? null : libraryDocumentFor(embed);
     const url = library?.dataUrl || embed.url;
-    const viewer = url ? <DocumentViewer
+    const filename = embed.fileName || embed.title || "Tài liệu";
+    const renderViewer = (source: Omit<CanvasLibraryDocument, "id"> & {id?:string}, owner: string | null) => <DocumentViewer
+      key={source.id}
       embedded
       onCanvasZoom={(iframe, zoom) => zoomFromDocument(iframe, zoom, embed.rotation ?? 0)}
       onCanvasContext={!embeddedDemo && interactive ? (iframe, point) => contextFromDocument(iframe, point, embed) : undefined}
-      owner={library?.owner ?? null}
-      source={{ dataUrl: url, name: embed.fileName || embed.title || "Tài liệu",
-        mimeType: library?.mimeType || embed.mimeType || "application/octet-stream",
-        kind: library?.kind ?? documentKindFor(embed.fileName || embed.title || "", embed.mimeType || "") ?? "pdf" }}/>
-      : null;
-    if (sharedDocumentDownload) return <CanvasSharedAttachment download={sharedDocumentDownload(embed)}>{viewer}</CanvasSharedAttachment>;
+      owner={owner} source={source}/>;
+    const viewer = url ? renderViewer({dataUrl:url,name:filename,
+      mimeType:library?.mimeType || embed.mimeType || "application/octet-stream",
+      kind:library?.kind ?? documentKindFor(filename,embed.mimeType || "") ?? "pdf"},library?.owner ?? null) : null;
+    if (sharedDocumentDownload) {
+      const download = sharedDocumentDownload(embed);
+      return <CanvasSharedAttachment key={JSON.stringify([filesOwner,board.id,embed.id])}
+        owner={filesOwner} canvasId={board.id} embedId={embed.id} filename={download?.name ?? filename}
+        download={download} onSignIn={sharedDocumentOnSignIn} renderPreview={source=>renderViewer(source,filesOwner)}>
+        {viewer}
+      </CanvasSharedAttachment>;
+    }
     return viewer ?? <div className="canvas-embed-missing">Tài liệu không còn trong thư viện trên thiết bị này.</div>;
   };
   const contextTitle = contextMenu?.blank || !selections.length ? "Canvas" : selections.length > 1
